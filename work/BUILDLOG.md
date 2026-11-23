@@ -1,0 +1,76 @@
+> Describes pgrazor-src (frame 23). Clean upstream base is pgrazor-main (frame 23, 145 files).
+
+# BUILDLOG
+
+> Reconstructed 2026-11-23 after the original `pgrazor-src` tree was deleted during final cleanup. This is a condensed record of the verified milestones, commands, exit codes, and APK outputs. It is not a byte-for-byte copy of the original log.
+
+## Environment
+
+- Windows, PowerShell, Python 3.12 (`py -3.12`), Java 21 Temurin, Node v22.
+- SDK `C:\Users\nanin\AppData\Local\Android\Sdk`; NDK 27.3.13750724 and 29.0.14206865; platform android-36; build-tools 36.0.0.
+- Env script: `work/env.ps1` (ANDROID_SDK_ROOT/HOME, ANDROID_NDK_HOME, PGRAZOR_ART_NDK, PGRAZOR_NATIVE_DEPS, PGRAZOR_ANDROID_PLATFORM, PGRAZOR_BUILD_TOOLS, keystore vars).
+- Game input: `pgrazor/input/com.nianticlabs.pokemongo_0.437.0-2026110902_1arch_7b717b2c2f724a2e37e8f308e187da3f_apkmirror.com.apkm`.
+
+## Toolchain and validation
+
+| Step | Exit | Notes |
+|---|---|---|
+| `sdkmanager --licenses` | 0 | accepted |
+| `py -3.12 -m pip install cmake==4.4.4 ninja==1.13.2` | 0 | |
+| `sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;27.3.13750724" "ndk;29.0.14206865"` | 0 | both NDKs verified |
+| `py -3.12 -B tools/prepare_native.py --download` | 0 | pinned deps: LSPlant d8b5d1db, dex_builder ac7fb223, parallel_hashmap 0cd57d29, xz-embedded ae63ae3a, Dobby 0932d69c |
+| `py -3.12 -B pgrazor/art_build.py --check` | 0 | |
+| dex bridge jars download | 0 | `dexlib2-2.5.2.jar` etc. into `.artifacts/native-migration/dex-tools` |
+| `py -3.12 -B tools/check.py` | 0 | 189 tests OK, 1 skipped; Android javac, native and node suites green |
+
+## Root product
+
+| Step | Exit | Notes |
+|---|---|---|
+| `py -3.12 -B pgrazor/rooted_installer.py --check` | 0 | |
+| `py -3.12 -B pgrazor/rooted.py <apkm> --download --output dist/release` | 0 | `dist/release/PGRazor-Root.apk` (5,644,937 B); module `PGRazor-Root-module.zip` |
+| keystore `D:\keys\mine.jks` | 0 | RSA 4096, alias `mine`, SHA-256 `9E:C9:D0:15:87:25:55:4F:E7:54:AE:A0:BD:E7:E5:D5:3E:A1:23:40:54:CF:FE:CB:E2:56:9E:8E:0D:F6:10:5B` |
+
+## Non-root product
+
+| Step | Exit | Notes |
+|---|---|---|
+| `py -3.12 -B pgrazor/nonroot.py --apk <apkm>` | 0 | run `pgrazor/build/nonroot/20261121-204706-1d73fe50` |
+| `py -3.12 -B pgrazor/release_apk.py --run pgrazor/build/nonroot/20261121-204706-1d73fe50 --output pgrazor/build/release` | 0 | `pgrazor/build/release/PGRazor.apk` (186,183,361 B) |
+
+## Deepwork passes
+
+| Pass | Commit | Content |
+|---|---|---|
+| 1 (Sketch) | `6dc03df` | cooldown windows, FeatureSignals/FeatureStatus, flat map visuals |
+| cooldown chart | `f70b5fc` | `CooldownState.MAX` 7200000→3600000; `MIN[]` halved; tests aligned |
+| 2 (Structure) | `379954a` | FeatureStatus failure groups/domain counts; QuickMenu status line; MenuIcon PULSE/GIFT/EVOLVE |
+| 3 (Detail) | — | live auto-transfer preview in SettingsPanel |
+
+## B1-B3, E1, 4.2
+
+| Item | Exit | Notes |
+|---|---|---|
+| B1-B3 auto-discard dry run | 0 | `AutoDiscardKeepTable.java`, `AutoDiscardPreview.java`; Control key; SettingsBackupRules entry; transport string slot 25; `FRAME_VERSION` 22→23; `ACTION_COUNT` 60→61; native `runtime_transport.h/.cpp`; SettingsPanel UI |
+| B1-B3 check.py | 0 | 189 tests OK, 1 skipped |
+| B1-B3 native rebuild | 0 | 45 native targets; run `pgrazor/build/nonroot/20261121-220924-50089471`; APK rebuilt |
+| E1 account queue | 0 | `AccountQueue.java` model only (ordered, one active, encode/decode); no switch logic |
+| 4.2 QuickMenu order | 0 | Map, Teleport, Feeds, Favorites, Hotspots, Research, Automation, Walk, Autowalk, In-game Routes, Switch account, Events, Hide overlay, Settings last |
+
+## On-device verification (moto e13, Android 13, serial ZD222962WV, no root)
+
+| Step | Exit | Notes |
+|---|---|---|
+| `adb install -r pgrazor/build/release/PGRazor.apk` | 0 | after uninstalling stock signature |
+| launch + `pidof` | 0 | process alive |
+| logcat PGRazor lines | 0 | `[native-transport-ready]` v23; `libpgrazor-core.so`, `libpgrazor-art.so` loaded |
+| QuickMenu screenshot | 0 | order verified; status footer rendered |
+| auto-discard UI + preset | 0 | master OFF; Raid Prep populates table; preset does not arm master |
+| persistence across force-stop/relaunch | 0 | keep table and dry-run lines persisted; master still OFF |
+
+## Known issues
+
+- No root on the test device; tombstones unreadable.
+- Oracle/council subagent models were unavailable during Deepwork; gates/design reviews were self-reviewed.
+- Native C++ edits are limited to the user-required B1 slot-25 / frame-23 change.
+- Final cleanup deleted `pgrazor-src` (and, due to case-insensitive paths, the working `pgrazor-main` clone). This clone was re-created from `https://github.com/arisuryohei911-dot/PGRazor` and docs were restored from the scratch copy.
