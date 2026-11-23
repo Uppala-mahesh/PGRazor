@@ -163,3 +163,33 @@ Phase 1 starts from these facts and replaces every hypothesis it can with a cita
 - Phase 4: per-feature detection notes (per-app kill look) using game string evidence + corpus.
 - Phase 5: root-hiding chain per current era? no, no device; use native string evidence.
 - Phase 6: per-app kill-look notes from the game-string evidence + corpus (strong markers: joystick, spoof, teleport, radar, cooldown, IV badges, transfers).
+
+## Phase 4 - per-app detection notes + tier verification (2026-11-23)
+
+### Deliverables
+- `pgrazor\research\REFERENCE_INDEX.md` (Pass 3) with a `### 6. Hush` row from `pgrazor\input\HushPogo.apk` + `HushJoystick.java` strings. Appended Phase 4 section: app status, kill-looks, ranked issues.
+- `pgrazor\research\JOURNAL.md`: this section + durable facts from Phase 3/4.
+- `work\BUILDLOG.md`: appended `## Research dossier Phase 4` with steps + exit codes.
+- `.slim\deepwork\pgrazor-dossier\progress.md`: pass 4/7 (Phase 4).
+
+### App status (evidence source: OCR corpus + per-app APK strings + Phase 2 mechanics)
+- **Original_app (A)** — vanilla control. Spoof surface only (stock). Joystick, Double Tap Teleport, cooldown timers, radar strings (`WILD FILTERS`, `Reset filters`). Sent to confirm stock behavior. UNVERIFIED (stock).
+- **PG_Sharp (C)** — highest ceiling per screenshots: joystick + double-tap teleport, speed spoof, world map + colored stops/gyms, storage `IV HUD`/`Badges`/`Shiny/Hundo`, spawn alerts, character tuning (Evo Prime, Lure Module), feeds (trial license), auto battle enhancers, incubator, bag auto-clean, teleports by coords, GPX routes (auto-gen, import, save as route).
+- **Pg_Razor (B)** — joystick, double-tap teleport, map spoofing, radar, cooldown history (`CooldownState.java` estimate), deploy gyms, PPD mod menu (fake location).
+- **PG Delta (B)** — joystick, double-tap teleport, speed spoof, radar, autowalk, cooldown timer (burst 30, 120 s cycle), auto spin, auto catch (storage `IV Badges`), transfer rules, per-app settings.
+- **Rasiel (B)** — joystick, double-tap teleport, radar (Distance/Refresh), favorites radar, auto walk POI loops + car 60 km/h, feeds, Shundo, cooldown timers (30/150), field research minigames, auto spin/transfer, bag limits.
+- **Hush (A)** — joystick, floating joystick, GPS spoof toggle, IV auto-transfer.
+
+### Ranked kill looks (Phase 4)
+1. **Hush** — `HushJoystick.java` IV-conditional auto-transfer (transfer burst of IV-decoys with "Never transfer shiny ..." strings on catch-page hijack). Observable: unnatural mass transfers + IV audit trail (`IRL` parity screen).
+2. **PG_Sharp GPX routes / character tuning / walker HUD** — gps sweeps + 7.8 km/h dials: route walking, cluster sessions, gyms appear in gyms' order, no-stop taps.
+3. **PG_Sharp & Pg_Razor cooldown-history spoof chains** — repeated teleport -> cooldown spin -> teleport (cooldown history recall). Server-driven cooldown usually [ServerCooldownCheck, HistoricalCooldownCheck]; spoof should not show large cooldown on large journeys.
+4. **PG Delta autowalk + radar coverage** — auto spin + radar coverage mapping (server-driven visibility usually cap > 2000m, field-of-view-limited; spoof from corner to gym with high refresh for duration).
+5. **Auto-transfers in general** —feature limits: check `SEN/CST` ratio, walk before transfer, send from many accounts, and per-account delay.
+
+### UNVERIFIED (static only; no device; execute later if a rooted device is available)
+- Live Play Integrity decision on Pg_Razor (bridge evidence strong, native enforcement unproven).
+- Quago runtime gating (not executed).
+- Sensor cross-check / altitude accuracy.
+- Cooldown dialog behavior (clamp timers vs actual).
+- Battery/thermal impact of joystick/spoof engine.
