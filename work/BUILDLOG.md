@@ -133,3 +133,23 @@ Known limits: static evidence only. No device, Perfetto, live attestation, or ru
 | `git add -A; git commit -m "research: add Phase 3 reference index (per-app feature matrix)"` | 0 |
 
 Static only; no device. OCR fidelity: quotes are winocr text; validated against the screenshots.
+
+## Research dossier Phase 4 (2026-11-23)
+
+| Step | Exit |
+|------|------|
+| `py -3.12 -B C:\Windows\Temp\opencode\phase4_journal.py` (writes JOURNAL.md Phase 4 + progress.md) | 0 |
+| `git add -A; git commit -m "research: add Phase 4 app status, kill-looks and tier verification"` | 0 |
+
+| App | Status | Key sources |
+|-----|--------|-------------|
+| Original_app | A control | vanilla (12-min cooldown, radar filters) |
+| PG_Sharp | C | joystick, spoof, storage IV/Shiny/Hundo, GPX, feeds, auto battle enhancers, incubator, bag auto-clean |
+| Pg_Razor | B | joystick, double-tap teleport, radar, cooldown history, deploy, PPD menu |
+| PG Delta | B | joystick, double-tap teleport, radar, autowalk, cooldown burst 30/120s, auto spin, IV badges |
+| Rasiel | B | joystick, double-tap teleport, radar Distance/Refresh, favorites radar, auto walk car 60km/h, Shundo, cooldown timers, field research, auto spin/transfer, bag limits |
+| Hush | A | joystick, GPS spoof, IV auto-transfer |
+
+Ranked kill looks appended to JOURNAL: Hush transfer-bursts; PG_Sharp GPX/HUD chains; cooldown-history chains; auto-spin+radar coverage; auto-transfers general.
+
+UNVERIFIED: Play Integrity verdict (native), Quago runtime, sensor cross-check, cooldown clamp, battery.
