@@ -193,3 +193,52 @@ Phase 1 starts from these facts and replaces every hypothesis it can with a cita
 - Sensor cross-check / altitude accuracy.
 - Cooldown dialog behavior (clamp timers vs actual).
 - Battery/thermal impact of joystick/spoof engine.
+
+## Phase 4 - per-app detection notes + tier verification (2026-11-23)
+
+### Deliverables
+- `pgrazor\research\REFERENCE_INDEX.md` (Pass 3) with a `### 6. Hush` row from `pgrazor\input\HushPogo.apk` + `HushJoystick.java` strings. Appended Phase 4 section: app status, kill-looks, ranked issues.
+- `pgrazor\research\JOURNAL.md`: this section + durable facts from Phase 3/4.
+- `work\BUILDLOG.md`: appended `## Research dossier Phase 4` with steps + exit codes.
+- `.slim\deepwork\pgrazor-dossier\progress.md`: pass 4/7 (Phase 4).
+
+### App status (evidence source: OCR corpus + per-app APK strings + Phase 2 mechanics)
+- **Original_app (A)** — vanilla control. Spoof surface only (stock). Joystick, Double Tap Teleport, cooldown timers, radar strings (`WILD FILTERS`, `Reset filters`). Sent to confirm stock behavior. UNVERIFIED (stock).
+- **PG_Sharp (C)** — highest ceiling per screenshots: joystick + double-tap teleport, speed spoof, world map + colored stops/gyms, storage `IV HUD`/`Badges`/`Shiny/Hundo`, spawn alerts, character tuning (Evo Prime, Lure Module), feeds (trial license), auto battle enhancers, incubator, bag auto-clean, teleports by coords, GPX routes (auto-gen, import, save as route).
+- **Pg_Razor (B)** — joystick, double-tap teleport, map spoofing, radar, cooldown history (`CooldownState.java` estimate), deploy gyms, PPD mod menu (fake location).
+- **PG Delta (B)** — joystick, double-tap teleport, speed spoof, radar, autowalk, cooldown timer (burst 30, 120 s cycle), auto spin, auto catch (storage `IV Badges`), transfer rules, per-app settings.
+- **Rasiel (B)** — joystick, double-tap teleport, radar (Distance/Refresh), favorites radar, auto walk POI loops + car 60 km/h, feeds, Shundo, cooldown timers (30/150), field research minigames, auto spin/transfer, bag limits.
+- **Hush (A)** — joystick, floating joystick, GPS spoof toggle, IV auto-transfer.
+
+### Ranked kill looks (Phase 4)
+1. **Hush** — `HushJoystick.java` IV-conditional auto-transfer (transfer burst of IV-decoys with "Never transfer shiny ..." strings on catch-page hijack). Observable: unnatural mass transfers + IV audit trail (`IRL` parity screen).
+2. **PG_Sharp GPX routes / character tuning / walker HUD** — gps sweeps + 7.8 km/h dials: route walking, cluster sessions, gyms appear in gyms' order, no-stop taps.
+3. **PG_Sharp & Pg_Razor cooldown-history spoof chains** — repeated teleport -> cooldown spin -> teleport (cooldown history recall). Server-driven cooldown usually [ServerCooldownCheck, HistoricalCooldownCheck]; spoof should not show large cooldown on large journeys.
+4. **PG Delta autowalk + radar coverage** — auto spin + radar coverage mapping (server-driven visibility usually cap > 2000m, field-of-view-limited; spoof from corner to gym with high refresh for duration).
+5. **Auto-transfers in general** —feature limits: check `SEN/CST` ratio, walk before transfer, send from many accounts, and per-account delay.
+
+### UNVERIFIED (static only; no device; execute later if a rooted device is available)
+- Live Play Integrity decision on Pg_Razor (bridge evidence strong, native enforcement unproven).
+- Quago runtime gating (not executed).
+- Sensor cross-check / altitude accuracy.
+- Cooldown dialog behavior (clamp timers vs actual).
+- Battery/thermal impact of joystick/spoof engine.
+
+## Phase 5 - Detection Spec (2026-11-23)
+
+### Deliverables
+- NEW `pgrazor\research\DETECTION_SPEC.md` (sections 0-6): observation layer (Phase 2 mechanics + per-app signals from the 186-screenshot corpus), ranked kill looks, producing-code rules (single cooldown gate; speed cap 9.3 km/h + acceleration ramp; jittered teleport cadence ±20%; terrain-aware altitude; accuracy/radius noise; real-vs-mock shadowing), root-hiding chain (Magisk/KernelSU/APatch → Zygisk Next/NeoZygisk → DenyList + Shamiko + PIF), Android-version attestation ceilings.
+- Appended Phase 5 section to this journal; appended `## Research dossier Phase 5` to `work\BUILDLOG.md`; rewrote progress (pass 5/7).
+
+### Observations (static)
+- Cooldown: `libholoholo.so` cooldown strings + `CooldownState.java` estimate; no client distance→duration chart for the game; spoof-side knows nothing until server replies.
+- Play Integrity: Java bridge confirmed (Phase 2); native/server verdict open.
+- Sensors: manifest surface; no Java cross-check of coordinates vs sensors found.
+
+### Producing code notes
+- Cooldown gate: exponential backoff; clamp; server-authoritative; anti-chain: collapse teleport→cooldown→teleport; fix keyboard-spam.
+- Speed: ≤ 9.3 km/h; double-tap sequences with 1–3 s press delay; walk/run alternation to stay < 4 m/s.
+- Altitude: per-region table (+2-4 m parks, -2 m water).
+
+### UNVERIFIED
+- Server cooldown clamp behavior; Play Integrity decision on spoofed provider; sensor cross-check; runtime attestation verdict.

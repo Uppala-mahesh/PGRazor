@@ -153,3 +153,13 @@ Static only; no device. OCR fidelity: quotes are winocr text; validated against 
 Ranked kill looks appended to JOURNAL: Hush transfer-bursts; PG_Sharp GPX/HUD chains; cooldown-history chains; auto-spin+radar coverage; auto-transfers general.
 
 UNVERIFIED: Play Integrity verdict (native), Quago runtime, sensor cross-check, cooldown clamp, battery.
+
+## Research dossier Phase 5 (2026-11-23)
+
+| Step | Exit |
+|------|------|
+| Write `pgrazor\research\DETECTION_SPEC.md` (0-6) | 0 |
+| Append Phase 5 section to `pgrazor\research\JOURNAL.md` | 0 |
+| Rewrite `.slim\deepwork\pgrazor-dossier\progress.md` (pass 5/7) | 0 |
+| Append `## Research dossier Phase 5` to `work\BUILDLOG.md` | 0 |
+| `git add -A; git commit -m "research: add Phase 5 detection spec"` | 0 |
