@@ -74,3 +74,22 @@
 - Oracle/council subagent models were unavailable during Deepwork; gates/design reviews were self-reviewed.
 - Native C++ edits are limited to the user-required B1 slot-25 / frame-23 change.
 - Final cleanup deleted `pgrazor-src` (and, due to case-insensitive paths, the working `pgrazor-main` clone). This clone was re-created from `https://github.com/arisuryohei911-dot/PGRazor` and docs were restored from the scratch copy.
+
+
+## Research dossier Phase 1 (2026-11-23)
+
+Docs-only pass. No APK build, no tools/check.py.
+
+| Step | Exit | Notes |
+|---|---:|---|
+| Enumerate 147 Java files and 30,933 lines | 0 | 145 direct + 2 under `events/` |
+| Hash and badge six input packages | 0 | Pinned APKM SHA-256 matches `docs/BUILDING.md:49` |
+| Extract APKM base + ARM64 split | 0 | `base.apk` 2,249 entries; split 28 `.so` |
+| DEX/native string scan | 0 | Play Integrity, mock location, root indicators, sensor surface |
+| Parse binary game manifest | 0 | 49 permissions, 35 activities, 20 services, 8 providers, 31 receivers |
+| Index 186 screenshots | 0 | All 720x1600 JPEG; unlabelled WhatsApp filenames |
+| Write `pgrazor/research/JOURNAL.md` | 0 | Phase 0 freeze + Phase 1 findings + plan revision |
+| Write `pgrazor/research/REVERSE_ENGINEERING.md` | 0 | 960 lines with appendices A-D |
+| Append appendices from generated evidence | 0 | Java map, screenshot index, APK hashes, manifest components |
+
+Known limits: static evidence only. No device, Perfetto, or live attestation.

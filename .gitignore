@@ -1,5 +1,13 @@
 # Local builds, game inputs, keys, logs, and investigation material never belong in Git.
 .artifacts/
+.slim/deepwork/
+# Local reference packages and screenshot corpora stay out of Git.
+/pgrazor/research/*.zip
+/pgrazor/research/Original_app/
+/pgrazor/research/pg_delta/
+/pgrazor/research/Pg_razor/
+/pgrazor/research/PG_Sharp/
+/pgrazor/research/rasiel/
 .local/
 hermes-swarm/
 frida-monitor/
