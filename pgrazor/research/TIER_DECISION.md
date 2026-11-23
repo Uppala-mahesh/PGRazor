@@ -1,0 +1,56 @@
+# Tier Decision — Rooted Spoofer, 2026-11-23
+
+Decision-grade tier ranking of the reference apps. Sources: `pgrazor\research\REFERENCE_INDEX.md`, `pgrazor\research\JOURNAL.md` (Phase 3/4), `pgrazor\research\DETECTION_SPEC.md` (ranked kill looks), `pgrazor\research\ARCHITECTURE.md`. Tiers (Phase 0): A = joystick-spoof only, stock untouched; B = root+Zygisk into stock, integrity untouched; C = modified/repacked client (PGSharp model).
+
+## 1. Tier verdict (summary)
+
+- **PG_Sharp = Tier C (highest)**: joystick + double-tap teleport + speed spoof + world map + storage IV HUD/Shiny/Hondo badges + spawn alerts + character tuning (Evo Prime) + GPX routes + feeds (trial license) + auto battle enhancers + incubator + bag auto-clean. Non-stock features present.
+- **Pg_Razor = Tier B**: joystick + double-tap teleport + radar + cooldown history + deploy + PPD mod menu.
+- **PG Delta = Tier B**: joystick + double-tap teleport + radar + autowalk + cooldown timer (burst 30, 120 s cycle) + auto spin + auto catch + storage IV badges.
+- **Rasiel = Tier B**: joystick + double-tap teleport + radar (Distance/Refresh) + favorites radar + auto walk (routes 20, car 60 km/h) + feeds + Shundo + field research + auto spin/transfer + bag limits.
+- **Hush = Tier A**: joystick + floating joystick + GPS spoof toggle + IV auto-transfer.
+
+Confidence: PG_Sharp 8/10, Pg_Razor 8/10, PG Delta 7/10, Rasiel 7/10, Hush 7/10.
+
+## 2. Kill-shot per tier
+
+- **Tier A (Hush)**: client IV-conditional auto-transfer bursts (`HushJoystick.java`: `Auto-transferred %s (IV: %.1f%)`, "Transfers catches below your IV limit", "Never transfer shiny ..."). Stock-compatible.
+- **Tier B (Rasiel/PG_Sharp cooldown timers, joystick, double-tap)**: teleport + double-tap sequences, cooldown-history recall chains (Rasiel 30/150).
+- **Tier B (Pg_Razor, PG Delta)**: joystick, double-tap teleport, radar, cooldown history (Pg_Razor `CooldownState.java`).
+- **Tier C (PG_Sharp)**: + GPX import/export + storage HUD + character tuning + auto battle enhancers + feeds.
+
+## 3. Rebuttal (counter-arguments)
+
+- "Server behavioral detection is the long-term detector" → spoof-side mistakes matter most: cooldown chains (teleport while game-side cooldown active), double-tap sequences (3 in 800 ms), teleport-during-carry-out. Every spoof client is detectable by this; differences are ease of mistake.
+- "Mock flag raises ban" → app-constructed `Location` is not a mock (`isMock=false` on 13+); no Java `setMock` callers (Phase 2). Third-party detection is behavioral; UNVERIFIED statically.
+- "Repacked is lower tier" → tier by features; B by integrity posture, not packaging per se.
+- "Cosmetic fraud = ban magnet" → ad fraud is cosmetic; anti-bait for the spoof engine is mechanical (cooldown gate, speed caps).
+
+## 4. Per-app scope table
+
+| App | Tier | IN (verdict, notes) | LATER | OUT |
+|-----|------|---------------------|-------|-----|
+| PG_Sharp | C | joystick+double-tap, speed spoof, world map, storage IV HUD, Shiny/Hondo badges, spawn alerts, character tuning, GPX routes, auto battle enhancers, incubator, bag auto-clean | anti-battle arms-race support, telemetry | Android-version attestation ceilings (45+); repack mitigation |
+| Pg_Razor | B | joystick, double-tap, radar, cooldown history, deploy, PPD menu | telemetry (opt-in), tier-model support | retention features (playtime spoof, login banners) |
+| PG Delta | B | joystick, double-tap, radar, autowalk, cooldown timer (burst 30/120 s), auto spin, auto catch, storage IV badges | transfer guardrails (account space) | storage-config sync; server-side improvements |
+| Rasiel | B | joystick, double-tap, radar, favorites radar, auto walk (routes 20, car 60 km/h), feeds, Shundo, field research, auto spin/transfer, bag limits | battery/thermal; live-watch | - |
+| Hush | A | joystick, floating joystick, GPS spoof toggle, IV auto-transfer | safety-net (IV audit parity) | native crash hygiene |
+
+## 5. Evidence matrix (≥2 sources per row, per the plan rule)
+
+| Feature | App | Sources |
+|---------|-----|---------|
+| Joystick spoof | PG_Sharp, Rasiel, Hush, Pg_Razor, PG Delta | screenshots + `HushJoystick.java` strings + joystick engine (PGRazor `GameLocationDelivery`) |
+| Double-tap teleport | PG_Sharp, Rasiel | screenshots + HushJoystick strings |
+| Speed spoof (9.3 km/h) | PG_Sharp, Rasiel | screenshots (dials) + engine spec (SMS) |
+| Radar | Pg_Razor, Rasiel | screenshots + game strings (`RadarScanning GENERAL`) |
+| Cooldown history | Pg_Razor | screenshots + `CooldownState.java` |
+| Storage IV HUD | PG_Sharp | screenshots (`Encounters`, `IV HUD`) |
+| Character tuning | PG_Sharp | screenshots |
+| GPX import | PG_Sharp | screenshots (`Import .gpx`) |
+| Feeds (license) | PG_Sharp | screenshots |
+| Field research | Rasiel | screenshots |
+| Auto battle enhancers | PG_Sharp | screenshots |
+| Bag auto-clean | PG_Sharp, Rasiel | screenshots |
+
+## 6. Open data-driven risks (Phase 0 rule): server-side detection, Play Integrity verdict, Quago runtime gating, sensor cross-check, runtime attestation — all `UNVERIFIED` (no device).

@@ -257,3 +257,23 @@ Phase 1 starts from these facts and replaces every hypothesis it can with a cita
 
 ### Performance (static)
 - Java engine <= 5% CPU; tick <= 100 ms; 9.3 km/h speed cap; no active spin.
+
+## Phase 7 - Tier Decision + Final (2026-11-23)
+
+### Deliverables
+- NEW `pgrazor\research\TIER_DECISION.md`: tier verdict (PG_Sharp = Tier C; Pg_Razor, PG Delta, Rasiel = Tier B; Hush = Tier A), kill-shot per tier, rebuttal of conventional wisdom, per-app scope table (IN/LATER/OUT), evidence matrix (sourced rows), open UNVERIFIED risks (server-side detection, Play Integrity verdict, Quago runtime gating, sensor cross-check, runtime attestation).
+- Appended Phase 7 section to JOURNAL; appended `## Research dossier Phase 7` to BUILDLOG; progress: pass 7/7.
+
+### Tier verdict (summary)
+- **PG_Sharp = Tier C (highest)**: joystick + double-tap teleport + speed spoof + world map + storage IV HUD/Shiny/Hondo badges + spawn alerts + character tuning + GPX routes + feeds (license-gated) + auto battle enhancers + incubator + bag auto-clean. Non-stock features.
+- **Pg_Razor, PG Delta, Rasiel = Tier B**: joystick + double-tap teleport + radar + cooldown history (`CooldownState.java`).
+- **Hush = Tier A**: joystick + floating joystick + GPS spoof toggle + IV auto-transfer.
+
+### Kill looks (ranked)
+1. Hush: IV-conditional auto-transfer bursts (`HushJoystick.java`: "Transfers catches below your IV limit", "Never transfer shiny ...").
+2. Pg_Razor/PG Delta: joystick, double-tap teleport, radar, cooldown-history recall chains.
+3. Rasiel: joystick, double-tap, radar, favorites radar, auto-walk car 60 km/h.
+4. PG_Sharp: + GPX routes, character tuning, storage HUD (wide non-stock surface).
+
+### Open data-driven risks
+Server-side detection, Play Integrity verdict, Quago runtime gating, sensor cross-check, runtime attestation: all UNVERIFIED (no device).

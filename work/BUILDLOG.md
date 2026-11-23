@@ -174,3 +174,13 @@ UNVERIFIED: Play Integrity verdict (native), Quago runtime, sensor cross-check, 
 | Rewrite `.slim\deepwork\pgrazor-dossier\progress.md` (pass 6/7) | 0 |
 | Append `## Research dossier Phase 6` to `work\BUILDLOG.md` | 0 |
 | `git add -A; git commit -m "research: add Phase 6 architecture and hot-path pseudocode"` | 0 |
+
+## Research dossier Phase 7 (2026-11-23)
+
+| Step | Exit |
+|------|------|
+| Write `pgrazor\research\TIER_DECISION.md` (verdict + scope table + evidence matrix) | 0 |
+| Append Phase 7 section to `pgrazor\research\JOURNAL.md` | 0 |
+| Rewrite `.slim\deepwork\pgrazor-dossier\progress.md` (pass 7/7) | 0 |
+| Append `## Research dossier Phase 7` to `work\BUILDLOG.md` | 0 |
+| `git add -A; git commit -m "research: add Phase 7 tier decision"` | 0 |
