@@ -99,3 +99,42 @@ Phase 1 starts from these facts and replaces every hypothesis it can with a cita
 ### Phase 1 exit
 
 `REVERSE_ENGINEERING.md` is written with appendices A–D (Java map, screenshot index, APK hashes, game manifest components). Phase 1 is complete as a baseline. Phase 2 has not started.
+
+## Phase 2 - target mechanics findings (2026-11-23)
+
+### What Phase 2 established
+
+1. **Location is delivered by reflection, not `LocationManager`.** `GameLocationDelivery.java:87-115` resolves the game's private `NianticLocationManager.nativeLocationUpdate(String, Location, int, Context)`; `deliver()` builds a fresh `Location`, sets altitude `10` and accuracy `5` (`:330-331`), and invokes the bridge with status `3` (`:343`). The original provider callback is suppressed only after a successful send (`:316-318`, `:379-430`). Tick interval is 1000 ms (`:107`).
+2. **The game-side receiver is confirmed.** `base.apk!/classes2.dex` shows `NianticLocationManager.notifyLocationUpdate(...)` calling `nativeLocationUpdate(..., ServiceStatus.ordinal(), Context)`. The DEX callers are the provider-listener path and `addLocationProvider`.
+3. **A second path hooks the getters.** `NativeLocationGetters.java:23-31` hooks `Location.getLatitude/getLongitude/getSpeed/getBearing`; `:36-72` returns `Control` values while active. `RootedHooks.java:70` deoptimizes a packaged caller list read from `pgrazor/rooted/location-callers.txt:128-147`, because ART may inline the getters.
+4. **Permissions are synthetic.** `GameLocationPermissions.java:88-99` answers the game's own checks without granting OS permissions; `RootedHooks.java:31-33` hooks Unity and Niantic permission checks.
+5. **Play Integrity is a bridge, not a verdict.** `PlayIntegrityService` builds a standard token provider from a native GCP project number, queues nonces, calls `requestHash(nonce)`, and hands success or failure to `nativeAttestResponse(nonce, token-or-message, boolean, int, message)`. The class and `attest()` have no DEX caller, so native drives them. Firebase App Check carries a second Play Integrity provider.
+6. **Root detection is Quago, and it is wired in.** `classes2.dex:y0.a()` checks `ro.debuggable`, `ro.secure`, `su`, RW mounts, `test-keys`, native `checkForRoot`, and `magisk`; `h.<clinit>` lists Magisk/KingRoot/Kingo/OneClickRoot/Framaroot/EdXposed packages. `libQuagoTool.so` exports the JNI checker. C# metadata names `QuagoAndroid`, `QuagoSettings`, `QuagoTokenCallback`. `libholoholo.so` carries `quago_player_id`, so the result can reach the server as a player field.
+7. **The Java layer never checks the mock flag.** `androidx.core.location.LocationCompat.isMock/setMock` are the only users of `isFromMockProvider`/`getSetIsFromMockProviderMethod`, and neither method has a DEX invoke site. PGRazor's app-constructed `Location` therefore has `isMock=false` by default on Android 31+, and `isFromMockProvider=false` below 31.
+8. **Cooldown is server-side data plus a local estimate.** The game carries `cooldown_duration_ms`, `cooldown_complete`, `cooldown_complete_timestamp_ms`, `cooldown_finish_ms` and cycle cooldown settings. `CooldownState.java:3` explicitly labels PGRazor's table "Local estimate ... not server state."
+9. **Scan and encounter limits are settings, not client choices.** `libholoholo.so` carries `GetMapObjectsMinRefreshSeconds`, `MaxRefreshSeconds`, `MinDistanceMeters`, `RadiusMeters`, `S2Level` and `SubscribeMinIntervalMs`; encounter range has `ServerAllowableEncounterRangeMeters`. IV fields (`individual_attack/defense/stamina`, `cp_multiplier`) arrive in the encounter data. Shiny is represented by `shiny_rate`, `captured_shiny`, `encountered_shiny` and `is_shiny`, i.e. server/encounter state.
+10. **Sensor capability is present but not proven as anti-cheat.** The manifest and components expose activity recognition, step counter and health reads; no Java cross-check of coordinates against sensors was found.
+
+### Phase 0 beliefs that died or changed
+
+- **"Mock-provider status is directly observable" is contradicted at the Java layer.** The game does not call the AndroidX mock helpers, and PGRazor's `Location` is not marked mock. Native/server observation remains possible but unproven.
+- **"Play Integrity is the gate" is now a two-layer statement.** The client bridge is confirmed; the native/server decision is not. Do not score Detection from token retrieval.
+- **"Zygisk leaks via mounts/packages" is confirmed as a real check surface.** Quago checks those exact signals, but runtime gating is still unproven.
+- **"Sensors are cross-checked" remains a hypothesis.** Capability is confirmed; use is not.
+- **"Cooldown is client-enforced" is dead for the game.** The game carries server cooldown fields; PGRazor's table is advisory.
+
+### Evidence gaps carried forward
+
+- Native il2cpp enforcement of Play Integrity, Quago and mock-location results.
+- Whether Quago initialization actually executes on a normal launch (no device attached).
+- Server acceptance rules for scan radius, encounter range and cooldown.
+- Any sensor-fusion or altitude/accuracy consistency check in native code.
+- Runtime performance, battery and thermal cost.
+
+### Plan revision after Phase 2
+
+- Phase 3 proceeds to reference-app feature coding, using the 186-image corpus and the five reference packages; every unsourced row is `SUSPECTED`.
+- Phase 4's Detection score must treat mock-flag observation as **native/server-dependent**, not a Java-level certainty.
+- Phase 5's detection spec must include the Quago player-field path and the Play Integrity native handoff, not just the Java bridge.
+- Phase 6 architecture must not assume client-side cooldown enforcement; it needs a server-aware pacing layer.
+- Performance remains deferred until a device and Perfetto trace exist.

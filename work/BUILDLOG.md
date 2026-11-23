@@ -93,3 +93,26 @@ Docs-only pass. No APK build, no tools/check.py.
 | Append appendices from generated evidence | 0 | Java map, screenshot index, APK hashes, manifest components |
 
 Known limits: static evidence only. No device, Perfetto, or live attestation.
+
+## Research dossier Phase 2 (2026-11-23)
+
+Docs-only pass. No APK build, no tools/check.py.
+
+| Step | Exit | Notes |
+|---|---:|---|
+| `py -3.12 -m pip install androguard` | 0 | androguard 4.1.4; loguru noise suppressed with `logger.remove()` |
+| Extract four DEX files from pinned APKM base | 0 | `classes.dex` 8,167,084 B through `classes4.dex` 3,088,544 B |
+| `dex_scan.py` first run | 1 | `ClassAnalysis` has `.name`, not `.get_name()`; fixed |
+| `dex_scan.py` rerun | 0 | located `PlayIntegrityService`, `LocationCompat`, Quago strings/invokes |
+| `dex_xref.py` | 0 | PlayIntegrity native handoff, Quago `y0.a()`, `notifyLocationUpdate` |
+| `dex_quago.py` | 0 | Quago lifecycle, root checks, Play Integrity token-provider path |
+| `lib_scan.py` | 0 | extracted 28 `.so`; found `libQuagoTool.so`, cooldown/encounter strings |
+| `apk_scan.py` | 0 | `classes2.dex` and `global-metadata.dat` Quago strings; `is_shiny` |
+| `lib_terms.py` | 0 | RPC surface, scan settings, IV/shiny fields, sensor strings |
+| Append Phase 2 section to `REVERSE_ENGINEERING.md` | 0 | Sections 11.1-11.9; title now Phases 1-2 |
+| Append Phase 2 findings to `JOURNAL.md` | 0 | Belief changes and Phase 3 plan revision |
+| Rewrite `.slim/deepwork/pgrazor-dossier/progress.md` | 0 | Pass 2 complete; next Phase 3 |
+
+Key evidence added: `GameLocationDelivery` reflects the game's private `nativeLocationUpdate`; `PlayIntegrityService` hands tokens to `nativeAttestResponse`; Quago checks props/`su`/mounts/`test-keys`/Magisk and carries `quago_player_id`; `LocationCompat.isMock/setMock` have zero game invoke sites; cooldown and scan limits are server fields/settings.
+
+Known limits: static evidence only. No device, Perfetto, live attestation, or runtime Quago trace.

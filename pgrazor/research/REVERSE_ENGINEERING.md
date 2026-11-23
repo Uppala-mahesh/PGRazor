@@ -1,4 +1,4 @@
-# PGRazor Reverse Engineering — Phase 1: Baseline
+# PGRazor Reverse Engineering - Phases 1-2: Baseline and Target Mechanics
 
 **Subject:** `D:\Parker\Sandbox\pgrazor-main` at `7d88c3c`, PGRazor `0.1.8`, transport frame `23`.
 **Game baseline:** Pokémon GO `0.437.0`, version code `2026110902`, ARM64, Niantic-signed.
@@ -386,7 +386,269 @@ Phase 1 establishes the build truth, the two product modes, the Java/native boun
 
 ---
 
-## Appendix A — Java source map (147 files)
+## 11. Phase 2 - Target client mechanics
+
+### 11.1 Evidence classes and limits
+
+Phase 2 uses four evidence classes:
+
+1. **Repo Java source** - cited as `path/file.java:line`.
+2. **Game DEX bytecode** - cited as `base.apk!/classesN.dex`, class descriptor, method name and descriptor. There are no source line numbers in the shipped APK.
+3. **Game native strings** - cited as `split_config.arm64_v8a.apk!/lib/arm64-v8a/<name>.so`, ASCII string file offset `0x...`. An offset proves a string or symbol exists; it does not prove control flow.
+4. **Unity C# metadata** - cited as `base.apk!/assets/bin/Data/Managed/Metadata/global-metadata.dat`, string offset `0x...`.
+
+No device was attached during Phase 2 (`adb devices -l` empty), so every runtime claim below is marked `UNVERIFIED` unless it is directly visible in code or bytes.
+
+### 11.2 How PGRazor delivers location without `LocationManager`
+
+#### Game-side receiver
+
+The game does not expose a public location setter. Its internal path is:
+
+`Lcom/nianticlabs/nia/location/NianticLocationManager;->notifyLocationUpdate(Ljava/lang/String; Landroid/location/Location; Lcom/nianticlabs/nia/contextservice/ServiceStatus;)V`
+
+That method calls the private native bridge:
+
+`Lcom/nianticlabs/nia/location/NianticLocationManager;->nativeLocationUpdate(Ljava/lang/String; Landroid/location/Location; I Landroid/content/Context;)V`
+
+with `ServiceStatus.ordinal()` as the third argument. Evidence: `base.apk!/classes2.dex`, method dump for `notifyLocationUpdate`; the invoke target is `nativeLocationUpdate` with `v3, v4, v5, v1`.
+
+`notifyLocationUpdate` has two DEX callers:
+
+- `NianticLocationManager.access$100(...)`, the provider-listener callback path.
+- `NianticLocationManager.addLocationProvider(...)`, the provider-registration path.
+
+#### PGRazor-side sender
+
+`GameLocationDelivery.initialize()` reflects on the same class and resolves:
+
+- class `com.nianticlabs.nia.location.NianticLocationManager`
+- nested listener `NianticLocationProvider$ProviderListener`
+- private method `nativeLocationUpdate(String, Location, int, Context)`
+- fields `providers`, `callbackLock`, `nativeClassPointer`
+- `ContextService.getServiceHandler`
+
+Evidence: `pgrazor/src/dev/pgrazor/GameLocationDelivery.java:87-115`. The docstring at `:17-41` states the class never installs a hook and is driven by four private `ContextService` dispatch hooks.
+
+`deliver()` builds a fresh `android.location.Location` and populates it from the control state:
+
+- provider name: preserved from the original callback
+- latitude, longitude, speed, bearing: `Control` values (`:326-329`)
+- altitude: `10` (`:330`)
+- accuracy: `5` (`:331`)
+- time: `System.currentTimeMillis()` (`:332`)
+- elapsed realtime: `SystemClock.elapsedRealtimeNanos()` (`:333`)
+
+It then invokes `nativeLocationUpdate(current, providerName, fix, 3, context)` (`:343`). The proxy returns `true` only when the synthetic update was sent, and suppresses the original provider callback in that case (`:316-318`, `:379-430`).
+
+The tick is a `Runnable` reposted every 1000 ms (`GameLocationDelivery.java:107`; docstring `:35`). Lifecycle is `start/resume/pause/stop/shutdown` (`:119-170`), driven by `GameBridgeDispatch` (`:83-86`, `:95-96`, `:129-143`, `:146-158`) from `BootstrapProvider.java:60` before Unity starts.
+
+#### Getter hooks
+
+`NativeLocationGetters.install()` ART-hooks four `android.location.Location` getters (`:23-31`):
+
+- `getLatitude`
+- `getLongitude`
+- `getSpeed`
+- `getBearing`
+
+`Handler.invoke` returns `Control.latitude()/longitude()/speed()/bearing()` while `Control.active()` (`:47-58`). When spoofing is off it calls the original getter and, for latitude/longitude, reports the real coordinate through `Control.observeRealCoordinate` (`:59-67`).
+
+`RootedHooks.java:29-42` installs the game-side dispatch hooks, including `ContextService.invokeOnStart/invokeOnResume/invokeOnStop/invokeOnPause` and Unity `W.handleMessage` for the render loop. `:70` deoptimizes a packaged list of location callers, read from `pgrazor/rooted/location-callers.txt` (`:128-147`), because ART may inline the getters (`:19-21`).
+
+#### Permission synthesis
+
+`GameLocationPermissions` never grants a real OS permission and never hooks a `Context` grantor (`:6-17`). It answers the game's own permission checks:
+
+- `locationPermission()` returns true only for `FINE`/`COARSE` while `Control.desiredEnabled()` (`:88-90`).
+- `permissionStatus()` returns `GRANTED_IN_USE` for `LOCATION` and `GRANTED_ALWAYS` for `PRECISE_LOCATION` (`:96-99`).
+- Adventure Sync dialogs are declined while spoofing (`:109-132`).
+
+`RootedHooks.java:31-33` hooks Unity `hasUserAuthorizedPermission`, `UnityAndroidPermissions.IsPermissionGranted` and Niantic `InternalPermissionManager.permissionStatus`, routing them to `GameBridgeDispatch` (`:93-99`).
+
+#### What this means for detection
+
+- The synthetic fix is an app-constructed `Location`, not a `LocationManager` injection. `Location.isFromMockProvider()` is therefore false by default, and PGRazor never calls `LocationCompat.setMock`.
+- The fix carries a constant altitude of `10 m` and accuracy of `5 m`. A real provider stream normally varies both.
+- The provider name is preserved, so provider-string checks alone see a normal value.
+- Time and `elapsedRealtimeNanos` are real, so clock-skew checks see normal values.
+- The game's own provider callback is suppressed only after a successful synthetic send, so a failed send falls back to the real provider rather than producing a gap.
+
+### 11.3 Play Integrity: Java bridge, native verdict
+
+The game ships `Lcom/nianticlabs/nia/platform/PlayIntegrityService;` in `classes2.dex`. The class is a thin bridge; it does not decide whether the token is acceptable.
+
+**Construction.** `<init>(Context, long)` calls `IntegrityManagerFactory.createStandard(context)` and then `initTokenProvider()`. Evidence: `classes2.dex`, method dump for `PlayIntegrityService;-><init>`.
+
+**Provider preparation.** `initTokenProvider()`:
+
+- returns early if a provider already exists
+- checks `integrityCooldownUntilMs` and, while cooling down, sets an `ApiException` with status `-8` and message `"Integrity API throttled; in cooldown"`
+- uses `tokenProviderRequestInFlight` to avoid parallel prepares
+- reads `nativeGetGCPProjectNumber()`
+- calls `StandardIntegrityManager.prepareIntegrityToken(PrepareIntegrityTokenRequest.builder().setCloudProjectNumber(Long.parseLong(projectNumber)).build())`
+- attaches success/failure listeners
+
+Evidence: `classes2.dex`, method dump for `initTokenProvider`; strings `"Integrity API throttled; in cooldown"`, `"StandardIntegrityTokenProvider not set"`, `"Timed out waiting for Integrity token provider"`, `"INITIAL_INTEGRITY_COOLDOWN_MS"`, `"MAX_INTEGRITY_COOLDOWN_MS"`.
+
+**Attestation request.** `attest(String nonce)` creates a `PlayIntegrityRequest`, offers it to `mRequestQueue`, and calls `handleAttestRequest()`. `handleAttestRequest()` posts `PlayIntegrityService$1` to the service handler. `run()` polls the queue, builds a `StandardIntegrityTokenRequest` with `setRequestHash(nonce)`, calls `StandardIntegrityTokenProvider.request(...)`, and attaches `OnAttestSuccess` / `OnAttestFailure`.
+
+**Success path.** `OnAttestSuccess.onSuccess(token)` reads `token.token()` and calls `attestResponse(nonce, token, true, 0, null)`.
+
+**Failure path.** `OnAttestFailure.onFailure(exception)` extracts `ApiException.getMessage()` and `getStatusCode()` when available, otherwise the plain exception message, and calls `attestResponse(nonce, message, false, statusCode-or-0, message)`.
+
+**Native handoff.** `attestResponse(...)` enters `callbackLock` and calls `nativeAttestResponse(String, String, boolean, int, String)`. The Java layer never inspects the token and never stores a pass/fail result.
+
+**Call direction.** `PlayIntegrityService` has no DEX constructor caller and `attest(String)` has no DEX invoke site. Both are driven from native code (JNI), consistent with the `nativeGetApiKey` / `nativeGetGCPProjectNumber` native methods and the presence of `PlayIntegrityService` only as a bridge class.
+
+**Second integrity path.** `libFirebaseCppApp-13_0_0.so` contains `Firebase_AppCheck_CSharp_PlayIntegrityProviderFactoryInternal_CreateProvider`, `firebase::app_check::PlayIntegrityProviderFactory`, and `play_integrity_provider_factory` JNI helpers. This is Firebase App Check, separate from the Niantic `PlayIntegrityService` path.
+
+**Consequence.** A client-side "Play Integrity passed" claim is not observable in Java. The client obtains a token and hands it to native; the verdict is made in native or on the server. Hooking the Java `attestResponse` return value would not prove the server accepts the token.
+
+### 11.4 Root and tamper detection: Quago
+
+The game bundles the Quago SDK (`com.quago.mobile.sdk`, SDK version string `1.15.1`) and its native helper `libQuagoTool.so`.
+
+**Native root helper.** `split_config.arm64_v8a.apk!/lib/arm64-v8a/libQuagoTool.so` exports:
+
+- `Java_com_quago_mobile_sdk_root_QuagoRootDetectionNative_setLogLevel` at `0x4bd`
+- `Java_com_quago_mobile_sdk_root_QuagoRootDetectionNative_checkForRoot` at `0x540`
+- library name `libQuagoTool.so` at `0x5bb`
+- `QuagoRoot` at `0x6be`
+
+**Java root checks.** `Lcom/quago/mobile/sdk/y0;->a()Z` checks, in one method:
+
+- dangerous props: `ro.debuggable = 1`, `ro.secure = 0` via `Runtime.exec("getprop")`
+- `su` via `which su`
+- RW mount paths via `Runtime.exec("mount")`
+- `Build.TAGS` containing `test-keys`
+- native `QuagoRootDetectionNative.checkForRoot(...)`
+- package/string `magisk`
+
+Evidence: `classes2.dex`, method dump for `y0;->a()Z`; strings `"ro.debuggable"`, `"ro.secure"`, `"getprop"`, `"mount"`, `"which"`, `"test-keys"`, `"magisk"`, `"checkForRootNative"`, `"We could not load the native library to test for root"`.
+
+`Lcom/quago/mobile/sdk/h;-><clinit>` seeds package-name checks including:
+
+- `com.topjohnwu.magisk`
+- `com.kingroot.kinguser`
+- `com.kingo.root`
+- `com.smedialink.oneclickroot`
+- `com.zhiqupk.root.global`
+- `com.alephzain.framaroot`
+- `org.meowcat.edxposed.manager`
+- `/system/usr/we-need-root/`
+
+Evidence: `classes2.dex`, method dump for `h;-><clinit>`.
+
+**Initialization path.** `Lcom/quago/mobile/sdk/n0;->handleMessage` initializes Quago, calls `y0.a()`, writes the result into `z0.c`, and logs `isRooted = %s`. The Java `Quago.initialize(Activity, QuagoSettings)` has no DEX caller outside the SDK, and the Activity lifecycle callbacks are registered by the SDK's own `y` lifecycle class. The caller is therefore native, not Java.
+
+**Unity integration.** The C# metadata and serialized assets contain:
+
+- `Quago`, `QuagoCallback`, `QuagoSettings`, `QuagoFlavor`, `QuagoQueryMaxCount`, `QuagoTokenCallback`, `QuagoPlayerPrefs` (`global-metadata.dat`, offsets `0x1379d7`-`0x138149`)
+- `com.quago.mobile.sdk` (`global-metadata.dat`, `0x13e258`)
+- `QuagoAndroid`, `QuagoLoggerJava`, `QuagoPlayerPrefs`, `QuagoSettings` (`globalgamemanagers.assets.split0`, offsets `0x46834`, `0x692a4`, `0x792b4`, `0xb9714`)
+
+**Server-visible identifier.** `libholoholo.so` contains the protobuf field name `quago_player_id` at `0x500d4e`, `ClientPlayerProto.quago_player_id` at `0x531594`, and the field-list string at `0xcab8f0`. Quago therefore produces an identifier that is carried in the player proto, not just a local boolean.
+
+**Consequence.** Root detection is not a hypothetical string scan. It is a bundled SDK with Java checks, a native checker, lifecycle integration and a server-visible player field. Whether a root finding blocks login, actions or only contributes telemetry is server-side and is `UNVERIFIED` without a controlled device/server experiment.
+
+### 11.5 Mock-provider handling: the Java layer never asks
+
+`classes.dex` contains `androidx.core.location.LocationCompat`:
+
+- `isMock(Location)` branches on API 31: `LocationCompat$Api31Impl.isMock(location)` on 31+, otherwise `Location.isFromMockProvider()`.
+- `setMock(Location, boolean)` uses the reflected hidden method `getSetIsFromMockProviderMethod`.
+
+The strings `isFromMockProvider`, `getSetIsFromMockProviderMethod`, `setIsFromMockProvider` and `mockLocation` in the DEX all belong to this AndroidX utility class, not to Niantic code.
+
+DEX invoke scan result: `LocationCompat.isMock` and `LocationCompat.setMock` have **zero invoke sites** in all four DEX files. No class under `com/nianticlabs/` or `com/nianticproject/` calls either method.
+
+PGRazor constructs the replacement fix with `new Location(providerName)` and never calls `LocationCompat.setMock`. On Android 31+, `Location.isMock()` reads the `isMock` flag, which is false for an app-constructed `Location`; below 31, `isFromMockProvider()` reads the same flag.
+
+**Consequence.** Phase 0 belief 5 ("mock-provider status is directly observable") is not supported at the Java layer. The game may still inspect `Location` flags from native il2cpp or compare fixes against sensor/server data; that path is `UNVERIFIED`.
+
+### 11.6 Cooldown: server fields, client estimate
+
+The game's protobuf/native strings include:
+
+- `cooldown_duration_ms` (`libholoholo.so`, `0x4c77bc`)
+- `cooldown_complete` (`0x4aacc8`, `0x4ab89a`)
+- `cooldown_complete_timestamp_ms` (`0x4b4417`)
+- `cooldown_complete_ms` (`0x4ffb14`)
+- `cooldown_finish_ms` (`0x4d037b`)
+- `cycle_cooldown_duration_ms` (`0x51f7cc`), `default_cycle_cooldown_duration_ms` (`0x51f9b2`), `custom_cycle_cooldown_duration_ms` (`0x51fccb`)
+
+These are payload/settings field names, not a client distance-to-duration table. No such table was found in the game's Java or native strings.
+
+PGRazor's own table is explicitly labelled as an estimate: `pgrazor/src/dev/pgrazor/CooldownState.java:3` says "Local estimate from PGSharp's published distance chart; not server state." `MAX` is at `:5`, the `KM`/`MIN` arrays at `:6-7`, and `duration()` at `:15`. `Cooldown.java:29` is the local action recorder.
+
+**Consequence.** The server sends cooldown duration/completion fields and can reject or defer actions regardless of the client estimate. PGRazor's cooldown UI is advisory; it cannot make an action valid server-side.
+
+### 11.7 Encounter, scan, IV and shiny
+
+**RPC surface in `libholoholo.so`:**
+
+| RPC/proto | Evidence |
+|---|---|
+| `GetMapObjects` | `0x3028e5`; `GetMapObjectsProto` `0x2c5ef2`; `GetMapObjectsOutProto` `0x2c5fd0` |
+| `FortDetails` | `0x3028d9`; `FortDetailsProto` `0x2b59de`; `FortDetailsOutProto` `0x2b5a05` |
+| `FortSearch` | `0x2b7d04`; `FortSearchProto` `0x2b5856`; `FortSearchOutProto` `0x2b58e9` |
+| `Encounter` | `EncounterOutProto` `0x2b40d4`; `EncounterSettingsProto` `0x2b84a4`; `EncounterTutorialComplete` `0x30295d` |
+| `CatchPokemon` | `0x2b7cb6`; `CatchPokemonProto` `0x2b4257`; `CatchPokemonOutProto` `0x1f1442` |
+| `GymGetInfo` | `0x302a9a`; `GymGetInfoProto` `0x2c677a`; `GymGetInfoOutProto` `0x2c6796` |
+| `GetPlayer` | `0x3027d3`; `GetPlayerProto` `0x304cde`; `GetPlayerOutProto` `0x304d24` |
+| `GetInventory` | `0x49e460`; `GetInventoryProto` `0x29bde8`; `GetInventoryResponseProto` `0x29be16` |
+| `DownloadSettings` | `0x3027f2`; `DownloadSettingsActionProto` `0x49e7a1`; `DownloadSettingsResponseProto` `0x49e7d5` |
+
+**Scan throttles and radius.** `libholoholo.so` contains:
+
+- `GetMapObjectsMinRefreshSeconds` (`0x307f2e`)
+- `GetMapObjectsMaxRefreshSeconds` (`0x307f4d`)
+- `GetMapObjectsMinDistanceMeters` (`0x307f6c`)
+- `GetMapObjectsRadiusMeters` (`0x309f7d`)
+- `GetMapObjectsS2Level` (`0x309f68`)
+- `GetMapObjectsSubscribeMinIntervalMs` (`0x309fb3`)
+- `EnableGetMapObjects` (`0x309f54`)
+
+These are settings keys, so scan cadence, radius and S2 level are server-configured rather than client-chosen. A client can request outside them, but the server is the authority.
+
+**Encounter range and IV.** `libholoholo.so` contains `EncounterRangeMeters` (`0x2e4b31`) and `ServerAllowableEncounterRangeMeters` (`0x2e4b46`), plus `RaidEncounterGuaranteedIndividualValues` (`0x2b91cf`). The Pokemon data proto fields are `individual_attack` (`0x4b5466`), `individual_defense` (`0x4b5481`), `individual_stamina` (`0x4b549d`) and `cp_multiplier` (`0x4b54b9`). Encounter identity fields are `encounter_id` (`0x4b8678`) and `spawnpoint_id` (`0x4c6dd0`).
+
+**Shiny.** `libholoholo.so` contains `shiny_rate` (`0x4b634c`), `captured_shiny` (`0x4b68c7`), `encountered_shiny` (`0x4b698b`), `IsEncounteredPokemonShiny` (`0x1f8bc3`) and `EncounteredShiny` (`0x2e3472`). The C# metadata contains `is_shiny` at `0xfd319`. These are server/encounter attributes and player statistics, not a client reroll control.
+
+**Consequence.** IVs become visible in the encounter response; the client does not compute them from a local table. Shiny is set by the encounter response/server. Scan radius and refresh are settings, so a spoofed client that exceeds them is asking the server to reject or rate-limit, not bypassing a local check.
+
+### 11.8 Sensors and activity recognition
+
+The game manifest requests `ACTIVITY_RECOGNITION` and the health permissions `READ_STEPS`, `READ_DISTANCE`, `READ_ACTIVE_CALORIES_BURNED`, `READ_WHEELCHAIR_PUSHES` and `READ_HEALTH_DATA_IN_BACKGROUND`, plus `FOREGROUND_SERVICE_LOCATION` and `FOREGROUND_SERVICE_HEALTH` (Appendix D).
+
+Components that can observe motion:
+
+- service `com.nianticlabs.background.sensor.SensorListenerService`
+- receiver `com.nianticlabs.background.sensor.SensorBootReceiver`
+- receiver `com.nianticlabs.background.awareness.ActivityMonitorReceiver`
+- receiver `com.nianticlabs.background.awareness.VisitActivityReceiver`
+- receiver `com.nianticlabs.platform.niaadvsynclocation.awareness.activitymonitoring.broadcastreceiver.ActivityTransitionReceiver`
+- receiver `...CurrentActivityReceiver`
+- receiver `com.nianticlabs.platform.niaadvsyncfitness.AdventureSyncListener`
+
+C# metadata and native strings include `StepCounter` (`global-metadata.dat`, `0x3dfc5c`), `AndroidStepCounter` (`0x3e94e2`), `accelerometer` (`0x11a309`), and gyroscope camera settings (`0x1b669a`, `0x1d0da2f`).
+
+No static evidence was found that the game cross-checks spoofed coordinates against accelerometer, gyroscope, magnetometer, step cadence or altitude in Java. The capability exists; the anti-cheat use is `UNVERIFIED`.
+
+### 11.9 Phase 2 exit and belief changes
+
+| Phase 0 belief | Phase 2 result | Status |
+|---|---|---|
+| Primary gate is Play Integrity device/strong | Java bridge confirmed: nonce in, token out, native `nativeAttestResponse`; Firebase App Check has a second Play Integrity provider | Bridge confirmed, verdict/gating `UNVERIFIED` |
+| Zygisk/Magisk leaks via bootloader, mounts, hook pages, package visibility | Quago checks props, `su`, RW mounts, `test-keys`, native root, Magisk and root-manager packages; `quago_player_id` is a player proto field | Checks confirmed, runtime gating `UNVERIFIED` |
+| Client cross-checks location against sensors | Sensor/activity services and step-counter code exist; no Java cross-check found | Capability confirmed, use `UNVERIFIED` |
+| Server-side behavioural analysis is the long-term detector | Cooldown, scan radius/refresh, encounter range, IV and shiny are server payload/settings fields; Quago ID is server-visible | Supported, algorithm `UNVERIFIED` |
+| Mock-provider status is directly observable | AndroidX `LocationCompat.isMock/setMock` have zero game invoke sites; PGRazor constructs `Location`, so the mock flag is false by default | Contradicted at Java layer; native path `UNVERIFIED` |
+
+Phase 2 closes the PGRazor-side location, permission and integrity transport paths. It does not close native il2cpp enforcement, server acceptance rules, runtime Quago execution or Play Integrity verdict handling. Those remain Phase 4/5 questions and must not be presented as proven.
+
+## Appendix A - Java source map (147 files)
 
 Source: direct enumeration of `pgrazor/src/dev/pgrazor` and `pgrazor/src/dev/pgrazor/events`.
 
