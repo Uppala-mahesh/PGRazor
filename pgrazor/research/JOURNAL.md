@@ -138,3 +138,28 @@ Phase 1 starts from these facts and replaces every hypothesis it can with a cita
 - Phase 5's detection spec must include the Quago player-field path and the Play Integrity native handoff, not just the Java bridge.
 - Phase 6 architecture must not assume client-side cooldown enforcement; it needs a server-aware pacing layer.
 - Performance remains deferred until a device and Perfetto trace exist.
+
+## Phase 3 - reference apps + screenshot corpus (2026-11-23)
+
+### Deliverables
+- NEW `pgrazor\research\REFERENCE_INDEX.md` — per-app feature matrix (one row per feature, verb + Source + Tier + Note). Sources: screenshot dirs (generic WhatsApp names; all 720x1600 JPEG), WinOCR text (`C:\Windows\Temp\opencode\phase3\ocr.json`), `HushPogo.apk` `HushJoystick.java` strings, `pgrazor\input\` inventory. Tier A/B/C per Phase 0.
+- Appended Phase 3 to this journal; appended `## Research dossier Phase 3` to `work/BUILDLOG.md`; rewrote `.slim/deepwork/pgrazor-dossier/progress.md` (Pass 3 complete).
+
+### Facts + gaps established
+- 186 screenshots (24 Original_app, 49 pg_delta, 35 Pg_razor, 16 PG_Sharp, 62 rasiel). Per-app OCR feature lines: stick to distinguishing ones.
+- Per-app signals: PG Delta = speed spoof, joystick, double-tap teleport, autowalk POI, cooldown timer (30/150 30%, burst 30, 120 s cycle), auto-spin, auto-catch (species filter, storage badges), teleport, storage `IV Badges`, demo numbers (Go Plus "Wait for Quests").
+- Pg_razor = joystick walk, Double Tap Teleport, world map (Blue dot, Red pin), cooldown history (estimate model `CooldownState.java`), PPD mod menu, Auto-Raid.
+- PG_Sharp = joystick, double-tap teleport, speed spoof, storage `IV HUD/badges/Shiny/Hundo`, spawn alerts, character tuning, GPX routes (auto-gen + routes 20 + import .gpx + save as route), feeds (trial license), auto battle enhancers, auto incubator.
+- Rasiel = joystick, double-tap teleport, radar (Distance/Refresh/wild filters), favorites radar, auto walk POI loops + routes 20 + car 60 km/h, feeds, Shundo (Ring of Speed), cooldown timer (30/150), field research minigames, auto spin/transfer, bag limits (`Auto Clean Bag limit) x (keep items at...)`).
+- Hush (from APK, no screenshots in `pgrazor\research\`): joystick, floating joystick, GPS spoof toggle, IV auto-transfer (`Auto-transferred %s (IV: %.1f%)`, "Transfers catches below your IV limit", "Never transfer shiny ...").
+
+### Belief changes at Phase 3 gate
+- PG_Sharp has the highest feature ceiling in its own UI (joystick, spoof, routes, feeds).
+- Hush not in the reference index (no screenshot dir) — `pgrazor\input\HushPogo.apk` used as source.
+- PG_Sharp/Rasiel feed features gated by license/purchase text — `UNVERIFIED` (screenshot-only).
+- Original_app is the baseline control (A-tier thread).
+
+### Plan revision after Phase 3
+- Phase 4: per-feature detection notes (per-app kill look) using game string evidence + corpus.
+- Phase 5: root-hiding chain per current era? no, no device; use native string evidence.
+- Phase 6: per-app kill-look notes from the game-string evidence + corpus (strong markers: joystick, spoof, teleport, radar, cooldown, IV badges, transfers).

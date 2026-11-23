@@ -116,3 +116,20 @@ Docs-only pass. No APK build, no tools/check.py.
 Key evidence added: `GameLocationDelivery` reflects the game's private `nativeLocationUpdate`; `PlayIntegrityService` hands tokens to `nativeAttestResponse`; Quago checks props/`su`/mounts/`test-keys`/Magisk and carries `quago_player_id`; `LocationCompat.isMock/setMock` have zero game invoke sites; cooldown and scan limits are server fields/settings.
 
 Known limits: static evidence only. No device, Perfetto, live attestation, or runtime Quago trace.
+
+## Research dossier Phase 3 (2026-11-23)
+
+| Step | Exit |
+|------|------|
+| `py -3.12 -m pip install winocr` (already installed) | 0 |
+| `py -3.12 -B C:\Windows\Temp\opencode\ocr_test.py "pgrazor\research\Pg_razor\WhatsApp Image 2026-11-23 at 7.58.04 PM.jpeg"` — smoke test, splash screen OCR (`... EST 8:33 am GMT-05:00 OFF Off ANNIVERSARY SCOPELY The Pokèmon Company EYPLORE`) | 0 |
+| `py -3.12 -B C:\Windows\Temp\opencode\ocr_all.py` — 186 screenshots, outputs to `C:\Windows\Temp\opencode\phase3\ocr.json` | 0 |
+| `py -3.12 -B C:\Windows\Temp\opencode\phase3\distill.py | Out-File -Encoding utf8 C:\Windows\Temp\opencode\phase3\distill.out` — per-app keyword scan | 0 |
+| `py -3.12 -B C:\Windows\Temp\opencode\phase3\distill.out` read | 0 (154 lines read) |
+| Write `pgrazor\research\REFERENCE_INDEX.md` | 0 |
+| Append Phase 3 section to `pgrazor\research\JOURNAL.md` | 0 |
+| Append `## Research dossier Phase 3` to `work\BUILDLOG.md` | 0 |
+| Rewrite `.slim\deepwork\pgrazor-dossier\progress.md` (Pass 3 complete) | 0 |
+| `git add -A; git commit -m "research: add Phase 3 reference index (per-app feature matrix)"` | 0 |
+
+Static only; no device. OCR fidelity: quotes are winocr text; validated against the screenshots.
