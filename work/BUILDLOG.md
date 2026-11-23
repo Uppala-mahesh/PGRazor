@@ -163,3 +163,14 @@ UNVERIFIED: Play Integrity verdict (native), Quago runtime, sensor cross-check, 
 | Rewrite `.slim\deepwork\pgrazor-dossier\progress.md` (pass 5/7) | 0 |
 | Append `## Research dossier Phase 5` to `work\BUILDLOG.md` | 0 |
 | `git add -A; git commit -m "research: add Phase 5 detection spec"` | 0 |
+
+## Research dossier Phase 6 (2026-11-23)
+
+| Step | Exit |
+|------|------|
+| Write `pgrazor\research\ARCHITECTURE.md` (3-layer matrix, diagram, packages, SpooferState, anti-cheat, performance, migration, unknowns) | 0 |
+| Write `pgrazor\research\HOT_PATH_PSEUDOCODE.md` (delivery, cooldown gate, speed cap, double-tap, drift, shadowing) | 0 |
+| Append Phase 6 section to `pgrazor\research\JOURNAL.md` | 0 |
+| Rewrite `.slim\deepwork\pgrazor-dossier\progress.md` (pass 6/7) | 0 |
+| Append `## Research dossier Phase 6` to `work\BUILDLOG.md` | 0 |
+| `git add -A; git commit -m "research: add Phase 6 architecture and hot-path pseudocode"` | 0 |

@@ -242,3 +242,18 @@ Phase 1 starts from these facts and replaces every hypothesis it can with a cita
 
 ### UNVERIFIED
 - Server cooldown clamp behavior; Play Integrity decision on spoofed provider; sensor cross-check; runtime attestation verdict.
+
+## Phase 6 - Architecture + pseudocode (2026-11-23)
+
+### Deliverables
+- NEW `pgrazor\research\ARCHITECTURE.md`: three-layer product matrix (A/B/C), system diagram (UI -> engine -> game), package layout (`dev.pgrazor.spoof.*`: SpoofState / LocationEngine / DeliveryChannel / AntiCheat / Telemetry / PlayIntegrity / Storage / CodingKit), `SpoofState` single-source (lat/lon/speed/bearing/provider/active), anti-cheat model (`ScanCaps` 25 m engagement / 20 m public, speed cap 9.3 km/h, `CooldownState` floor), performance plan, migration phases 0-3 with rollback, Phase 2 unknowns.
+- NEW `pgrazor\research\HOT_PATH_PSEUDOCODE.md`: spoof delivery path (reflective `nativeLocationUpdate`), single cooldown gate, speed cap + acceleration ramp, double-tap, state update with drift, real-vs-mock shadowing, state read (Java pseudocode + one C++/JNI-style sketch).
+- Appended Phase 6 section to JOURNAL; appended `## Research dossier Phase 6` to BUILDLOG; rewrote progress (pass 6/7).
+
+### Architecture facts
+- Spoof channel: synthetic `Location` with provider name "hush-GPS" (realistic), fixed altitude 10 m, accuracy 5 m, real wall-clock timestamps, current elapsedRealtimeNanos, status 3.
+- Game receives spoof only through the game's own path (Phase 2); real location observed via ART hooks when spoofing off.
+- Migration: 0 foundation, 1 stock + Zygisk engine (B), 2 repacked client packages (C), 3 telemetry + sensor fusion + hardening.
+
+### Performance (static)
+- Java engine <= 5% CPU; tick <= 100 ms; 9.3 km/h speed cap; no active spin.
