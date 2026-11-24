@@ -120,3 +120,19 @@ Full pseudocode in HOT_PATH_PSEUDOCODE.md.
 - **Integrity:** `IntegrityGuard` posture gates `SpoofController` (FAIL → REFUSE, UNKNOWN/ERROR → DEGRADE, PASS → NORMAL); the banner is the only UI that cannot be dismissed when posture is REFUSE.
 - **Tier B Zygisk:** `NativeBridge` + `ZygiskModule` are the module surface; the stock APK and signing certificate are untouched (`docs/ROOTED.md:3-5`).
 - **Stub tree:** `pgrazor/research/stubs/`; `work/check_contracts.py` checks field/type/screen/test consistency (exit 0, 18 fields / 50 types / 10 screens / 10 tests).
+
+## 12. Phase V validation status (2026-11-24)
+
+The architecture is still a static design. Every runtime assumption this
+document depends on is mapped to an experiment in `VALIDATION.md`:
+
+- Delivery/provider/altitude/accuracy: E0.2, E0.4, E10.
+- Single gate and cooldown: E0.3, E4, E13.
+- Integrity posture and hiding chain: E1, E6, E12.
+- Permissions and overlay: E9, E11.
+- Performance and sensor claims: E3 and the device arms; no Perfetto capture
+  exists yet.
+
+On 2026-11-24 `adb devices -l` is empty and `kotlinc` is absent, so all runtime
+experiments are **BLOCKED** and the stub tree is text-checked only. Nothing in
+§1-§11 is refuted; the performance numbers in §8 remain `[UNVERIFIED]`.
