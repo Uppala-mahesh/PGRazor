@@ -53,7 +53,23 @@ Confidence: PG_Sharp 8/10, Pg_Razor 8/10, PG Delta 7/10, Rasiel 7/10, Hush 7/10.
 | Auto battle enhancers | PG_Sharp | screenshots |
 | Bag auto-clean | PG_Sharp, Rasiel | screenshots |
 
-## 6. Open data-driven risks (Phase 0 rule): server-side detection, Play Integrity verdict, Quago runtime gating, sensor cross-check, runtime attestation — all `UNVERIFIED` (no device).
+## 6. Open data-driven risks — Phase V validation status (2026-11-24)
+
+The five open risks from Phase 0 are now numbered experiments in
+`VALIDATION.md`; no runtime claim is confirmed and no IN/LATER row moves without
+a measured result.
+
+| Risk | Experiment | Status | What a fail changes here |
+|---|---|---|---|
+| Server-side detection / cooldown clamp | E4, E13, E14 | **BLOCKED** — staged account + device + implementation | §1 verdict confidence, §2 kill-look order |
+| Play Integrity `deviceRecognitionVerdict` / `appIntegrity` | E1, E5, E7, E12 | **BLOCKED** — rooted Pixel/Android 13-15 + Play-licensed probe | §1/§2; Tier B Detection capped at 2 if integrity is not restored |
+| Quago runtime gating | E6, E12 | **BLOCKED** — rooted device + PCAP | §1/§2 |
+| Sensor cross-check vs injected motion | E3 | **BLOCKED** — sensor device + 30 min/arm | §2 kill-look ranking |
+| Runtime attestation / OS ceilings | E5, `VALIDATION.md` §3 | **CONFIRMED** documentation; runtime **BLOCKED** | §1 confidence and maintenance cadence |
+
+No row moved between IN/LATER/OUT in Phase V because no experiment has run; the
+product scope in §7 therefore stands unchanged. `E0.4` confirms only that
+PGRazor's own `Location` object is not marked mock; the game-side read is E2.
 
 ## 7. Product scope for Phase U (Tier B, 2026-11-24)
 
