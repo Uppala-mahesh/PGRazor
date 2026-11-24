@@ -184,3 +184,13 @@ UNVERIFIED: Play Integrity verdict (native), Quago runtime, sensor cross-check, 
 | Rewrite `.slim\deepwork\pgrazor-dossier\progress.md` (pass 7/7) | 0 |
 | Append `## Research dossier Phase 7` to `work\BUILDLOG.md` | 0 |
 | `git add -A; git commit -m "research: add Phase 7 tier decision"` | 0 |
+
+## UI / contracts / validation Phase U (2026-11-24)
+
+| Step | Exit |
+|------|------|
+| Read TIER_DECISION, REFERENCE_INDEX, ARCHITECTURE, DETECTION_SPEC, HOT_PATH_PSEUDOCODE, JOURNAL tail | 0 |
+| Write `pgrazor\research\UI_SPEC.md` (scope gate, nav, bubble gestures, 10 screens, density, citations) | 0 |
+| Amend `pgrazor\research\TIER_DECISION.md` section 4 + add section 7 product scope (5 rows moved) | 0 |
+| Append Phase U section to `pgrazor\research\JOURNAL.md` (`py -3.12 -B work\journal_u.py`) | 0 |
+| `git add -A; git commit -m "research: add Phase U UI specification and product scope"` | PENDING |

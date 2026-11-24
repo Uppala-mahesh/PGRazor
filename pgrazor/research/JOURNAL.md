@@ -277,3 +277,33 @@ Phase 1 starts from these facts and replaces every hypothesis it can with a cita
 
 ### Open data-driven risks
 Server-side detection, Play Integrity verdict, Quago runtime gating, sensor cross-check, runtime attestation: all UNVERIFIED (no device).
+
+
+## Phase U - UI specification (2026-11-24)
+
+### What I did
+- Read TIER_DECISION, REFERENCE_INDEX, ARCHITECTURE, DETECTION_SPEC, HOT_PATH_PSEUDOCODE and the Phase 7 journal tail before writing.
+- Wrote `pgrazor/research/UI_SPEC.md`: scope gate, nav model, single-bubble gestures, alpha/occlusion/placement, ten screen blocks (HUD + nine screens, one route detail), quick actions/cooldown HUD, density budget, borrowings/departures, exit check.
+- Amended `TIER_DECISION.md` section 4 and added section 7: product scope is the union of the three Tier B IN rows; five rows moved explicitly (storage IV badges LATER, Shundo LATER, field research OUT, deploy OUT, PPD menu OUT).
+
+### What I found
+- TIER_DECISION had no product-level IN table, only per-app IN columns (`TIER_DECISION.md:22-27`). Phase U therefore had to define the product row set before it could satisfy "only IN rows"; the definition is now explicit in section 7, not implied.
+- The task brief says FEATURE_MATRIX.md exists; it does not. `REFERENCE_INDEX.md` is the feature matrix (`REFERENCE_INDEX.md:1-94`). Recorded, not recreated.
+- Hush has no screenshot corpus (`REFERENCE_INDEX.md:92`), so the density-floor citation is APK strings (`HushPogo.apk!/classes.dex`, `HushJoystick`: "Joystick", "Floating joystick", "Location spoofing"), not a layout. The spec says so rather than inventing a screenshot.
+- Pg_Razor's own QuickMenu order is prior art but includes rows this product does not ship (Feeds, Favorites, Hotspots, Switch account, Events, Research); the spec keeps the shape and drops the rows (`Pg_razor/WhatsApp Image 2026-11-23 at 7.58.04 PM (1).jpeg`).
+- The game owns map pan/pinch and its own tap/double-tap contract (`Pg_razor/WhatsApp Image 2026-11-23 at 7.58.12 PM.jpeg`). A radial bubble or edge-swipe grammar would collide; the spec bans both and makes overlay map interaction opt-in.
+- "hush-GPS" in HOT_PATH/ARCHITECTURE is not a real Android provider name and is itself a fingerprint. It is not a UI issue, but it is a Phase C contract defect; flagged for the next phase.
+
+### What surprised me
+- The reference apps agree on the verbs, not the navigation: Rasiel uses a persistent shortcut bar, PG Delta a nine-item hub, Pg_Razor a twelve-row quick menu. None is directly copyable at 720 px without a depth cap.
+- The cooldown chip is the only control that must survive encounter auto-dim; every reference dims or hides panels during catch, but none states a floor for the cooldown readout.
+
+### What it changes
+- Product scope is fixed before Phase C: ten IN features, five demotions, zero LATER screens.
+- Phase C must use exactly the fields named by the screens: `active`, `mode`, `providerName`, `position`, `speedKmh`, `bearing`, `altitudeM`, `accuracyM`, `cooldownUntilMs`, `cooldownHistory`, `joystick`, `route`, `scan`, `automation`, `feeds`, `integrity`, `overlay`, `settings`.
+- Phase V gains two UI experiments (time-to-teleport, time-to-toggle-catch) plus overlay alpha/occlusion, because those are new UNVERIFIED claims.
+- `TIER_DECISION.md` now has a product scope table; future passes must amend it, not reinterpret it.
+
+### Revised plan
+- Phase C: Kotlin contracts + stub tree matching the field set above; both `RoutePlayer` and `CatchAutomation` are IN, so both are exposed; fix the provider-name and fixed-altitude/accuracy defects in the contracts.
+- Phase V: numbered experiments E1-E10; all runtime ones BLOCKED until a device is attached; desk-check E0 (provider-name realism) can be CONFIRMED now.

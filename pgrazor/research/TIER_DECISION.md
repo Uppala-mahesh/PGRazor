@@ -31,9 +31,9 @@ Confidence: PG_Sharp 8/10, Pg_Razor 8/10, PG Delta 7/10, Rasiel 7/10, Hush 7/10.
 | App | Tier | IN (verdict, notes) | LATER | OUT |
 |-----|------|---------------------|-------|-----|
 | PG_Sharp | C | joystick+double-tap, speed spoof, world map, storage IV HUD, Shiny/Hondo badges, spawn alerts, character tuning, GPX routes, auto battle enhancers, incubator, bag auto-clean | anti-battle arms-race support, telemetry | Android-version attestation ceilings (45+); repack mitigation |
-| Pg_Razor | B | joystick, double-tap, radar, cooldown history, deploy, PPD menu | telemetry (opt-in), tier-model support | retention features (playtime spoof, login banners) |
-| PG Delta | B | joystick, double-tap, radar, autowalk, cooldown timer (burst 30/120 s), auto spin, auto catch, storage IV badges | transfer guardrails (account space) | storage-config sync; server-side improvements |
-| Rasiel | B | joystick, double-tap, radar, favorites radar, auto walk (routes 20, car 60 km/h), feeds, Shundo, field research, auto spin/transfer, bag limits | battery/thermal; live-watch | - |
+| Pg_Razor | B | joystick, double-tap, radar, cooldown history | telemetry (opt-in), tier-model support, storage IV badges | deploy, PPD menu, retention features (playtime spoof, login banners) |
+| PG Delta | B | joystick, double-tap, radar, autowalk, cooldown timer (burst 30/120 s), auto spin, auto catch | transfer guardrails (account space), storage IV badges | storage-config sync; server-side improvements |
+| Rasiel | B | joystick, double-tap, radar, favorites radar, auto walk (routes 20, car 60 km/h), feeds, auto spin/transfer, bag limits | battery/thermal; live-watch; Shundo | field research minigames |
 | Hush | A | joystick, floating joystick, GPS spoof toggle, IV auto-transfer | safety-net (IV audit parity) | native crash hygiene |
 
 ## 5. Evidence matrix (≥2 sources per row, per the plan rule)
@@ -54,3 +54,27 @@ Confidence: PG_Sharp 8/10, Pg_Razor 8/10, PG Delta 7/10, Rasiel 7/10, Hush 7/10.
 | Bag auto-clean | PG_Sharp, Rasiel | screenshots |
 
 ## 6. Open data-driven risks (Phase 0 rule): server-side detection, Play Integrity verdict, Quago runtime gating, sensor cross-check, runtime attestation — all `UNVERIFIED` (no device).
+
+## 7. Product scope for Phase U (Tier B, 2026-11-24)
+
+Phase U specs the Tier B product, not a reference app. Scope is the union of the three Tier B IN rows after deduplication. Rows that could not name a `SpooferState` field or a stock-Tier-B surface were moved, not silently kept:
+
+| Feature | Was | Now | Reason | Home |
+|---|---|---|---|---|
+| Joystick + speed | IN (3 apps) | IN | core spoof verb | `UI_SPEC.md` S0/S8 |
+| Double-tap + coordinate teleport | IN (3 apps) | IN | core spoof verb | S2/S3 |
+| World map | IN (Pg_Razor) | IN | spatial home | S2 |
+| Radar + favourites/hotspots | IN (3 apps) | IN | read-only scan surface | S4 |
+| Cooldown timer/history | IN (3 apps) | IN | single-gate readout | S0/S5 |
+| Autowalk / routes | IN (Rasiel, PG Delta) | IN | `RoutePlayer` owns state | S6/S6-D |
+| Auto spin | IN (Rasiel, PG Delta) | IN | `automation.autoSpin` | S0/S6 |
+| Auto catch | IN (PG Delta) | IN | `automation.autoCatch` | S0/S6 |
+| Auto transfer + bag limits | IN (Rasiel, PG Delta) | IN | `automation.autoTransfer/bagLimits` | S6 |
+| Feeds | IN (Rasiel) | IN | read-only `feeds.*` | S7 |
+| Storage IV badges | IN (PG Delta) | LATER | needs game storage UI injection; not stock Tier B | — |
+| Shundo | IN (Rasiel) | LATER | experimental scanner chain; Radar filters already cover the info | — |
+| Field research minigames | IN (Rasiel) | OUT | automation arms race outside spoofer core | — |
+| Deploy | IN (Pg_Razor) | OUT | game gym action, no spoofer state | — |
+| PPD mod menu | IN (Pg_Razor) | OUT | repack/mod-menu surface, unavailable to stock Tier B | — |
+
+The IN set is now exactly the ten rows in `UI_SPEC.md` §1. No LATER row has a screen. Tier C rows (character tuning, GPX import, auto battle, incubator, bag auto-clean) remain out of this product; `RoutePlayer` covers route playback only, not GPX authoring.
