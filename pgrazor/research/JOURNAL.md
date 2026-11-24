@@ -307,3 +307,33 @@ Server-side detection, Play Integrity verdict, Quago runtime gating, sensor cros
 ### Revised plan
 - Phase C: Kotlin contracts + stub tree matching the field set above; both `RoutePlayer` and `CatchAutomation` are IN, so both are exposed; fix the provider-name and fixed-altitude/accuracy defects in the contracts.
 - Phase V: numbered experiments E1-E10; all runtime ones BLOCKED until a device is attached; desk-check E0 (provider-name realism) can be CONFIRMED now.
+
+
+## Phase C - Code contracts (2026-11-24)
+
+### What I did
+- Read UI_SPEC, ARCHITECTURE, HOT_PATH_PSEUDOCODE and DETECTION_SPEC before writing.
+- Wrote `pgrazor/research/CODE_CONTRACTS.md`: 18-field `SpooferState`, `LocationEngine`, `DeliveryChannel`, `CooldownGate`, `JoystickController`, `RoutePlayer`, `ScanLoop`, `CatchAutomation`, `IntegrityGuard`, `Persistence`, `SpoofController`, JNI `NativeBridge`, Zygisk surface, 10 Compose screen stubs, per-feature matrix, failure modes and test skeletons.
+- Generated `pgrazor/research/stubs/` (27 files): 15 Kotlin main files, 10 test skeletons, `zygisk/module.cpp`, README.
+- Wrote `work/check_contracts.py`; it exits 0 with `OK fields=18 types=50 screens=10 tests=10`.
+- Amended `ARCHITECTURE.md` §3 (canonical packages), §4 (state fields + provider correction), §5 (gate result instead of boolean), §6 (accuracy/scan names), added §11 (contract bindings).
+
+### What I found
+- A boolean cooldown callback cannot express “blocked with remaining time”, which every Phase U screen needs; `GateResult` replaces it and `LocationEngine.moveTo` is unreachable from UI.
+- `providerName = "hush-GPS"` (`HOT_PATH_PSEUDOCODE.md:14,92`) is not an Android provider; it is a string fingerprint. Contracts default to `gps` and copy the callback provider; fixed `altitude = 10f`, `accuracy = 5f` likewise become per-fix state.
+- The Phase 6 package table invented `AntiCheat`, `ScanCaps`, `AccuracyClass`, `PlayIntegrityClient`, `VerdictCache`, `StateBackup`, `CodeGenerator`, `SensorFusion`, `DriftModel`; none appear in Phase U screens. §3 now lists only contract names; telemetry stays LATER.
+- `kotlinc` is not installed on this runbox, so the stub tree is structurally checked (names, braces, packages, screens, tests) but not compiler-checked. `work/check_contracts.py` is the evidence; compiler validation is a Phase V desk item.
+- `RoutePlayer` and `CatchAutomation` are IN (Phase U §1), so both are wired; nothing from LATER/OUT leaked into the controller.
+
+### What surprised me
+- The UI’s cooldown chip and the gate’s `Blocked.remainingMs` are the same value; once that was fixed, the screen field list and the gate API collapsed into one contract, removing a whole “timer” class.
+- Ten screens need only 18 fields; the earlier architecture’s 7-field state could not express feeds, integrity, overlay or route, but none of the added fields is view-only.
+
+### What it changes
+- Types are now fixed for Phase V: experiments must reference `IntegrityState`, `GateResult`, `SpoofFix`, not prose.
+- Provider/altitude/accuracy defects are contract-level, not runtime hypotheses; Phase V still measures whether the game/server notices them.
+- `ARCHITECTURE.md` is now a binding map, not a sketch; `CODE_CONTRACTS.md` is the canonical naming source.
+
+### Revised plan
+- Phase V: E0 desk checks (`check_contracts.py`, no `hush-GPS`, gate single-entry) can run now. E1-E10 runtime experiments are BLOCKED with no device; `VALIDATION.md` records exact needs and the files each result would rewrite.
+- No APK build requested; `tools/check.py` remains green from the last build and is not rerun for docs-only changes.

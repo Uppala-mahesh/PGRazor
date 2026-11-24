@@ -193,4 +193,16 @@ UNVERIFIED: Play Integrity verdict (native), Quago runtime, sensor cross-check, 
 | Write `pgrazor\research\UI_SPEC.md` (scope gate, nav, bubble gestures, 10 screens, density, citations) | 0 |
 | Amend `pgrazor\research\TIER_DECISION.md` section 4 + add section 7 product scope (5 rows moved) | 0 |
 | Append Phase U section to `pgrazor\research\JOURNAL.md` (`py -3.12 -B work\journal_u.py`) | 0 |
-| `git add -A; git commit -m "research: add Phase U UI specification and product scope"` | PENDING |
+| `git add -A; git commit -m "research: add Phase U UI specification and product scope"` | 0 (b1607da) |
+
+## UI / contracts / validation Phase C (2026-11-24)
+
+| Step | Exit |
+|------|------|
+| Write `pgrazor\research\CODE_CONTRACTS.md` (state, 8 interfaces, JNI/Zygisk, per-feature matrix, previews) | 0 |
+| Generate `pgrazor\research\stubs\` (27 files: 15 Kotlin main, 10 tests, module.cpp, README) | 0 |
+| `py -3.12 -B work\check_contracts.py` (18 fields / 50 types / 10 screens / 10 tests) | 0 |
+| `Get-Command kotlinc` | not found (compiler check deferred) |
+| Amend `pgrazor\research\ARCHITECTURE.md` sections 3-6, add section 11 | 0 |
+| Append Phase C section to `pgrazor\research\JOURNAL.md` (`py -3.12 -B work\journal_c.py`) | 0 |
+| `git add -A; git commit -m "research: add Phase C code contracts and stub tree"` | 0 |
