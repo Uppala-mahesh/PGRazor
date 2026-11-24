@@ -66,3 +66,26 @@ Android-version attestation ceilings: API 36 target, 46 deprecation impact; keep
 
 - Rubric/icon under the coordinate display: mark spoofed (don't lie).
 - Auto-clean bag overage.
+
+## 7. Validation status (Phase V, 2026-11-24)
+
+Every runtime claim above is assigned an experiment in `VALIDATION.md`; the
+full matrix is `VALIDATION.md` §2. On 2026-11-24 `adb devices -l` returned an
+empty list, so all device experiments are **BLOCKED** with exact needs, not
+silently dropped. No claim here is **REFUTED**; nothing was rewritten.
+
+| Claim in this file | Experiment | Current status |
+|---|---|---|
+| §0/§3 synthetic `Location` is not marked mock; no Java `setMock` callers | E0.4 (object), E2 (game read) | E0.4 **CONFIRMED** static; E2 **BLOCKED** |
+| §1 native/server Play Integrity verdict is invisible from Java | E1, E7 | **BLOCKED** (no device) |
+| §3 cooldown is server-authoritative and the client gate is advisory | E4, E13 | **BLOCKED** (staged account/device) |
+| §3 speed/altitude/accuracy values are safe in practice | E3, E10 | **BLOCKED** (device/instrumented build) |
+| §4 Magisk → Zygisk Next → DenyList + Shamiko + PIF restores integrity | E1, E6, E12 | **BLOCKED** (rooted device) |
+| §4 Android-version attestation ceilings | E5, §3 maintenance note in `VALIDATION.md` | **CONFIRMED** documentation; E5 **BLOCKED** |
+| §5 re-attest cadence and per-build verification | E1, E5 | **BLOCKED** (device) |
+
+The only static narrowing made in Phase V: `GameLocationDelivery.java:319-354`
+constructs `new Location(providerName)` and never calls `setMock`, and the four
+game DEX files contain zero `isMock`/`setMock` invoke sites. That confirms the
+object PGRazor constructs is not marked mock; whether the game or Quago reads
+the flag is E2 and remains open.
