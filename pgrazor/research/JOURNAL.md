@@ -337,3 +337,43 @@ Server-side detection, Play Integrity verdict, Quago runtime gating, sensor cros
 ### Revised plan
 - Phase V: E0 desk checks (`check_contracts.py`, no `hush-GPS`, gate single-entry) can run now. E1-E10 runtime experiments are BLOCKED with no device; `VALIDATION.md` records exact needs and the files each result would rewrite.
 - No APK build requested; `tools/check.py` remains green from the last build and is not rerun for docs-only changes.
+
+## Phase V - Device validation (2026-11-24)
+
+### What I did
+- Read DETECTION_SPEC, TIER_DECISION, CODE_CONTRACTS, UI_SPEC and the Phase C tail before writing.
+- Wrote `pgrazor/research/VALIDATION.md`: E0.1-E0.6 desk checks plus E1-E14 device experiments. Each has question, setup, observation, pass/fail threshold, and the dossier file a fail rewrites.
+- Ran the desk checks: `py -3.12 -B work/check_contracts.py` exit 0 (`OK fields=18 types=50 screens=10 tests=10`); `rg` confirmed `providerName = "gps"` at `stubs/.../SpooferState.kt:107`, no `hush-GPS` in stubs, and `moveTo` declared only at `LocationEngine.kt:30`.
+- Checked `adb devices -l`: empty list. Checked `kotlinc`: not installed.
+- Fetched the Play Integrity verdict and standard-request documentation on 2026-11-24 and wrote the attestation ceiling matrix and maintenance cadence into `VALIDATION.md` A15.
+- Amended `DETECTION_SPEC.md` with A17 validation status and an inline claim-to-experiment map.
+- Amended `TIER_DECISION.md` A16 from a one-line open-risk list to a per-risk experiment table; no IN/LATER/OUT row moved.
+- Amended `ARCHITECTURE.md` with A12 validation status binding the design claims to E0/E1/E3/E4/E6/E9/E10/E11/E12/E13.
+
+### What I found
+- The dossier's statically strongest claim survives: `GameLocationDelivery.java:319-354` constructs `new Location(providerName)` and never calls `setMock`; the four DEX files have zero `isMock`/`setMock` invoke sites. E0.4 confirms the object is not marked mock; E2 still owns whether the game reads it.
+- `Location(String provider)` is documented as "all values zero, no optional values", and `isMock()` is true only when marked; this is the citation E0.4 needed, not an inference from PGRazor code alone.
+- Every runtime UNVERIFIED is now an experiment, but none can run: no device, no compiler, and the Tier B UI/engine exists only as stubs. E1-E14 are BLOCKED with exact device/OS/root-stack/account needs, not dropped.
+- Play Integrity's optional BASIC/STRONG labels are suppressed on Android 13+ for an unlicensed app. A sideloaded APKMirror game is expected to be UNLICENSED/UNRECOGNIZED, which removes optional labels but not MEETS_DEVICE_INTEGRITY. This nuance was missing from DETECTION_SPEC A14 and is now in the ceiling note.
+- Replaying a standard integrity token clears the verdict; a test harness that caches tokens would report a false failure. Recorded as a trap in VALIDATION A13.
+
+### What surprised me
+- The biggest validation gap is not the root stack; it is that the game's Play Integrity verdict is server-side and never appears in client logs. A probe measures device posture, and logcat measures token issuance, but the actual Niantic verdict remains invisible without server access. E1 is therefore split into probe posture plus client issuance, and the server verdict stays INCONCLUSIVE by construction.
+- The APKMirror install path changes the appIntegrity expectation before any spoofing: an unlicensed sideload can lose optional labels while still passing device integrity. That makes "appIntegrity PLAY_RECOGNIZED" a weaker signal than the dossier implied.
+- The Phase C stub tree cannot be compiled on this runbox, so "a build tool could resolve it" remains unproven. E0.6 is a BLOCKED desk item, not a pass.
+
+### What it changes
+- No dossier claim is refuted, so no in-place rewrite beyond status sections. The mock claim is narrowed to PGRazor's own object; E2 is the only path to the game-side answer.
+- Tier B Detection remains uncapped for now; if E1/E12 cannot restore MEETS_DEVICE_INTEGRITY, the Phase 0 rule caps it at 2 and TIER_DECISION A11/A16 are rewritten.
+- UI targets (E8/E9) and contract fields (E10/E13) are now testable claims, not prose. A fail rewrites UI_SPEC or CODE_CONTRACTS in place.
+- The attestation ceiling note has a dated source (2026-11-24) and a 2027-02-24 re-check; it is a maintenance obligation, not a one-time fact.
+
+### Amendment justification
+- `DETECTION_SPEC.md` A17: the file contained runtime claims with no experiment IDs; A17 maps each to E0-E14 and states the static-only narrowing. No claim was refuted, so no earlier text was deleted.
+- `TIER_DECISION.md` A16: the one-line open-risk list could not carry experiment status or consequences; A16 replaces it with the five risks, their experiments and the exact tier consequence. No IN/LATER/OUT row moved because no measurement exists.
+- `ARCHITECTURE.md` A12: the design depends on delivery, gate, integrity, permission and performance assumptions that are now experiment-bound; A12 records that the architecture is still static and lists the owners.
+
+### Revised plan
+- Phase V is complete as far as this runbox allows: 6 desk checks (5 CONFIRMED, 1 BLOCKED), 14 device experiments BLOCKED and carried, 0 REFUTED.
+- Next work is implementation of the Phase C stubs and a device run of E1/E2/E6/E8/E9/E10/E13 in that order; E4/E14 need an explicitly authorised staged account.
+- Final Deepwork tombstone and head flip after the Phase V commit series.
