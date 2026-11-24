@@ -206,3 +206,32 @@ UNVERIFIED: Play Integrity verdict (native), Quago runtime, sensor cross-check, 
 | Amend `pgrazor\research\ARCHITECTURE.md` sections 3-6, add section 11 | 0 |
 | Append Phase C section to `pgrazor\research\JOURNAL.md` (`py -3.12 -B work\journal_c.py`) | 0 |
 | `git add -A; git commit -m "research: add Phase C code contracts and stub tree"` | 0 |
+
+## UI / contracts / validation Phase V (2026-11-24)
+
+| Step | Exit |
+|------|------|
+| Read `DETECTION_SPEC.md`, `TIER_DECISION.md`, `CODE_CONTRACTS.md`, `UI_SPEC.md`, Journal tail | 0 |
+| `git status --porcelain; git log -3 --oneline` (baseline: `1d7df3c`, clean) | 0 |
+| `adb devices -l` | 0 (empty list) |
+| `py -3.12 -B work\check_contracts.py` (`OK fields=18 types=50 screens=10 tests=10`) | 0 |
+| `rg -n "moveTo\(\|hush-GPS\|providerName\|setMock\|tryAcquire" ...` (gate/provider check) | 0 |
+| `Get-ChildItem -Recurse pgrazor/research/stubs` (27 files) | 0 |
+| `git ls-files pgrazor/research` (U/C deliverables tracked) | 0 |
+| Fetch `https://developer.android.com/google/play/integrity/verdicts` | 0 (tool success) |
+| Fetch `https://developer.android.com/google/play/integrity/standard` | 0 (tool success) |
+| Fetch `https://developer.android.com/reference/android/location/Location#isMock()` | 0 (tool success) |
+| `Get-Command kotlinc` | 1 (`kotlinc not found`; E0.6 BLOCKED) |
+| Write `pgrazor\research\VALIDATION.md` (E0.1-E0.6, E1-E14, summary, ceiling note) | 0 |
+| Amend `pgrazor\research\DETECTION_SPEC.md` (add §7 validation status) | 0 |
+| Amend `pgrazor\research\TIER_DECISION.md` (replace §6 open risks with experiment table) | 0 |
+| Amend `pgrazor\research\ARCHITECTURE.md` (add §12 validation status) | 0 |
+| Append Phase V section to `pgrazor\research\JOURNAL.md` | 0 |
+| `git add ...; git commit -m "research: add Phase V validation ledger"` | 0 (847dd3b) |
+| `git add ...; git commit -m "research: mark detection spec validation status"` | 0 (43c8082) |
+| `git add ...; git commit -m "research: mark tier decision validation status"` | 0 (fda6cf5) |
+| `git add ...; git commit -m "research: link architecture to validation ledger"` | 0 (ff16417) |
+
+Phase V result: 5 desk checks CONFIRMED (E0.1-E0.5), 1 desk check BLOCKED
+(E0.6, no Kotlin compiler), 14 device experiments BLOCKED (no attached device),
+0 REFUTED. No IN/LATER/OUT row moved and no runtime claim was rewritten.
