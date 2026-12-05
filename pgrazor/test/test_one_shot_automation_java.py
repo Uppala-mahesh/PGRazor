@@ -12,6 +12,10 @@ from test_control_java import java_tools
 ROOT = Path(__file__).resolve().parents[1]
 STUBS = {
     "dev/pgrazor/AutoRaid.java": "package dev.pgrazor; public class AutoRaid {public static boolean active;public static boolean running(){return active;}}",
+    "dev/pgrazor/AutoRocket.java": "package dev.pgrazor; public class AutoRocket {public static boolean active;public static boolean running(){return active;}}",
+    "dev/pgrazor/AutoMax.java": "package dev.pgrazor; public class AutoMax {public static boolean active;public static boolean running(){return active;}}",
+    "dev/pgrazor/EzDailies.java": "package dev.pgrazor; public class EzDailies {public static boolean running(){return false;}}",
+    "dev/pgrazor/StampRally.java": "package dev.pgrazor; public class StampRally {public static boolean running(){return false;}}",
     'android/os/SystemClock.java': 'package android.os; public class SystemClock {public static long now=1000; public static long elapsedRealtime(){return now;}}',
     'android/os/Looper.java': 'package android.os; public class Looper {public static Looper getMainLooper(){return new Looper();}}',
     'android/os/Handler.java': 'package android.os; public class Handler {public Handler(Looper l){} public boolean post(Runnable r){r.run();return true;} public boolean postDelayed(Runnable r,long ms){r.run();return true;}}',
@@ -50,6 +54,8 @@ public class Control {
  public static double currentLongitude(){return engine.longitude;}
  public static void walkRoute(double[][] points){walks++;engine.walkRoute(points);}
  public static void saveState(){saves++;}
+ public static int settingsSaves;
+ public static void saveSettings(){settingsSaves++;}
  public static void setVgpEnabled(boolean value){vgp=value;}
  public static android.app.Activity accountActivity(){return new android.app.Activity();}
  public static boolean overlaysHidden(){return false;}

@@ -47,6 +47,25 @@ public final class WorldMapDialog {
      */
     static volatile GpxRoute pendingRoute;
 
+    /**
+     * How the walking route's stops are numbered on the map: a GPX route started part-way keeps its own
+     * stop numbers. Valid only for the engine route generation it was noted for.
+     */
+    private static volatile long numberedGeneration;
+    private static volatile int numberedFirst, numberedTotal;
+    /** Called right after a route is handed to the engine: its first stop is stop {@code first+1} of {@code total}. */
+    static void noteRouteStart(int first, int total) {
+        numberedFirst=first; numberedTotal=total; numberedGeneration=Control.engine.routeGeneration();
+    }
+    /** The 1-based stop number shown for the engine route's index {@code i}. */
+    static int shownStop(MotionEngine.RouteSnapshot route, int i) {
+        if(route.generation!=numberedGeneration||numberedTotal<=0)return i+1;
+        return (numberedFirst+i)%numberedTotal+1;
+    }
+    static int shownTotal(MotionEngine.RouteSnapshot route) {
+        return route.generation==numberedGeneration&&numberedTotal>0?numberedTotal:route.points.length;
+    }
+
     public interface DestinationListener {
         /** Return true after applying the destination, or false to keep the picker open. */
         boolean onDestination(double latitude, double longitude);
@@ -79,7 +98,7 @@ public final class WorldMapDialog {
         LinearLayout selectionRow = new LinearLayout(ui);
         selectionRow.setGravity(Gravity.CENTER_VERTICAL);
         layout.addView(selected);
-        Button saved = button(ui, "Saved places");
+        Button saved = button(ui, "Favorites");
         selectionRow.addView(saved, new LinearLayout.LayoutParams(0, dp(activity, 48), 1));
         Button hotspots = button(ui, "Hotspots");
         selectionRow.addView(hotspots, new LinearLayout.LayoutParams(0, dp(activity, 48), 1));
@@ -160,11 +179,13 @@ public final class WorldMapDialog {
         layout.addView(actions);
         layout.addView(status);
         RouteUi routes = route == null ? null : new RouteUi(activity,ui,map,routeMode,hint,globe,center,retry,gpx,clearRoute,loop,route,walk != null);
-        if(routes!=null)routes.reopen=()->WorldMapDialog.show(activity,Control.engine.latitude,Control.engine.longitude,listener,walk,route);
+        if(routes!=null){routes.reopen=()->WorldMapDialog.show(activity,Control.engine.latitude,Control.engine.longitude,listener,walk,route);routes.teleport=listener;}
         AlertDialog.Builder builder = new AlertDialog.Builder(ui).setTitle("World map").setView(layout)
             .setNegativeButton("Cancel", null).setPositiveButton("Teleport", null);
         if (walk != null) builder.setNeutralButton("Walk here", null);
         AlertDialog dialog = builder.create();
+        places.teleport = (lat, lon) -> { if (!listener.onDestination(lat, lon)) return false; dialog.dismiss(); return true; };
+        if (walk != null) places.walk = (lat, lon) -> { if (!walk.onDestination(lat, lon)) return false; dialog.dismiss(); return true; };
         map.poiLayer.setDestinationActions(walk == null ? null : (lat, lon) -> {
             if (!walk.onDestination(lat, lon)) return false;
             dialog.dismiss(); return true;
@@ -221,7 +242,12 @@ public final class WorldMapDialog {
         boolean imported;
         String routeName="Route";
         Runnable reopen;
+        /** The map's own teleport, used by "Teleport to the beginning". */
+        DestinationListener teleport;
         boolean closed;
+        /** Redraws the route being walked (progress) while the map is open outside the builder. */
+        private final android.os.Handler ticker=new android.os.Handler(android.os.Looper.getMainLooper());
+        private final Runnable progress=new Runnable(){public void run(){if(closed)return;if(!editing)refresh();ticker.postDelayed(this,2000);}};
         RouteUi(Activity activity,Context ui,MapView map,Button mode,TextView hint,Button add,Button undo,Button stops,Button gpx,Button clearRoute,CheckBox loop,RouteListener listener,boolean hasWalk) {
             this.activity=activity;this.ui=ui;this.map=map;this.mode=mode;this.hint=hint;this.loop=loop;
             this.add=add;this.undo=undo;this.stops=stops;this.gpx=gpx;this.clearRoute=clearRoute;this.listener=listener;this.hasWalk=hasWalk;
@@ -232,13 +258,21 @@ public final class WorldMapDialog {
             stops.setOnClickListener(v -> {if(editing)showStops();else map.retry();});
             gpx.setOnClickListener(v -> {if(editing)GpxRouteDialog.menu(activity,this::sourceRoute,this::onGpxChosen);});
         }
-        void attach(AlertDialog parent) {this.parent=parent;if(pendingRoute!=null){editing=true;maybeLoadPending();}refresh();}
+        void attach(AlertDialog parent) {
+            this.parent=parent;if(pendingRoute!=null){editing=true;maybeLoadPending();}refresh();
+            ticker.postDelayed(progress,2000);
+            // A route being walked is brought into view when the map opens on it.
+            MotionEngine.RouteSnapshot walked=editing?null:Control.engine.routeSnapshot();
+            if(walked!=null){double[] next=walked.points[Math.min(walked.visited,walked.points.length-1)];map.select(next[0],next[1]);}
+        }
         void refresh() {
             if(draft.isEmpty())imported=false;
             boolean big=draft.size()>LIMIT;
             mode.setText(editing ? "Map" : "Route");
             mode.setContentDescription(editing ? "Leave route builder without starting" : "Open route builder");
-            hint.setText(!editing ? "Blue dot: you. Red pin: destination. Tap to select; drag to pan."
+            MotionEngine.RouteSnapshot walked=editing?null:Control.engine.routeSnapshot();
+            hint.setText(walked!=null ? walkedText(walked)
+                : !editing ? "Blue dot: you. Red pin: destination. Tap to select; drag to pan."
                 : big ? "GPX route: "+draft.size()+" stops. Tap Start to walk it in order."
                 : "Route: "+draft.size()+"/"+LIMIT+" stops. Tap map, then Add stop.");
             add.setText(editing ? "Add stop" : "World"); add.setContentDescription(editing ? "Add selected destination as next route stop" : "Show world map");
@@ -257,7 +291,15 @@ public final class WorldMapDialog {
                 Button walk=parent.getButton(AlertDialog.BUTTON_NEUTRAL);
                 if(walk!=null && hasWalk)walk.setVisibility(editing ? View.GONE : View.VISIBLE);
             }
-            map.setRoute(draft);
+            if(walked!=null)map.setWalkedRoute(walked);else map.setRoute(draft);
+        }
+        /** "Route: 12 of 140 stops done · next stop 13 · 2.3 km left" for the route being walked. */
+        private String walkedText(MotionEngine.RouteSnapshot walked) {
+            int total=shownTotal(walked),done=walked.visited,first=shownStop(walked,0)-1;
+            int doneShown=walked.looping?done:Math.min(total,first+done);
+            String next=walked.visited<walked.points.length?" · next stop "+shownStop(walked,walked.visited):"";
+            return "Walking a route: "+doneShown+" of "+total+" stops done"+next+" · "
+                +RouteStart.distance(Control.engine.routeProgress().remainingMeters)+" left. Gray stops are done.";
         }
         void addStop() {
             if(draft.size()>=LIMIT)return;
@@ -318,14 +360,47 @@ public final class WorldMapDialog {
             for(int i=0;i<points.length;i++) {points[i][0]=draft.get(i)[0];points[i][1]=draft.get(i)[1];}
             return points;
         }
+        /**
+         * Starts the draft. Away from its first stop it asks first, as Auto-walk does: walk from the closest
+         * stop, walk from the beginning, or teleport to the beginning and walk the whole route.
+         */
         void start() {
             if(draft.size()<(imported?1:2) || draft.size()>MAX)return;
-            if(listener.onRoute(toArray(),loop.isChecked())){WorldMapDialog.pendingRoute=null;parent.dismiss();}
+            final double[][] points=toArray();final boolean looping=loop.isChecked();
+            final double lat=Control.engine.latitude,lon=Control.engine.longitude;
+            final double toStart=RouteStart.meters(lat,lon,points[0][0],points[0][1]);
+            if(toStart<=40){walk(points,looping,0,points.length);return;}
+            final int nearest=RouteStart.closest(points,lat,lon);
+            final double toNearest=RouteStart.meters(lat,lon,points[nearest][0],points[nearest][1]);
+            List<String> labels=new ArrayList<>();List<Runnable> actions=new ArrayList<>();
+            if(nearest>0&&toNearest<toStart){
+                labels.add("Walk from the closest point\nStop "+(nearest+1)+" of "+points.length+", "+RouteStart.distance(toNearest)+" away");
+                actions.add(()->walk(RouteStart.from(points,nearest,looping),looping,nearest,points.length));
+            }
+            labels.add("Walk from the beginning\n"+RouteStart.distance(toStart)+" away");
+            actions.add(()->walk(points,looping,0,points.length));
+            if(teleport!=null){
+                labels.add("Teleport to the beginning\nThen walk the whole route");
+                actions.add(()->{AlertDialog confirm=TeleportDialog.confirm(activity,points[0][0],points[0][1],(tlat,tlon)->{
+                    if(closed||!teleport.onDestination(tlat,tlon))return false;
+                    walk(points,looping,0,points.length);return true;
+                });if(confirm!=null)dialogs.add(confirm);});
+            }
+            AlertDialog choose=ChoiceList.attach(new AlertDialog.Builder(ui).setTitle("Start “"+routeName+"”")
+                .setNegativeButton("Cancel",null).create(),labels.toArray(new String[0]),which->actions.get(which).run());
+            dialogs.add(choose);choose.setOnDismissListener(d->dialogs.remove(choose));
+            choose.setOnShowListener(d->MapTheme.styleButtons(choose));
+            choose.show();
         }
-        void close() {closed=true;for(AlertDialog dialog:new ArrayList<>(dialogs))dialog.dismiss();draft.clear();}
+        /** Hands the route to the walker; {@code first} of {@code total} keeps the GPX stop numbers on the map. */
+        private void walk(double[][] points,boolean looping,int first,int total) {
+            if(closed)return;
+            if(listener.onRoute(points,looping)){noteRouteStart(first,total);WorldMapDialog.pendingRoute=null;parent.dismiss();}
+        }
+        void close() {closed=true;ticker.removeCallbacks(progress);for(AlertDialog dialog:new ArrayList<>(dialogs))dialog.dismiss();draft.clear();}
     }
 
-    /** Child dialogs share the map's activity; selecting a saved place never invokes Teleport. */
+    /** Favorites on the World map: the same options as the quick menu's, plus Show on map. */
     private static final class PlaceUi {
         final Activity activity;
         final Context ui;
@@ -336,6 +411,8 @@ public final class WorldMapDialog {
         final List<AlertDialog> dialogs = new ArrayList<>();
         SavedPlaces places;
         boolean closed;
+        // Set once the map dialog exists: they apply a favorite and close the map, like its own buttons.
+        QuickLocationDialogs.TeleportTarget teleport, walk;
         PlaceUi(Activity activity, Context ui, MapView map, Button opener) { this.activity = activity; this.ui = ui; this.map = map; this.opener = opener; }
         private SavedPlaces store() { if (places == null) places = new SavedPlaces(activity); return places; }
         private void show(AlertDialog dialog) {
@@ -352,27 +429,24 @@ public final class WorldMapDialog {
                     SavedPlaces.Snapshot snapshot = store().read();
                     main.post(() -> { if (!closed) { opener.setEnabled(true); showLibrary(snapshot); } });
                 } catch (RuntimeException e) {
-                    main.post(() -> { if (!closed) { opener.setEnabled(true); Toast.makeText(activity, "Saved places could not be opened.", Toast.LENGTH_LONG).show(); } });
+                    main.post(() -> { if (!closed) { opener.setEnabled(true); Toast.makeText(activity, "Favorites could not be opened.", Toast.LENGTH_LONG).show(); } });
                 }
             });
         }
         private void showLibrary(SavedPlaces.Snapshot snapshot) {
-            AlertDialog.Builder builder = new AlertDialog.Builder(ui).setTitle("Saved places (" + snapshot.entries.size() + "/50)")
-                .setNegativeButton("Close", null).setPositiveButton("Save selected", null);
+            AlertDialog.Builder builder = new AlertDialog.Builder(ui).setTitle("Favorites (" + snapshot.entries.size() + "/50)")
+                .setNegativeButton("Close", null).setPositiveButton("Add selected", null);
             final AlertDialog[] holder = new AlertDialog[1];
-            if (snapshot.entries.isEmpty()) builder.setMessage(snapshot.damaged ? "Saved places could not be read. You can save new destinations here." : "No saved places yet. Save the selected map destination to find it again later.");
+            if (snapshot.entries.isEmpty()) builder.setMessage(snapshot.damaged ? "Favorites could not be read. You can add new places here." : "No favorites yet. Add the selected map destination to find it again later.");
             else {
-                String[] names = new String[snapshot.entries.size()];
-                for (int i = 0; i < names.length; i++) {
-                    SavedPlaces.Entry entry = snapshot.entries.get(i);
-                    names[i] = String.format(Locale.US, "%s\n%.6f, %.6f", entry.name, entry.latitude, entry.longitude);
-                }
-                ChoiceList.attach(holder[0] = builder.create(), names, which -> showPlace(snapshot.entries.get(which)));
+                ChoiceList.attach(holder[0] = builder.create(), QuickLocationDialogs.favoriteLabels(activity, snapshot), which ->
+                    QuickLocationDialogs.favoriteActions(activity, snapshot.entries.get(which), teleport, walk,
+                        entry -> map.select(entry.latitude, entry.longitude), () -> { if (!closed) openLibrary(); }));
             }
             if (holder[0] == null) holder[0] = builder.create();
             holder[0].setOnShowListener(d -> holder[0].getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> showSave(holder[0])));
             show(holder[0]);
-            if (snapshot.damaged && !snapshot.entries.isEmpty()) Toast.makeText(activity, "Some saved places could not be read. Valid entries are shown.", Toast.LENGTH_LONG).show();
+            if (snapshot.damaged && !snapshot.entries.isEmpty()) Toast.makeText(activity, "Some favorites could not be read. Valid entries are shown.", Toast.LENGTH_LONG).show();
         }
         private void showSave(AlertDialog library) {
             final double latitude = map.latitude, longitude = map.longitude;
@@ -383,7 +457,7 @@ public final class WorldMapDialog {
             name.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
             name.setFilters(new InputFilter[] {new InputFilter.LengthFilter(SavedPlaces.NAME_LIMIT)});
             form.addView(name);
-            AlertDialog dialog = new AlertDialog.Builder(ui).setTitle("Save selected place").setView(form)
+            AlertDialog dialog = new AlertDialog.Builder(ui).setTitle("Add to Favorites").setView(form)
                 .setNegativeButton("Cancel", null).setPositiveButton("Save", null).create();
             dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
                 final SavedPlaces.Entry entry;
@@ -395,7 +469,7 @@ public final class WorldMapDialog {
                         store().add(entry);
                         main.post(() -> {
                             if (!closed && dialog.isShowing()) {
-                                dialog.dismiss(); library.dismiss(); Toast.makeText(activity, "Saved " + entry.name, Toast.LENGTH_SHORT).show(); openLibrary();
+                                dialog.dismiss(); library.dismiss(); Toast.makeText(activity, "Added " + entry.name + " to Favorites", Toast.LENGTH_SHORT).show(); openLibrary();
                             }
                         });
                     } catch (IOException | RuntimeException e) {
@@ -404,37 +478,6 @@ public final class WorldMapDialog {
                 });
             }));
             show(dialog);
-        }
-        private void showPlace(SavedPlaces.Entry entry) {
-            AlertDialog dialog = new AlertDialog.Builder(ui).setTitle(entry.name)
-                .setMessage(String.format(Locale.US, "%.6f, %.6f\n\nSelect shows this destination on the map. Choose Teleport or Walk here there to apply it.", entry.latitude, entry.longitude))
-                .setNegativeButton("Cancel", null)
-                .setPositiveButton("Select on map", (d, which) -> map.select(entry.latitude, entry.longitude))
-                .setNeutralButton("Delete", null).create();
-            dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> confirmDelete(entry, dialog)));
-            show(dialog);
-        }
-        private void confirmDelete(SavedPlaces.Entry entry, AlertDialog details) {
-            AlertDialog confirm = new AlertDialog.Builder(ui).setTitle("Delete saved place?")
-                .setMessage(entry.name + " will be removed from your saved places. The current location stays unchanged.")
-                .setNegativeButton("Cancel", null).setPositiveButton("Delete", null).create();
-            confirm.setOnShowListener(d -> confirm.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-                confirm.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
-                storage.execute(() -> {
-                    try {
-                        store().remove(entry.id);
-                        main.post(() -> { if (!closed && confirm.isShowing()) { confirm.dismiss(); details.dismiss(); openLibrary(); } });
-                    } catch (IOException | RuntimeException e) {
-                        main.post(() -> {
-                            if (!closed && confirm.isShowing()) {
-                                confirm.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
-                                Toast.makeText(activity, "Could not delete place. Please retry.", Toast.LENGTH_LONG).show();
-                            }
-                        });
-                    }
-                });
-            }));
-            show(confirm);
         }
         void close() {
             closed = true;
@@ -480,6 +523,9 @@ public final class WorldMapDialog {
         private final MapTileSource tiles;
         private final MapPoiLayer poiLayer;
         private List<double[]> route = Collections.emptyList();
+        /** For a route being walked: stops before this index are done; -1 for a draft. Labels: shown stop numbers. */
+        private int routeVisited = -1;
+        private int[] routeLabels;
         private volatile boolean closed;
         private double centerX, centerY, latitude, longitude;
         private int zoom = 14;
@@ -559,7 +605,13 @@ public final class WorldMapDialog {
         void setRoute(List<double[]> points) {
             List<double[]> copy=new ArrayList<>(points.size());
             for(double[] point:points)copy.add(new double[]{point[0],point[1]});
-            route=copy;invalidate();
+            route=copy;routeVisited=-1;routeLabels=null;invalidate();
+        }
+        /** The route being walked: done stops in gray, the next one in green, with its own stop numbers. */
+        void setWalkedRoute(MotionEngine.RouteSnapshot walked) {
+            List<double[]> copy=new ArrayList<>(walked.points.length);int[] labels=new int[walked.points.length];
+            for(int i=0;i<walked.points.length;i++){copy.add(walked.points[i]);labels[i]=shownStop(walked,i);}
+            route=copy;routeVisited=walked.visited;routeLabels=labels;invalidate();
         }
         protected void onSizeChanged(int w, int h, int oldw, int oldh) { viewportChanged(); }
 
@@ -651,7 +703,7 @@ public final class WorldMapDialog {
                     double end=start+MapProjection.deltaX(pointX,previousX)*pixels;
                     double startY=getHeight()/2.0+(MapProjection.y(previous[0])-centerY)*pixels;
                     int first=(int)Math.ceil(-Math.max(start,end)/pixels),last=(int)Math.floor((getWidth()-Math.min(start,end))/pixels);
-                    paint.setColor(Color.rgb(25,103,190));
+                    paint.setColor(routeVisited>=0&&i<=routeVisited?Color.rgb(154,160,166):Color.rgb(25,103,190));
                     for(int repeat=first;repeat<=last && repeat<first+32;repeat++)canvas.drawLine((float)(start+repeat*pixels),(float)startY,(float)(end+repeat*pixels),(float)y,paint);
                 }
                 if(markers) {
@@ -660,9 +712,11 @@ public final class WorldMapDialog {
                         float shownX=(float)(x+repeat*pixels),shownY=(float)y;
                         if(shownY < -radius || shownY > getHeight()+radius)continue;
                         paint.setColor(Color.WHITE);canvas.drawCircle(shownX,shownY,radius+2,paint);
-                        paint.setColor(Color.rgb(25,103,190));canvas.drawCircle(shownX,shownY,radius,paint);
+                        paint.setColor(routeVisited<0?Color.rgb(25,103,190):i<routeVisited?Color.rgb(154,160,166):i==routeVisited?Color.rgb(30,142,62):Color.rgb(25,103,190));
+                        canvas.drawCircle(shownX,shownY,radius,paint);
                         paint.setTextSize(radius*1.1f);paint.setTextAlign(Paint.Align.CENTER);paint.setColor(Color.WHITE);
-                        Paint.FontMetrics font=paint.getFontMetrics();canvas.drawText(Integer.toString(i+1),shownX,shownY-(font.ascent+font.descent)/2,paint);
+                        int label=routeLabels!=null&&i<routeLabels.length?routeLabels[i]:i+1;
+                        Paint.FontMetrics font=paint.getFontMetrics();canvas.drawText(Integer.toString(label),shownX,shownY-(font.ascent+font.descent)/2,paint);
                     }
                 }
             }

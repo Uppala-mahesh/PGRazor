@@ -53,14 +53,18 @@ public final class ShinyScanner {
         if (Control.vgpEnabled()) return "Paused while VGP+ is on";
         if (ShundoSniper.active()) return "Paused while Shundo Sniper runs";
         if (AutoRaid.running()) return "Paused while Auto-Raid runs";
+        if (AutoRocket.running()) return "Paused while Auto Rocket runs";
+        if (AutoMax.running()) return "Paused while Auto Max runs";
+        if (StampRally.running()) return "Paused while PokéStop Tour runs";
+        if (EzDailies.running()) return "Paused while EZ Button Dailies runs";
         return null;
     }
     /** Read by the native transport (string slot 23). */
     public static String config() {
         // Asks other features first, never while holding LOCK.
-        boolean allowed = blocked() == null, count = Control.encounterCounter();
-        int encounters = EncounterCounter.total();
-        synchronized (LOCK) { return prefs.config(session, allowed, encounters, count, catchSeq); }
+        boolean allowed = blocked() == null;
+        int encounters = Math.max(0, EncounterCounter.total());
+        synchronized (LOCK) { return prefs.config(session, allowed, encounters, catchSeq); }
     }
 
     public static void setEnabled(boolean on) {
@@ -104,8 +108,6 @@ public final class ShinyScanner {
         try {
             JSONObject o = new JSONObject(detail);
             String phase = o.optString("phase");
-            // Every encounter the game made counts, and so does a check that was sent but never answered.
-            if ("encounter".equals(phase) || o.optBoolean("sent")) EncounterCounter.count(o.optString("id"));
             synchronized (LOCK) {
                 if (o.optLong("session") != session) return;
                 if ("gone".equals(phase)) { gone = true; return; }
@@ -157,6 +159,7 @@ public final class ShinyScanner {
 
     /** Ends the current walk, autowalk route or in-game Route so the player stays next to the shiny. */
     private static void stopWalking() {
+        if (EzDailies.running()) return;
         try {
             if (Control.engine.walking) Control.event("walk-cancelled", "Shiny found");
             Control.engine.stop();
@@ -179,8 +182,22 @@ public final class ShinyScanner {
                 .setContentTitle("✨ Shiny found").setContentText(text).setAutoCancel(true).build());
         } catch (RuntimeException error) { Control.event("shiny-scan-notification-error", error.toString()); }
     }
-    private static void askToNotify(Activity activity) {
-        if (!mayNotify(activity)) activity.requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 7302);
+    /**
+     * Asks for the notification permission only when Android would show its prompt: never asked yet, or
+     * denied once. Each request briefly takes the game out of the foreground, which ends a walk or Autowalk,
+     * so a permanent "deny" is not asked again on every switch-on; ticking the box explains it instead.
+     */
+    private static void askToNotify(Activity activity, boolean explicit) {
+        if (mayNotify(activity)) return;
+        final String permission = "android.permission.POST_NOTIFICATIONS";
+        android.content.SharedPreferences asked = activity.getSharedPreferences("pgrazor-permissions-v1", Context.MODE_PRIVATE);
+        if (!asked.getBoolean("notifyAsked", false) || activity.shouldShowRequestPermissionRationale(permission)) {
+            asked.edit().putBoolean("notifyAsked", true).apply();
+            activity.requestPermissions(new String[]{permission}, 7302);
+        } else if (explicit) {
+            android.widget.Toast.makeText(activity, "Notifications are off for this app. Allow them in Android settings to get shiny alerts.",
+                android.widget.Toast.LENGTH_LONG).show();
+        }
     }
 
     static String name(int species) {
@@ -232,7 +249,7 @@ public final class ShinyScanner {
         synchronized (LOCK) {
             if (!prefs.enabled) return "Off";
             String counts = checked + " checked, " + shinies + (shinies == 1 ? " shiny" : " shinies") + " · "
-                + encounters + (prefs.dailyLimit > 0 ? "/" + prefs.dailyLimit : "") + " in 24 h";
+                + (encounters < 0 ? "–" : String.valueOf(encounters)) + (prefs.dailyLimit > 0 ? "/" + prefs.dailyLimit : "") + " in 24 h";
             if (blocked != null) return blocked + " · " + counts;
             return (nativeStatus.isEmpty() ? "Waiting for the map" : nativeStatus) + " · " + counts;
         }
@@ -270,11 +287,11 @@ public final class ShinyScanner {
             }
             refreshing[0] = false;
         };
-        on.setOnCheckedChangeListener((v, checked) -> { if (!refreshing[0]) { setEnabled(checked); if (checked && notifyBox.isChecked()) askToNotify(activity); update.run(); } });
+        on.setOnCheckedChangeListener((v, checked) -> { if (!refreshing[0]) { setEnabled(checked); if (checked && notifyBox.isChecked()) askToNotify(activity, false); update.run(); } });
         notifyBox.setOnCheckedChangeListener((v, checked) -> {
             if (refreshing[0]) return;
             synchronized (LOCK) { prefs.notify = checked; }
-            Control.saveSettings(); if (checked) askToNotify(activity); update.run();
+            Control.saveSettings(); if (checked) askToNotify(activity, true); update.run();
         });
         stopBox.setOnCheckedChangeListener((v, checked) -> { if (refreshing[0]) return; synchronized (LOCK) { prefs.stopWalking = checked; } Control.saveSettings(); update.run(); });
         holdBox.setOnCheckedChangeListener((v, checked) -> { if (refreshing[0]) return; synchronized (LOCK) { prefs.hold = checked; } Control.saveSettings(); update.run(); });

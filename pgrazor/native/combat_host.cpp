@@ -8,6 +8,7 @@
 #include "rocket_actions.h"
 #include "rocket_combat.h"
 #include "rocket_minigame.h"
+#include "dailies.h"
 #include "runtime_bootstrap.h"
 #include "runtime_metadata.h"
 #include "runtime_transport.h"
@@ -553,6 +554,8 @@ void sync_minigame_policy(uint64_t now) {
         }
     }
 
+    // A Team Leader training battle (EZ Button Dailies) gets the same charged-attack help.
+    if (pgr_dailies_training_battle()) scope_active = true;
     const bool mini_allowed = active_ok && !combat_failed && scope_active &&
                               ((rocket_mask & 2u) != 0) && (rem_ms > 0);
     g_rocket_mini->update(mini_allowed ? 1 : 0,
@@ -908,19 +911,30 @@ bool configure_and_install_rocket(uint64_t tid) {
         return false;
     }
 
-    const HookEntry rk_entries[10] = {
+    const HookEntry rk_entries[7] = {
         {HK_RK_ENTER,        md_h(H_RK_ENTER_CODE),        reinterpret_cast<void *>(hook_rk_enter)},
         {HK_RK_EXIT,         md_h(H_RK_EXIT_CODE),         reinterpret_cast<void *>(hook_rk_exit)},
-        {HK_RK_UI_INIT,      md_h(H_RK_UI_CODE),           reinterpret_cast<void *>(hook_rk_ui_init)},
-        {HK_RK_UI_UPDATE,    md_h(H_RK_UPDATE_CODE),       reinterpret_cast<void *>(hook_rk_ui_update)},
-        {HK_RK_UI_CLOSE,     md_h(H_RK_CLOSE_CODE),        reinterpret_cast<void *>(hook_rk_ui_close)},
         {HK_RK_VN_UPDATE,    md_h(H_RK_VN_UPDATE_CODE),    reinterpret_cast<void *>(hook_rk_vn_update)},
         {HK_RK_VN_CLOSE,     md_h(H_RK_VN_CLOSE_CODE),     reinterpret_cast<void *>(hook_rk_vn_close)},
         {HK_RK_PROMPT,       md_h(H_RK_PROMPT_CODE),       reinterpret_cast<void *>(hook_rk_prompt)},
         {HK_RK_SHIELD,       md_h(H_RK_SHIELD_CODE),       reinterpret_cast<void *>(hook_rk_shield)},
         {HK_RK_SHIELD_CLOSE, md_h(H_RK_SHIELD_CLOSE_CODE), reinterpret_cast<void *>(hook_rk_shield_close)},
     };
-    if (!install_hook_group(rk_entries, 10)) {
+    if (!install_hook_group(rk_entries, 7)) {
+        return false;
+    }
+    // The legacy Combat UI is gone since game 0.439.0 (its handles stay null); hook it only
+    // when all three entry points resolved, as on earlier game versions.
+    const HookEntry rk_legacy[3] = {
+        {HK_RK_UI_INIT,      md_h(H_RK_UI_CODE),           reinterpret_cast<void *>(hook_rk_ui_init)},
+        {HK_RK_UI_UPDATE,    md_h(H_RK_UPDATE_CODE),       reinterpret_cast<void *>(hook_rk_ui_update)},
+        {HK_RK_UI_CLOSE,     md_h(H_RK_CLOSE_CODE),        reinterpret_cast<void *>(hook_rk_ui_close)},
+    };
+    const int legacy_present = (rk_legacy[0].target != nullptr) + (rk_legacy[1].target != nullptr) +
+                               (rk_legacy[2].target != nullptr);
+    if (legacy_present == 3) {
+        if (!install_hook_group(rk_legacy, 3)) return false;
+    } else if (legacy_present != 0) {
         return false;
     }
     if (!install_shared_vnext_hook()) {
@@ -1425,7 +1439,8 @@ void refresh_leaf_gates(){
  if((caps&PGR_CBH_CAP_ROCKET_COMBAT)&&g_rocket_combat){g_rocket_combat->update(g_opts.rocket_mask,rocket,owner);pgr_rocket_combat_sample_v1 sample{};
   if(g_rocket_combat->sample(&sample)==0){rocket_active=sample.scope_active!=0;rocket_failed=sample.failed!=0;}else rocket_failed=true;}
  if((caps&PGR_CBH_CAP_BATTLES)&&g_battles)g_battles->update(g_opts.battle_mask,battle,rocket_active?1:0,owner);
- if((caps&PGR_CBH_CAP_ROCKET_MINIGAME)&&g_rocket_mini){bool on=active&&rocket&&!rocket_failed&&rocket_active&&(g_opts.rocket_mask&2);g_rocket_mini->update(on?1:0,on?int64_t(rocket):0);g_mini_active.store(on?1:0);}
+ // The charged-attack minigame collector also helps in a Team Leader training battle (EZ Button Dailies).
+ if((caps&PGR_CBH_CAP_ROCKET_MINIGAME)&&g_rocket_mini){bool on=active&&rocket&&!rocket_failed&&(rocket_active||pgr_dailies_training_battle())&&(g_opts.rocket_mask&2);g_rocket_mini->update(on?1:0,on?int64_t(rocket):0);g_mini_active.store(on?1:0);}
 }
 int api_revoke();
 int api_update(const PgrCombatHostOptions *opts) {

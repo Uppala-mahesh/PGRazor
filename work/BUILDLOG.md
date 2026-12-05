@@ -235,3 +235,33 @@ UNVERIFIED: Play Integrity verdict (native), Quago runtime, sensor cross-check, 
 Phase V result: 5 desk checks CONFIRMED (E0.1-E0.5), 1 desk check BLOCKED
 (E0.6, no Kotlin compiler), 14 device experiments BLOCKED (no attached device),
 0 REFUTED. No IN/LATER/OUT row moved and no runtime claim was rewritten.
+
+## Import jpitty upstream v0.3.13 (2026-12-05)
+
+Source: `https://github.com/jpitty03/PGRazor`, branch `main`, HEAD
+`a4bb16a49f17a5c5cd5edebf60268bdca7cb760f` ("Prepare v0.3.13 release notes",
+2026-12-04). Local code is replaced with that tree; only our analysis and
+knowledge is restored on top.
+
+| Step | Exit |
+|------|------|
+| `git ls-remote https://github.com/jpitty03/PGRazor.git HEAD refs/heads/main` | 0 (`a4bb16a4...`) |
+| `git clone https://github.com/jpitty03/PGRazor.git C:\Windows\Temp\opencode\jpitty-pgrazor` | 0 |
+| Backup analysis: `robocopy` research/docs/work/.slim to `C:\Windows\Temp\opencode\pgrazor-analysis-backup-20261205` | 1 (success) |
+| `git remote add jpitty https://github.com/jpitty03/PGRazor.git` | 0 |
+| `git fetch jpitty main` | 0 |
+| `git read-tree --reset -u jpitty/main` | 0 |
+| Restore analysis: `robocopy` backup -> `pgrazor\research`, `docs`, `work`, `.slim`; copy `AGENTS.md` | 1/3/1/0 (success) |
+| `git checkout jpitty/main -- docs` (keep jpitty's updated shared docs; our analysis-only docs stay untracked) | 0 |
+| Merge analysis ignores into `.gitignore` (`.slim/deepwork/`, research zips, five corpus dirs) | 0 |
+| `git add -A; git add -f AGENTS.md; git commit -m "import: jpitty PGRazor v0.3.13 (a4bb16a)"` | pending |
+
+Imported tree: VERSION `0.1.8`, `FRAME_VERSION = 28`, `ACTION_COUNT = 60`,
+180 Java files under `pgrazor/src/dev/pgrazor` (local previous: frame 23,
+145 files). Preserved analysis: `pgrazor/research/*.md` + `stubs/` + screenshot
+corpora and zips, `docs/` analysis-only files, `work/BUILDLOG.md`,
+`work/FEATURES.md`, `work/check_contracts.py`, `AGENTS.md`.
+
+**Scope note:** the preserved analysis describes the pre-import frame-23 tree.
+It is kept as knowledge, not as a statement about jpitty v0.3.13; re-validate
+UI_SPEC/CODE_CONTRACTS/VALIDATION against frame 28 before using them for code.

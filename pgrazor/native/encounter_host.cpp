@@ -1,5 +1,7 @@
 #include "game_bindings.h"
+#include "scene_cache.h"
 #include "encounter_host.h"
+#include "pulse_perf.h"
 
 #include <dlfcn.h>
 #include <atomic>
@@ -45,12 +47,21 @@
 #include "batch_evolution.h"
 #include "evolve_transfer.h"
 #include "heal.h"
+#include "auto_boost.h"
+#include "egg_preview.h"
+#include "pokemon_dump.h"
 #include "shundo.h"
 #include "shiny_scan.h"
+#include "nearby_snapshot.h"
 #include "battery.h"
+#include "conceal_username.h"
 #include "remote_gym.h"
 #include "gift_batch.h"
+#include "dailies.h"
 #include "auto_raid.h"
+#include "auto_rocket.h"
+#include "auto_max.h"
+#include "stamp_rally.h"
 #include "auto_throw.h"
 #include "map_auto_throw.h"
 #include "research.h"
@@ -63,6 +74,7 @@
 #include "ar_values.h"
 #include "catch_chance.h"
 #include "incense_guard.h"
+#include "menu_visibility.h"
 #include "vgp_incense.h"
 #include "pvp_keep.h"
 #include "buddy_emotion.h"
@@ -192,6 +204,14 @@ static const PgrVgpDiscoveryApi *g_vd = nullptr;
 static const PgrVgpMaintenanceApi *g_vm = nullptr;
 static const PgrVgpAuxApi *g_vx = nullptr;
 static const PgrVgpControllerApi *g_vgc = nullptr;
+extern "C" void pgr_vgp_controller_spin_locator(int (*locator)(void *stop, double *lat, double *lon));
+extern "C" void pgr_map_poi_shared_base(void *klass) __attribute__((weak));  // absent in the host fixture
+extern "C" void pgr_vgp_controller_spin_forget(void);
+extern "C" void pgr_vgp_discovery_unsorted_method(void *method);
+extern "C" void pgr_vgp_discovery_map_source(int (*source)(void *map_class, void *find_method, void **out));
+extern "C" void pgr_vgp_discovery_search_mark(void (*mark)());
+// What vgp_spin_locate needs: alive(Object), MapPokestop.GetFort (virtual), the fort class and its lat/lon fields.
+static void *g_spin_alive = nullptr, *g_spin_fort = nullptr, *g_spin_fort_class = nullptr, *g_spin_lat = nullptr, *g_spin_lon = nullptr;
 static const PgrTransferApi *g_tp = nullptr;
 static const PgrTransferExecApi *g_tx = nullptr;
 static const PgrTransferFactsApi *g_tf = nullptr;
@@ -391,7 +411,7 @@ static void notify_transfer_result(const char *summary) {
 
 static void notify_transfer_outcome(const char *outcome){const char *strings[]={outcome};transport_emit_op(22,nullptr,0,strings,1);}
 static void notify_transfer_error(const char *reason){char text[256];snprintf(text,sizeof(text),"Transfer Error: %s",reason);notify_transfer_result(text);notify_transfer_outcome("transfer-error");}
-static const char *transfer_reason(int code){static const char *reasons[]={"","keep-all","invalid-keep-list","unknown-species","custom-keep-list","unknown-iv","unknown-category","unknown-size","favorite-or-egg","iv-at-least-cutoff","protected-rare","protected-shiny","protected-event","protected-background","protected-xxs","protected-xxl","invalid-input","invalid-input","pvp-rank","protected-zero-iv","protected-costume"};return code>0&&code<21?reasons[code]:"invalid-input";}
+static const char *transfer_reason(int code){static const char *reasons[]={"","keep-all","invalid-keep-list","unknown-species","custom-keep-list","unknown-iv","unknown-category","unknown-size","favorite-or-egg","iv-at-least-cutoff","protected-rare","protected-shiny","protected-event","protected-background","protected-xxs","protected-xxl","invalid-input","invalid-input","pvp-rank","protected-zero-iv","protected-costume","protected-shadow","protected-dynamax","protected-gigantamax"};return code>0&&code<24?reasons[code]:"invalid-input";}
 // Why VGP/VGP+ kept the last catch, as shown in the VGP status line.
 static char g_vgp_kept_text[96] = "Kept: protected";
 static void set_vgp_kept(const char *why){snprintf(g_vgp_kept_text,sizeof(g_vgp_kept_text),"Kept: %s",why);}
@@ -402,7 +422,7 @@ static const char *kept_label(int code){
     case 1:return "Keep All is on";case 4:return "on your keep list";case 8:return "favorite";
     case 9:snprintf(iv_label,sizeof(iv_label),"IV %d%%+",pgr_transfer_keep_iv_percent(g_keep_iv));return iv_label;case 10:return "legendary / mythical";case 11:return "shiny";
     case 12:return "event";case 13:return "background";case 14:return "XXS";case 15:return "XXL";
-    case 19:return "0% IV";case 20:return "costume";
+    case 19:return "0% IV";case 20:return "costume";case 21:return "shadow";case 22:return "Dynamax";case 23:return "Gigantamax";
     default:return "could not be checked";
   }
 }
@@ -733,8 +753,13 @@ static void clear_active_vgp_transfer() {
   memset(&g_vgp_transfer, 0, sizeof(g_vgp_transfer));
 }
 
+// Live map catch record (auto_raid.cpp): takes the caught Pokemon before a transfer can release it.
+extern "C" void pgr_catch_record_pokemon(uint64_t caught_id, void *pokemon) __attribute__((weak));
+
 static void handle_vgp_transfer_ready(const PgrVgpControllerOut &out, uint64_t tid, uint64_t lease_ms, int keep_all = 0, bool honor_keep_all = false) {
   clear_active_vgp_transfer();
+  if (pgr_catch_record_pokemon && g_exp.gchandle_get_target && out.pokemon_handle)
+    pgr_catch_record_pokemon(out.caught_id, g_exp.gchandle_get_target(reinterpret_cast<void *>(static_cast<uintptr_t>(out.pokemon_handle))));
   g_vgp_transfer.response_handle = reinterpret_cast<void *>(static_cast<uintptr_t>(out.response_handle));
   g_vgp_transfer.bag_handle = reinterpret_cast<void *>(static_cast<uintptr_t>(out.bag_handle));
   g_vgp_transfer.pokemon_handle = reinterpret_cast<void *>(static_cast<uintptr_t>(out.pokemon_handle));
@@ -756,7 +781,7 @@ static void handle_vgp_transfer_ready(const PgrVgpControllerOut &out, uint64_t t
 
   void *pk_obj = g_exp.gchandle_get_target ? g_exp.gchandle_get_target(g_vgp_transfer.pokemon_handle) : nullptr;
   void *gm_obj = g_exp.gchandle_get_target ? g_exp.gchandle_get_target(g_vgp_transfer.gm_handle) : nullptr;
-  uint32_t protect_mask = g_opts.transfer_protect >= 0 ? static_cast<uint32_t>(g_opts.transfer_protect&255) : 255u;
+  uint32_t protect_mask = g_opts.transfer_protect >= 0 ? static_cast<uint32_t>(g_opts.transfer_protect&2047) : 2047u;
 
   PgrTransferFactsRequest req = {};
   req.version = PGR_TF_REQUEST_VERSION;
@@ -1074,12 +1099,34 @@ static const char *vgp_status_string(uint32_t code) {
     "Pokemon storage full","Item bag full","Waiting for Pokemon retry / new targets",
     "Nearby Pokemon outside 40m catch range","Watching nearby Pokemon and PokeStops","Catching nearby Pokemon",
     "Spinning nearby PokeStop","Pokemon caught","Pokemon not caught","PokeStop spun","Spin unsuccessful",
-    "Request rejected","Response timed out; toggle VGP to resume","Paused: native VGP error","Checking auto-transfer",
+    "Request rejected","Response timed out; resuming in 1 minute","Paused: native VGP error","Checking auto-transfer",
     "Transferring caught Pokemon","Transferred","Transfer error","Kept: protected","Caught; transfer inventory update timed out",
     "Cleaning inventory","Waiting for recent targets to expire","Initializing encounter support",
     "Pokemon catching disabled","VGP native actions unavailable",
     "Smart catch: waiting before throw","Smart catch: applying berry","Smart catch: no regular balls available"};
   return code<32?kStatuses[code]:"Paused: invalid VGP status";
+}
+
+// Where a loaded stop is, for VGP's stop sweep (which skips the far ones). The caller holds the stop
+// rooted. 1 = position read; 0 = destroyed or not readable (the sweep then inspects it the usual way).
+static int vgp_spin_locate(void *stop, double *lat, double *lon) {
+  if (!stop || !lat || !lon) return 0;
+  void *exc = nullptr;
+  void *args[] = {stop};
+  void *box = g_exp.runtime_invoke(g_spin_alive, nullptr, args, &exc);
+  if (exc || !box) return 0;
+  const uint8_t *live = static_cast<const uint8_t *>(g_exp.object_unbox(box));
+  if (!live || !*live) return 0;
+  void *method = g_exp.object_get_virtual_method(stop, g_spin_fort);
+  if (!method) return 0;
+  void *fort = g_exp.runtime_invoke(method, stop, nullptr, &exc);
+  if (exc || !fort || g_exp.object_get_class(fort) != g_spin_fort_class) return 0;
+  // No allocation between the call and these reads, so the fort cannot move or be collected.
+  double la = 0, lo = 0;
+  g_exp.field_get_value(fort, g_spin_lat, &la);
+  g_exp.field_get_value(fort, g_spin_lon, &lo);
+  *lat = la; *lon = lo;
+  return 1;
 }
 
 static void tick_vgp_controller(uint64_t tid, uint64_t now_ms, uint64_t lease_ms) {
@@ -1130,6 +1177,8 @@ static void tick_vgp_controller(uint64_t tid, uint64_t now_ms, uint64_t lease_ms
   in.flags = flags;
 
   PgrVgpControllerOut out = {};
+  static unsigned long long vgp_scene = 0;
+  if (vgp_scene != pgr_scene_generation()) { vgp_scene = pgr_scene_generation(); pgr_vgp_controller_spin_forget(); }
   int rc = g_vgc->tick(&in, &out);
   static int last_tick_error=0;
   if (rc < 0) {
@@ -1255,10 +1304,36 @@ static size_t utf16_to_escaped_json(const uint16_t *src, uint32_t len, char *dst
   return pos;
 }
 
+static size_t utf8_to_escaped_json(const char *src, char *dst, size_t cap) {
+  if (!dst || cap == 0) return 0;
+  size_t pos = 0;
+  if (!src) { dst[0] = '\0'; return 0; }
+  for (const unsigned char *p = reinterpret_cast<const unsigned char *>(src); *p && pos + 7 < cap; ++p) {
+    unsigned char c = *p;
+    if (c == '"' || c == '\\') {
+      dst[pos++] = '\\';
+      dst[pos++] = static_cast<char>(c);
+    } else if (c == '\n') {
+      dst[pos++] = '\\'; dst[pos++] = 'n';
+    } else if (c == '\r') {
+      dst[pos++] = '\\'; dst[pos++] = 'r';
+    } else if (c == '\t') {
+      dst[pos++] = '\\'; dst[pos++] = 't';
+    } else if (c < 0x20) {
+      pos += static_cast<size_t>(snprintf(dst + pos, cap - pos, "\\u%04x", static_cast<unsigned>(c)));
+    } else {
+      dst[pos++] = static_cast<char>(c);
+    }
+  }
+  dst[pos] = '\0';
+  return pos;
+}
+
 static void tick_map_poi(uint64_t tid, uint64_t now_ms, uint64_t lease_ms) {
   if (!g_map_poi || !(g_active_caps & PGR_EH_CAP_MAP_POI) || !g_map_poi_out) return;
   if (!g_opts.map_poi_allowed || lease_ms == 0) return;
   if (g_last_map_poi_ms != 0 && (now_ms - g_last_map_poi_ms) < 2000ULL) return;
+  if (!pgr_scene_claim()) return;  // another scene search already ran this frame: next frame
   g_last_map_poi_ms = now_ms;
 
   PgrMapPoiRequest req = {};
@@ -1268,7 +1343,9 @@ static void tick_map_poi(uint64_t tid, uint64_t now_ms, uint64_t lease_ms) {
   req.remaining_ms = lease_ms;
   req.wall_ms = wall_clock_ms();
 
+  pgr_perf::Lap poi_lap;
   int rc = g_map_poi->scan(&req, g_map_poi_out);
+  PGR_LAP(poi_lap, "poi_scan");
   if (rc != PGR_MP_OK) {
     if (rc < 0) g_sample.last_error = rc;
     return;
@@ -1336,6 +1413,38 @@ static void tick_map_poi(uint64_t tid, uint64_t now_ms, uint64_t lease_ms) {
       pos += static_cast<size_t>(snprintf(
           s_poi_json + pos, sizeof(s_poi_json) - pos, ",\"incident\":%u,\"incidentEnd\":%.0f",
           pt.incident, pt.raid_end));
+    }
+    s_poi_json[pos++] = '}';
+  }
+  static PgrNearbyStation s_stations[128];
+  const size_t station_count = pgr_auto_max_nearby_stations(tid, s_stations, 128);
+  for (size_t i = 0; i < station_count && pos + 1024 < sizeof(s_poi_json); ++i) {
+    const PgrNearbyStation &st = s_stations[i];
+    if (pos > 1) s_poi_json[pos++] = ',';
+    char id_buf[320];
+    utf8_to_escaped_json(st.id, id_buf, sizeof(id_buf));
+    pos += static_cast<size_t>(snprintf(
+        s_poi_json + pos, sizeof(s_poi_json) - pos,
+        "{\"id\":\"%s\",\"kind\":\"station\",\"lat\":%.6f,\"lon\":%.6f",
+        id_buf, st.lat, st.lon));
+    if (st.name[0] != '\0') {
+      char name_buf[256];
+      utf8_to_escaped_json(st.name, name_buf, sizeof(name_buf));
+      pos += static_cast<size_t>(snprintf(
+          s_poi_json + pos, sizeof(s_poi_json) - pos, ",\"name\":\"%s\"", name_buf));
+    }
+    if (st.level > 0) {
+      pos += static_cast<size_t>(snprintf(
+          s_poi_json + pos, sizeof(s_poi_json) - pos, ",\"level\":%d", st.level));
+    }
+    if (st.species > 0) {
+      pos += static_cast<size_t>(snprintf(
+          s_poi_json + pos, sizeof(s_poi_json) - pos, ",\"boss\":%d", st.species));
+    }
+    if (st.end_ms > 0) {
+      pos += static_cast<size_t>(snprintf(
+          s_poi_json + pos, sizeof(s_poi_json) - pos, ",\"stationEnd\":%lld",
+          static_cast<long long>(st.end_ms)));
     }
     s_poi_json[pos++] = '}';
   }
@@ -1451,10 +1560,16 @@ static void sync_from_transport(uint64_t tid) {
 
   // Keep policy is canonical CSV, matching61. Reject partial numbers, duplicates,
   // noncanonical leading zeros, overflow and truncation rather than preserving stale policy.
-  char keep_buf[10000] = {};uint32_t keep_len=0, pending_count=0;
-  int32_t pending_ids[2000]={};bool seen[2001]={};
+  // This runs every pulse, and the list (up to 10 KB) almost never changes: it is parsed again only when
+  // its text differs from the last parsed one. The buffers are static so they are not cleared each pulse.
+  static char keep_buf[10000];static char keep_last[10000];static uint32_t keep_last_len=~0u;static bool keep_last_valid=false;
+  static int32_t pending_ids[2000];static uint32_t keep_last_count=0;
+  uint32_t keep_len=0, pending_count=0;
   bool policy_valid=fresh && t->get_string(4,keep_buf,sizeof(keep_buf),&keep_len)==PGR_TRANSPORT_OK && keep_len<sizeof(keep_buf);
-  if(policy_valid){
+  const bool keep_unchanged=policy_valid&&keep_len==keep_last_len&&!memcmp(keep_buf,keep_last,keep_len);
+  if(keep_unchanged){policy_valid=keep_last_valid;pending_count=keep_last_count;}
+  else if(policy_valid){
+    bool seen[2001]={};
     size_t i=0;
     while(i<keep_len){
       if(keep_buf[i]<'1'||keep_buf[i]>'9'){policy_valid=false;break;}
@@ -1466,6 +1581,7 @@ static void sync_from_transport(uint64_t tid) {
       seen[value]=true;pending_ids[pending_count++]=int32_t(value);
       if(i<keep_len && (keep_buf[i++]!=',' || i==keep_len)){policy_valid=false;break;}
     }
+    memcpy(keep_last,keep_buf,keep_len);keep_last_len=keep_len;keep_last_valid=policy_valid;keep_last_count=pending_count;
   }
   if(!policy_valid)next_opts.auto_transfer_allowed=0;
 
@@ -1481,7 +1597,7 @@ static void sync_from_transport(uint64_t tid) {
     next_opts = {};
     next_opts.version = PGR_EH_API_VERSION;
     next_opts.size = sizeof(PgrEncounterHostOptions);
-    next_opts.transfer_protect = 255;
+    next_opts.transfer_protect = 2047;
     next_opts.lease_remaining_ms = 0ULL;
     g_opts = next_opts;
     g_lease_deadline_ms = 0ULL;
@@ -1637,7 +1753,7 @@ static int install_map_poi_leaf(bool *out_has_extra) {
   mcfg.class_bool = md_c(6);
   mcfg.class_string = md_k(OC_STRING);
 
-  mcfg.m_find = md_h(H_VGP_M_FIND_ALL);
+  mcfg.m_find = pgr_scene_find_all_method() ? pgr_scene_find_all_method() : md_h(H_VGP_M_FIND_ALL);
   mcfg.m_alive = md_m(5);
   mcfg.m_fort = md_h(H_VGP_M_FORT);
 
@@ -1684,6 +1800,7 @@ static int install_map_poi_leaf(bool *out_has_extra) {
   }
   map_poi_incident_fields(&mcfg);
 
+  if (pgr_map_poi_shared_base) pgr_map_poi_shared_base(pgr_scene_shared_base(mcfg.class_stop, mcfg.class_gym));
   int rc = api->install(&mcfg);
   if (rc != 0) return PGR_EH_ERR_LEAF;
 
@@ -2072,6 +2189,15 @@ static int install_vgp_leaves(bool *out_has_marker) {
   vgc_cfg.class_bool = md_c(6);
   vgc_cfg.rpc_id = g_md.opt_ints[I_VGP_RPC_ID];
   if (vgc->install(&vgc_cfg) != 0) return PGR_EH_ERR_LEAF;
+  g_spin_alive = md_m(5); g_spin_fort = md_h(H_VGP_M_FORT); g_spin_fort_class = md_k(OC_VGP_FORT);
+  g_spin_lat = md_h(H_VGP_F_FORT_LAT); g_spin_lon = md_h(H_VGP_F_FORT_LON);
+  const bool can_locate = g_spin_alive && g_spin_fort && g_spin_fort_class && g_spin_lat && g_spin_lon &&
+                          g_exp.runtime_invoke && g_exp.object_unbox && g_exp.object_get_class &&
+                          g_exp.object_get_virtual_method && g_exp.field_get_value;
+  pgr_vgp_controller_spin_locator(can_locate ? vgp_spin_locate : nullptr);
+  pgr_vgp_discovery_unsorted_method(pgr_scene_find_all_method());
+  pgr_vgp_discovery_map_source(pgr_scene_cache_map);  // null when the cache is not linked
+  pgr_vgp_discovery_search_mark(pgr_scene_cache_mark);  // null when the cache is not linked
 
   g_vp = vp;
   g_va = va;
@@ -2529,7 +2655,10 @@ static int api_tick(uint64_t proven_tid) {
   if (g_ticking || g_hook_frames) return PGR_EH_RETRY;
   struct TickFrame {TickFrame(){g_ticking=true;} ~TickFrame(){g_ticking=false;}} tickframe;
   // Sync settings from Feature 52 transport if active.
+  pgr_scene_pulse();  // a new frame: one heavy scene search may run in it
+  pgr_perf::Lap lap;
   sync_from_transport(os_tid);
+  PGR_LAP(lap,"sync");
 
   uint64_t now = monotonic_ms();
   uint64_t rem_lease = (g_lease_deadline_ms > now) ? (g_lease_deadline_ms - now) : 0ULL;
@@ -2539,46 +2668,109 @@ static int api_tick(uint64_t proven_tid) {
 
   // Observe before automatic gameplay work; revoke before opening the manual encounter.
   pgr_profile_scroll_install();
+  PGR_LAP(lap,"profile_scroll_install");
+  pgr_menu_visibility_tick(now);
+  PGR_LAP(lap,"menu_visibility");
   const bool map_block=pgr_map_auto_throw_active();
   const bool raid_block=map_block||pgr_auto_raid_tick(os_tid,&g_md);
-  const bool bird_block=!raid_block&&pgr_incense_guard_tick(os_tid,&g_md);
-  if(bird_block||(raid_block&&!map_block)){g_opts.vgp_enabled=0;if(g_vgc&&g_last_vgp_enabled){g_vgc->revoke();clear_active_vgp_transfer();g_last_vgp_enabled=false;++g_vgp_epoch;}}
+  PGR_LAP(lap,"auto_raid");
+  // Auto Rocket owns the map between its battles; healing and boosts still run, and Auto throw
+  // catches its shadow Pokemon.
+  const bool rocket_block=!raid_block&&pgr_auto_rocket_tick(os_tid,&g_md);
+  PGR_LAP(lap,"auto_rocket");
+  // Auto Max likewise owns the map between its battles; Auto throw catches its Max Battle Pokemon.
+  const bool max_only=!raid_block&&!rocket_block&&pgr_auto_max_tick(os_tid,&g_md);
+  PGR_LAP(lap,"auto_max");
+  // Stamp Rally owns the map only while it stamps a point; between points the map is free (Java keeps
+  // VGP+ off for a teleporting rally).
+  const bool stamp_block=!raid_block&&!rocket_block&&!max_only&&pgr_stamp_rally_tick(os_tid,&g_md);
+  PGR_LAP(lap,"stamp_rally");
+  const bool max_block=max_only||stamp_block;
+  const bool bird_block=!raid_block&&!rocket_block&&!max_block&&pgr_incense_guard_tick(os_tid,&g_md);
+  PGR_LAP(lap,"incense_guard");
+  // A walking Auto Rocket or Auto Max session lets VGP+ catch and spin between stops (Java allows it only then).
+  const bool rocket_vgp_block=(rocket_block&&!pgr_auto_rocket_vgp_window())||(max_block&&!pgr_auto_max_vgp_window());
+  if(bird_block||rocket_vgp_block||(raid_block&&!map_block)){g_opts.vgp_enabled=0;if(g_vgc&&g_last_vgp_enabled){g_vgc->revoke();clear_active_vgp_transfer();g_last_vgp_enabled=false;++g_vgp_epoch;}}
   // Publish exclusive ownership before the bird guard can invoke OnTap.
-  pgr_map_auto_throw_tick(os_tid,&g_md,(!map_block&&raid_block)||bird_block);
+  pgr_map_auto_throw_tick(os_tid,&g_md,(!map_block&&raid_block)||bird_block||rocket_block||max_block);
+  PGR_LAP(lap,"map_auto_throw");
   tick_map_catch_marker(os_tid, now, rem_lease);
-  if(!raid_block)pgr_incense_guard_open(os_tid);
+  PGR_LAP(lap,"map_catch_marker");
+  if(!raid_block&&!rocket_block&&!max_block)pgr_incense_guard_open(os_tid);
+  PGR_LAP(lap,"incense_guard_open");
   // 1. Berries tick, resume & event drain
   pump_berry_events_and_resume(os_tid, 0);
+  PGR_LAP(lap,"pump_berry_events_and_resume");
 
   // 2. VGP controller tick & transfer handoff
   if(!map_block&&!pgr_map_auto_throw_active())tick_vgp_controller(os_tid, now, rem_lease);
+  PGR_LAP(lap,"vgp_controller");
 
   // 3. MapPOI snapshot scan
   tick_map_poi(os_tid, now, rem_lease);
-  if(!raid_block){
+  PGR_LAP(lap,"map_poi");
+  if(!raid_block&&!rocket_block&&!max_block){
     pgr_gift_batch_tick(os_tid, &g_md);
+  PGR_LAP(lap,"gift_batch");
+    pgr_dailies_tick(os_tid, &g_md);
+  PGR_LAP(lap,"dailies");
     pgr_research_tick(os_tid, &g_md);
+  PGR_LAP(lap,"research");
     pgr_session_stats_tick(os_tid, &g_md);
+  PGR_LAP(lap,"session_stats");
     pgr_route_gift_tick(os_tid, &g_md);
+  PGR_LAP(lap,"route_gift");
   }
   pgr_storage_iv_tick(os_tid, &g_md);
+  PGR_LAP(lap,"storage_iv");
+  pgr_egg_preview_tick(os_tid, &g_md);
+  PGR_LAP(lap,"egg_preview");
+  pgr_pokemon_dump_tick(os_tid, &g_md);
+  PGR_LAP(lap,"pokemon_dump");
   pgr_cutscene_skip_tick(os_tid, &g_md);
+  PGR_LAP(lap,"cutscene_skip");
   pgr_rocket_swap_tick(os_tid);
+  PGR_LAP(lap,"rocket_swap");
   pgr_smart_battle_tick(os_tid, &g_md);
+  PGR_LAP(lap,"smart_battle");
   pgr_ar_values_tick(os_tid, &g_md);
+  PGR_LAP(lap,"ar_values");
   pgr_catch_chance_tick(os_tid, &g_md);
+  PGR_LAP(lap,"catch_chance");
   pgr_auto_throw_tick(os_tid, &g_md, raid_block);
-  if(!raid_block){
+  PGR_LAP(lap,"auto_throw");
+  if(!raid_block&&!rocket_block&&!max_block){
     pgr_remote_gym_tick(os_tid, &g_md);
+  PGR_LAP(lap,"remote_gym");
     pgr_gym_tick(os_tid, &g_md);
+  PGR_LAP(lap,"gym");
     pgr_evolution_tick(os_tid, &g_md);
-    pgr_evolve_transfer_tick(os_tid, &g_md);
+  PGR_LAP(lap,"evolution");
+  }
+  // Evolve-first catches queued by Auto Rocket are worked through between its battles.
+  if(!raid_block&&(!rocket_block||pgr_auto_rocket_between_battles())&&(!max_block||pgr_auto_max_between_battles()))pgr_evolve_transfer_tick(os_tid, &g_md);
+  PGR_LAP(lap,"evolve_transfer");
+  if(!raid_block){
     pgr_heal_tick(os_tid, &g_md);
+  PGR_LAP(lap,"heal");
+    pgr_auto_boost_tick(os_tid, &g_md);
+  PGR_LAP(lap,"auto_boost");
+  }
+  if(!raid_block&&!rocket_block&&!max_block){
     pgr_shundo_tick(os_tid, &g_md);
+  PGR_LAP(lap,"shundo");
     pgr_shiny_scan_tick(os_tid, &g_md);
+  PGR_LAP(lap,"shiny_scan");
   }
   pgr_battery_tick(os_tid, &g_md);
+  PGR_LAP(lap,"battery");
+  // Read-only list of the loaded wild Pokemon while the Nearby view is open; never blocked by automation.
+  pgr_nearby_tick(os_tid, &g_md);
+  PGR_LAP(lap,"nearby");
+  pgr_conceal_username_tick(os_tid, &g_md);
+  PGR_LAP(lap,"conceal_username");
   if(!raid_block)pgr_buddy_emotion_tick(os_tid, &g_md);
+  PGR_LAP(lap,"buddy_emotion");
 
 
   return PGR_EH_OK;
@@ -2598,6 +2790,9 @@ static int api_stop(uint64_t proven_tid) {
   g_stopped = true;
   if (tid != 0) {
     pgr_auto_raid_stop(tid);
+    pgr_auto_rocket_stop(tid);
+    pgr_auto_max_stop(tid);
+    pgr_stamp_rally_stop(tid);
     pgr_map_auto_throw_stop();
     if (g_berries && (g_active_caps & PGR_EH_CAP_BERRIES)) {
       g_berries->update(nullptr, 0, 0, tid);
@@ -2605,6 +2800,7 @@ static int api_stop(uint64_t proven_tid) {
     }
     if (g_vgc && (g_active_caps & PGR_EH_CAP_VGP)) {
       pgr_gift_batch_stop();
+      pgr_dailies_stop();
       pgr_research_stop();
       pgr_route_gift_stop();
       pgr_storage_iv_stop();
@@ -2618,10 +2814,12 @@ static int api_stop(uint64_t proven_tid) {
       pgr_gym_stop(tid);
       pgr_evolution_stop(tid);
       pgr_evolve_transfer_stop(tid);
-      pgr_heal_stop(tid);
+      pgr_heal_stop(tid);pgr_auto_boost_stop(tid);pgr_egg_preview_stop(tid);
       pgr_shundo_stop(tid);
       pgr_shiny_scan_stop(tid);
+      pgr_nearby_stop(tid);
       pgr_battery_stop(tid);
+      pgr_conceal_username_stop(tid);
       pgr_buddy_emotion_stop(tid);
       g_vgc->stop(tid);
       notify_vgp_target(0, 0.0, 0.0, 0);

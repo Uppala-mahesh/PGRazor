@@ -1,4 +1,5 @@
 #include "catch_chance.h"
+#include "scene_cache.h"
 #include "game_bindings.h"
 #include "shared_metadata.h"
 #include "runtime_bootstrap.h"
@@ -67,7 +68,7 @@ void *ref_field(void *o,const char *name){
 void *h(unsigned id){return const_cast<void*>(md->opt_handles[id]);}
 Root type_object(void *k){return Root(fn<void*(*)(void*)>(exp("type_get_object"))(fn<void*(*)(void*)>(boot.meta.class_get_type)(k)));}
 Root resolve(const char *ns,const char *name){
- Root type=type_object(h(H_IL_MAP));void *args[]={type.get()};Root map(invoke(h(H_IL_FIND_M),nullptr,args));if(!map)return {};
+ Root map(pgr_scene_map(h(H_IL_MAP),h(H_IL_FIND_M)));if(!map)return {};
  Root container(invoke(h(H_IL_CONTAINER_M),map.get()));if(!container)return {};
  Root target=type_object(cls(ns,name));void *resolve_args[]={target.get()};return Root(invoke(h(H_IL_RESOLVE_M),container.get(),resolve_args));
 }
@@ -108,7 +109,8 @@ void install(){
 }
 
 // One open encounter as last seen.
-struct Seen {uint64_t generation=0;bool in_play=false,decided=false,safari_enabled=false;std::string json,safari_log;int selected=0,current=0;};
+constexpr uint64_t kFullReadMs=250;
+struct Seen {uint64_t generation=0,next_full=0;bool in_play=false,decided=false,safari_enabled=false;std::string json,safari_log;int selected=0,current=0;};
 Seen seen;Root item_bag;
 int item_count(int item){
  if(!item_bag)item_bag=resolve("Niantic.Holoholo","IItemBag");if(!item_bag)return -1;
@@ -188,7 +190,20 @@ void step(){
  }
  const uint64_t gen=generation.load();
  if(gen!=seen.generation){seen=Seen{};seen.generation=gen;}
- if(seen.safari_enabled!=c.safari){seen.safari_enabled=c.safari;seen.decided=false;seen.safari_log.clear();}
+ if(seen.safari_enabled!=c.safari){seen.safari_enabled=c.safari;seen.decided=false;seen.safari_log.clear();seen.next_full=0;}
+ // The full read (about 20 game calls: rates, item counts, berry, ball) runs at most every
+ // kFullReadMs. Between those only the ball in play and the selected ball are read, so an escape or a
+ // ball the player picks still updates at once.
+ {
+  const uint64_t now=clock_ms();
+  if(now<seen.next_full){
+   const bool in_play=unbox<bool>(call(state,"get_PokeballInPlay"));
+   int ball_now=0;if(void *ball=call(state,"get_Pokeball"))ball_now=boxed_item(call(ball,"get_BallType"));
+   const bool escaped=seen.in_play&&!in_play,picked=ball_now>0&&ball_now!=seen.current;
+   if(!escaped&&!picked&&!(c.autoball&&!in_play&&!seen.decided)){seen.in_play=in_play;return;}
+  }
+  seen.next_full=now+kFullReadMs;
+ }
  void *probability=call(state,"get_CaptureProbability");if(!probability)return;  // not loaded yet
  void *types=ref_field(probability,"PokeballType"),*values=ref_field(probability,"CaptureProbability");if(!types||!values)return;
  const int n=unbox<int>(call(types,"get_Count"));require(n>=0&&n<=16&&unbox<int>(call(values,"get_Count"))==n,"capture probability count");

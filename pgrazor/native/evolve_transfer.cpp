@@ -1,4 +1,5 @@
 #include "game_bindings.h"
+#include "scene_cache.h"
 #include "evolve_transfer.h"
 #include "evolve_transfer_policy.h"
 #include "batch_evolution_policy.h"
@@ -69,7 +70,7 @@ std::string string(void *o){
 void *h(unsigned id){return const_cast<void*>(md->opt_handles[id]);}
 Root type_object(void *k){return Root(fn<void*(*)(void*)>(exp("type_get_object"))(fn<void*(*)(void*)>(boot.meta.class_get_type)(k)));}
 Root resolve(void *contract){
- Root type=type_object(h(H_IL_MAP));void *args[]={type.get()};Root map(invoke(h(H_IL_FIND_M),nullptr,args));if(!map)return {};
+ Root map(pgr_scene_map(h(H_IL_MAP),h(H_IL_FIND_M)));if(!map)return {};
  Root container(invoke(h(H_IL_CONTAINER_M),map.get()));if(!container)return {};
  Root target=type_object(contract);void *resolve_args[]={target.get()};return Root(invoke(h(H_IL_RESOLVE_M),container.get(),resolve_args));
 }
@@ -92,13 +93,13 @@ int enum_box(void *o){require(o&&fn<bool(*)(void*)>(boot.meta.class_is_enum)(kla
 using Config=pgr_evolve_transfer::Config;
 struct Permission {
  Config config;bool valid=false,allowed=false,keep_all=false;
- uint32_t protect=255,keep_iv=0;std::set<int> keep;std::string pvp;
+ uint32_t protect=2047,keep_iv=0;std::set<int> keep;std::string pvp;
 };
 Permission permission(){
  Permission p;auto tr=static_cast<const PgrRuntimeTransportApi*>(pgrazor_runtime_transport_api(1));if(!tr)return p;
- PgrRuntimeTransportSample a{},z{};char text[10001]{};uint32_t n=0;int allowed=0,keep_all=0;int32_t protect=255;
+ PgrRuntimeTransportSample a{},z{};char text[10001]{};uint32_t n=0;int allowed=0,keep_all=0;int32_t protect=2047;
  if(tr->sample(&a)||!a.snapshot_fresh||a.fault||tr->get_string(22,text,sizeof(text),&n)||!pgr_evolve_transfer::parse(text,n,p.config))return p;
- if(tr->get_bool(5,&allowed)||tr->get_bool(35,&keep_all)||tr->get_int(8,&protect)||protect<0||protect>255)return p;
+ if(tr->get_bool(5,&allowed)||tr->get_bool(35,&keep_all)||tr->get_int(8,&protect)||protect<0||protect>2047)return p;
  if(tr->get_string(4,text,sizeof(text),&n)||!pgr_evolve_transfer::species_list(text,n,p.keep))return p;
  if(tr->get_string(16,text,sizeof(text),&n))return p;p.pvp.assign(text,n);
  // Keep-IV cutoff, string slot 25; missing or malformed keeps the original 90%.

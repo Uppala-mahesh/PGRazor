@@ -53,6 +53,10 @@ using StringNew = void *(*)(const char *utf8);
 using StringLen = int (*)(void *str);
 using StringChars = uint16_t *(*)(void *str);
 
+// Live map encounter record (auto_raid.cpp); weak so standalone IV harnesses still link.
+extern "C" void pgr_encounter_record(uint64_t encounter_id, void *pokemon, const char *kind, int placed, double lat, double lon) __attribute__((weak));
+extern "C" void pgr_encounter_record_map(void *target, void *pokemon) __attribute__((weak));
+
 // EncounterNameplate.SetPokemonUI(self, IMapPokemon, WeatherCondition enum, MethodInfo*).
 using SetupFn = void (*)(void *self, void *map_pokemon, int32_t weather, const void *method);
 // PokemonInfoPanel.DoUpdate(self, PokemonProto, MethodInfo*).
@@ -115,6 +119,7 @@ struct Record {
   int32_t level_half;
   int atk, def, sta;
   PgrPvpBest pvp;  // ranks to show; all 0 = none
+  bool background;  // shows the "Background" badge row
   uint64_t panel_until, panel_next;  // re-place the panel until then (the screen is still laying out)
   bool outline_created;
   bool outline_enabled;  // snapshotted enabled state (restore target)
@@ -799,7 +804,7 @@ void render(Record &r, bool enabled, Ctx &c) {
     if (ph != nullptr && ph->available()) {
       void *obj = refresh_durable(r.text, c, PGR_IV_REASON_RENDER);
       if (obj == nullptr || !check_apply_gate(c)) return;
-      if (ph->show(r.owned, obj, r.level_half, r.atk, r.def, r.sta, &r.pvp)) {
+      if (ph->show(r.owned, obj, r.level_half, r.atk, r.def, r.sta, &r.pvp, r.background)) {
         r.applied = true;
         r.panel = true;
         uint64_t t = 0;
@@ -921,10 +926,16 @@ void evict_oldest_owned() {
   drop_record(r);
 }
 
+// The panel's background check on a rooted PokemonProto; false without a panel (fixtures).
+bool has_background(void *pokemon) {
+  const PgrIvPanelHooks *ph = g_panel_hooks.load(std::memory_order_acquire);
+  return ph != nullptr && ph->has_background != nullptr && pokemon != nullptr && ph->has_background(pokemon);
+}
+
 // Snapshot the authentic UI state, build the overlay and apply/restore per the gate. On
 // any error the partial record's roots are freed and the channel faults.
 void capture_overlay(bool is_catch, void *text_obj, int32_t cp, int32_t level_half, int atk,
-                     int def, int sta, uint64_t tid, const PgrPvpBest &pvp) {
+                     int def, int sta, uint64_t tid, const PgrPvpBest &pvp, bool background) {
   // Use the generation pinned at hook entry, including an explicitly disabled zero value.
   // Only callers without a pinned generation take a fresh snapshot. A zero result
   // means the channel was disabled/expired: the record is still captured, just left un-applied
@@ -976,6 +987,7 @@ void capture_overlay(bool is_catch, void *text_obj, int32_t cp, int32_t level_ha
   r.def = def;
   r.sta = sta;
   r.pvp = pvp;
+  r.background = background;
   char full[kLabelCap];
   build_labels(!is_catch, original, cp, level_half, atk, def, sta, full, r.label);
 
@@ -1104,8 +1116,11 @@ void capture_catch(void *plate, void *map, uint64_t tid) {
   Ctx c;
   ScopedRoot response_root, wh_root, mh_root, th_root, pokemon_root;
   void *pokemon = nullptr;
+  uint64_t wild_eid = 0;
+  double wild_lat = 0.0, wild_lon = 0.0;
+  const bool exact_wild = is_exact(map, g_cfg.class_wildmap);
 
-  if (!is_exact(map, g_cfg.class_wildmap)) {
+  if (!exact_wild) {
     pokemon = interface_pokemon(map, c);
     if (!c.ok) {
       publish_catch_unavailable(c.reason, tid);
@@ -1139,8 +1154,10 @@ void capture_catch(void *plate, void *map, uint64_t tid) {
       return;
     }
     pokemon = field_ptr(wh, g_cfg.f_wild_pokemon);
-    publish_position(field_f64(wh, g_cfg.f_wild_lat), field_f64(wh, g_cfg.f_wild_lon),
-                     field_u64(wh, g_cfg.f_wild_id));
+    wild_eid = field_u64(wh, g_cfg.f_wild_id);
+    wild_lat = field_f64(wh, g_cfg.f_wild_lat);
+    wild_lon = field_f64(wh, g_cfg.f_wild_lon);
+    publish_position(wild_lat, wild_lon, wild_eid);
   } else {
     void *tappable = field_ptr(map, g_cfg.f_map_tappable);
     if (tappable != nullptr) {
@@ -1177,6 +1194,11 @@ void capture_catch(void *plate, void *map, uint64_t tid) {
     publish_catch_pending(PGR_IV_REASON_STATS_NOT_POPULATED, tid);
     return;
   }
+  if (wild_eid != 0) {
+    if (pgr_encounter_record) pgr_encounter_record(wild_eid, pokemon_root.target(), "wild", 1, wild_lat, wild_lon);
+  } else if (!exact_wild) {
+    if (pgr_encounter_record_map) pgr_encounter_record_map(map, pokemon_root.target());
+  }
 
   void *text_obj = field_ptr(plate, g_cfg.f_plate_text);
   ScopedRoot text_root;
@@ -1201,7 +1223,7 @@ void capture_catch(void *plate, void *map, uint64_t tid) {
   // The PvP rank is worked out only when this screen's format shows it.
   PgrPvpBest pvp{};
   if (pgr_pvp_best) pgr_pvp_best(pokemon, PGR_PVP_ENCOUNTER, atk, def, sta, tid, &pvp);
-  capture_overlay(true, text_obj, cp, level_half, atk, def, sta, tid, pvp);
+  capture_overlay(true, text_obj, cp, level_half, atk, def, sta, tid, pvp, has_background(pokemon));
 }
 
 void capture_owned(void *panel, void *proto, uint64_t tid) {
@@ -1245,7 +1267,106 @@ void capture_owned(void *panel, void *proto, uint64_t tid) {
   }
   PgrPvpBest pvp{};
   if (pgr_pvp_best) pgr_pvp_best(proto, PGR_PVP_DETAILS, atk, def, sta, tid, &pvp);
-  capture_overlay(false, text_obj, cp, level_half, atk, def, sta, tid, pvp);
+  capture_overlay(false, text_obj, cp, level_half, atk, def, sta, tid, pvp, has_background(proto));
+}
+
+// --- power-up watch ----------------------------------------------------------------
+// A power-up changes the displayed Pokemon's CP and level in place, without another
+// PokemonInfoPanel.DoUpdate, so the hook never captures the new values. Every panel the hook
+// captured is kept (one handle each, owner thread only, and only while an owned record is live;
+// the details screen builds the neighbouring pages too, so the visible panel is not always the
+// last one captured). A few times a second each panel's displayed Pokemon is compared with the
+// CP and CP multipliers noted for it; a change captures that panel again, exactly as the hook would.
+struct Watch {
+  uintptr_t panel = 0;
+  int32_t cp = 0;
+  float cpmul = 0.0f, addcpmul = 0.0f;
+};
+Watch g_watch[PGR_IV_MAX_OWNED];
+uint32_t g_watch_count = 0;
+uint64_t g_watch_next = 0;
+
+void watch_remove(uint32_t i) {
+  const uintptr_t h = g_watch[i].panel;
+  for (uint32_t j = i; j + 1 < g_watch_count; ++j) g_watch[j] = g_watch[j + 1];
+  g_watch[--g_watch_count] = Watch{};
+  if (h != 0) free_durable(h);  // counted with the record roots, so the root count never under-reports
+}
+
+void watch_clear() {
+  while (g_watch_count > 0) watch_remove(g_watch_count - 1);
+}
+
+void watch_note(void *panel, void *proto) {
+  if (panel == nullptr || proto == nullptr) return;
+  uint32_t i = 0;
+  while (i < g_watch_count && gc_get()(g_watch[i].panel) != panel) ++i;
+  if (i == g_watch_count) {
+    if (g_watch_count >= PGR_IV_MAX_OWNED) watch_remove(0);  // oldest first, like the records
+    const uintptr_t h = hold_durable(panel);
+    if (h == 0) return;
+    i = g_watch_count++;
+    g_watch[i].panel = h;
+  }
+  g_watch[i].cp = field_i32(proto, g_cfg.f_cp);
+  g_watch[i].cpmul = field_f32(proto, g_cfg.f_cpmul);
+  g_watch[i].addcpmul = field_f32(proto, g_cfg.f_addcpmul);
+}
+
+// Called from the tick with active_depth already held.
+void watch_tick(uint64_t now, bool clock_ok, uint64_t tid, bool stop) {
+  if (stop || g_owned_count == 0) {
+    watch_clear();
+    return;
+  }
+  if (!clock_ok || g_watch_count == 0 || now < g_watch_next) return;
+  g_watch_next = now + 250;
+  const uint64_t stop_serial = g_stop_serial.load(std::memory_order_acquire);
+  for (uint32_t i = 0; i < g_watch_count;) {
+    Ctx c;
+    void *panel = gc_get()(g_watch[i].panel);
+    const bool alive = panel != nullptr && is_alive(panel, c) && c.ok;
+    // The liveness check is a managed call: a stop may have run inside it, and the panel is read again.
+    if (stop_serial != g_stop_serial.load(std::memory_order_acquire)) return;
+    panel = alive && i < g_watch_count ? gc_get()(g_watch[i].panel) : nullptr;
+    if (panel == nullptr) {
+      if (i < g_watch_count) watch_remove(i);
+      continue;
+    }
+    Watch &w = g_watch[i++];
+    void *proto = field_ptr(panel, g_cfg.f_panel_displayed);
+    if (proto == nullptr || !is_exact(proto, g_cfg.class_pokemon)) continue;
+    const int32_t cp = field_i32(proto, g_cfg.f_cp);
+    const float cpmul = field_f32(proto, g_cfg.f_cpmul);
+    const float addcpmul = field_f32(proto, g_cfg.f_addcpmul);
+    // Compared as bits, so a multiplier that is not a number does not look changed every time.
+    if (cp == w.cp && std::memcmp(&cpmul, &w.cpmul, sizeof(cpmul)) == 0 &&
+        std::memcmp(&addcpmul, &w.addcpmul, sizeof(addcpmul)) == 0)
+      continue;
+    {
+      std::lock_guard<std::mutex> lock(g_state_mutex);
+      if (g_owned_fault != 0) return;
+    }
+    ScopedRoot panel_root, proto_root;
+    panel_root.acquire(panel);
+    proto_root.acquire(proto);
+    if (!panel_root.ok() || !proto_root.ok()) continue;  // values not noted: tried again next time
+    w.cp = cp;
+    w.cpmul = cpmul;
+    w.addcpmul = addcpmul;
+    // Like the hook: the overlay on this panel's label goes before the new one is made.
+    void *existing = field_ptr(panel_root.target(), g_cfg.f_panel_cptext);
+    if (existing != nullptr) drop_owned_matching(existing);
+    if (stop_serial != g_stop_serial.load(std::memory_order_acquire) ||
+        g_owner_tid.load(std::memory_order_acquire) != tid)
+      return;
+    g_pending_apply_gen = snapshot_apply_gen(false);
+    g_pending_apply_valid = true;
+    capture_owned(panel_root.target(), proto_root.target(), tid);
+    g_pending_apply_gen = 0;
+    g_pending_apply_valid = false;
+    return;  // one capture a tick
+  }
 }
 
 // --- hooks -------------------------------------------------------------------------
@@ -1412,6 +1533,7 @@ void hook_owned(void *self, void *proto, const void *method) {
         capture_owned(panel_root.target(), proto_root.target(), tid);
         g_pending_apply_gen = 0;
         g_pending_apply_valid = false;
+        watch_note(panel_root.target(), proto_root.target());
       }
     }
     proto_root.reset();
@@ -1584,7 +1706,7 @@ void relayout(Record &r, uint64_t now) {
   r.panel_next = now + 150;
   const PgrIvPanelHooks *ph = g_panel_hooks.load(std::memory_order_acquire);
   void *obj = r.text ? gc_get()(r.text) : nullptr;
-  if (ph != nullptr && obj != nullptr) ph->show(r.owned, obj, r.level_half, r.atk, r.def, r.sta, &r.pvp);
+  if (ph != nullptr && obj != nullptr) ph->show(r.owned, obj, r.level_half, r.atk, r.def, r.sta, &r.pvp, r.background);
 }
 
 int api_tick(uint64_t proven_tid, int stopping) {
@@ -1654,6 +1776,8 @@ int api_tick(uint64_t proven_tid, int stopping) {
     }
     ++i;
   }
+
+  watch_tick(now, clock_ok, tid, stop);
 
   g_active_depth.fetch_sub(1, std::memory_order_relaxed);
   return PGR_IV_OK;

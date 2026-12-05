@@ -5,14 +5,24 @@ import org.json.*;
 
 /** Validation is completed before any settings are written. No credential stores are accepted. */
 public final class SettingsBackupRules {
-    public static final String[] SETTINGS=("autoRaidTierMask autoRaidBosses autoRaidMaxRaids autoRaidStopOnShiny autoRaidMinPlayers autoRaidWaitSeconds autoRaidMaxDistanceKm autoRaidWalk autoRaidFreePass autoRaidPremiumPass autoRaidRazzBerry autoRaidGoldenRazzBerry quickMenuHidden uiScalePercent locationSpoofing idleWalking darkTheme joystickVisible spawnBooster giftOptions vgpOverlay vgpStopOnCooldown vgpOptions buddyBerry autoIncubate incubateLongest cooldownOverlay localTimeOverlay encounterCounter encounterOverlay autoBerry berryPriority encounterBerry battleOptions gymRepeatEnabled rocketOptions itemTransfer itemRules itemLimits quickSpin autoTransfer transferProtect transferProtectSplit transferKeepIv transferKeepAll transferOverlay transferKeepSpecies evolveTransferEnabled evolveTransferMode evolveTransferStages evolveTransferSpecies autoDismiss throwAr curve grade throwVariety mapTap ivCatch ivOwned ivCatchFormat ivOwnedFormat storageIv storageIvFormat catchChance autoBall autoBallTarget autoThrow autoThrowOnMap pvpKeepLeagues pvpGreatRank pvpUltraRank pvpMasterRank skipCutscenes routeGiftExchange batteryLowRes batteryFps20 batteryLowQuality shundoFeed shundoLive shundoPogo shundoSpecies shundoGap shinyScan shinyScanSpeed shinyScanSpecies shinyScanDailyLimit shinyScanNotify shinyScanStopWalk shinyScanHold smartBattle smartHealEnabled smartHealWhen smartHealThreshold smartHealRevive smartHealFull smartCatchEnabled smartCatchBall smartCatchBerry smartCatchPremium smartCatchHighCp smartCatchHighLevel smartCatchGrade smartCatchVariety smartCatchSpeed smartCatchShinyOnly smartCatchCurve smartCatchSpinGyms smartCatchAutoBall smartCatchAutoBallTarget smartCatchCandySpecies smartCatchCatchSpecies gymAutomationDeploy gymAutomationFeed gymAutomationSpin gymAutomationOverlay gymAutomationFallback gymAutomationNanabReserve gymAutomationRazzReserve buddyEmotionOverlay buddyEmotionEnabled buddyEmotionBerry buddyEmotionBerries buddyEmotionReserve buddyEmotionGifts").split(" ");
-    private static final Set<String> BOOLEANS=new HashSet<>(Arrays.asList(("autoRaidStopOnShiny autoRaidWalk autoRaidFreePass autoRaidPremiumPass autoRaidRazzBerry autoRaidGoldenRazzBerry locationSpoofing idleWalking darkTheme joystickVisible spawnBooster vgpOverlay vgpStopOnCooldown autoIncubate incubateLongest cooldownOverlay localTimeOverlay encounterCounter encounterOverlay encounterBerry gymRepeatEnabled itemTransfer quickSpin autoTransfer transferKeepAll transferOverlay evolveTransferEnabled autoDismiss throwAr curve ivCatch ivOwned catchChance autoBall autoThrow autoThrowOnMap skipCutscenes routeGiftExchange batteryLowRes batteryFps20 batteryLowQuality shundoFeed shundoLive shundoPogo shinyScan shinyScanNotify shinyScanStopWalk shinyScanHold smartBattle smartHealEnabled smartHealRevive smartHealFull smartCatchEnabled smartCatchPremium smartCatchCurve smartCatchSpinGyms smartCatchAutoBall smartCatchShinyOnly gymAutomationDeploy gymAutomationFeed gymAutomationSpin gymAutomationOverlay gymAutomationFallback buddyEmotionOverlay buddyEmotionEnabled buddyEmotionGifts").split(" ")));
+    public static final String[] SETTINGS=("skipTeleportConfirm concealUsername concealUsernameText autoRocketTargets autoRocketMaxBattles autoRocketWalk autoRocketMaxDistanceKm autoRocketTransferRules autoMaxTierMask autoMaxBosses autoMaxMaxBattles autoMaxMinPlayers autoMaxWalk autoMaxMaxDistanceKm autoMaxStation autoMaxCollect ezDailiesSteps giftBatchFullBag giftBatchPinPostcards autoRaidTierMask autoRaidBosses autoRaidMaxRaids autoRaidStopOnShiny autoRaidMinPlayers autoRaidWaitSeconds autoRaidMaxDistanceKm autoRaidWalk autoRaidFreePass autoRaidPremiumPass autoRaidRazzBerry autoRaidGoldenRazzBerry quickMenuHidden quickMenuOrder uiScalePercent locationSpoofing idleWalking darkTheme joystickVisible spawnBooster giftOptions vgpOverlay vgpStopOnCooldown vgpOptions buddyBerry autoIncubate incubateLongest eggPreview cooldownOverlay localTimeOverlay encounterCounter encounterOverlay autoBerry berryPriority encounterBerry battleOptions gymRepeatEnabled rocketOptions itemTransfer itemRules itemLimits quickSpin autoLuckyEgg autoStarPiece autoTransfer transferProtect transferProtectSplit transferProtectShadow transferProtectMax transferKeepIv transferKeepAll transferOverlay transferKeepSpecies evolveTransferEnabled evolveTransferMode evolveTransferStages evolveTransferSpecies autoDismiss throwAr curve grade throwVariety mapTap ivCatch ivOwned ivCatchFormat ivOwnedFormat storageIv storageIvFormat catchChance catchPreview autoBall autoBallTarget autoThrow autoThrowOnMap pvpKeepLeagues pvpGreatRank pvpUltraRank pvpMasterRank skipCutscenes friendLevelUpLuckyEgg routeGiftExchange batteryLowRes batteryFps20 batteryLowQuality proximityPocketMode shundoFeed shundoLive shundoPogo shundoSpecies shundoGap shundoLiveInterval shinyScan shinyScanSpeed shinyScanSpecies shinyScanDailyLimit shinyScanNotify shinyScanStopWalk shinyScanHold smartBattle smartHealEnabled smartHealWhen smartHealThreshold smartHealRevive smartHealFull smartCatchEnabled smartCatchBall smartCatchBerry smartCatchPremium smartCatchPremiumIv smartCatchHighCp smartCatchHighLevel smartCatchGrade smartCatchVariety smartCatchSpeed smartCatchShinyOnly smartCatchBackgroundOnly smartCatchCurve smartCatchSpinGyms smartCatchAutoBall smartCatchAutoBallTarget smartCatchCandySpecies smartCatchCatchSpecies vgpTriggerEnabled vgpTriggerMetric vgpTriggerWindow vgpTriggerOff vgpTriggerOn gymAutomationDeploy gymAutomationFeed gymAutomationSpin gymAutomationOverlay gymAutomationFallback gymAutomationNanabReserve gymAutomationRazzReserve buddyEmotionOverlay buddyEmotionEnabled buddyEmotionBerry buddyEmotionBerries buddyEmotionReserve buddyEmotionGifts").split(" ");
+    private static final Set<String> BOOLEANS=new HashSet<>(Arrays.asList(("skipTeleportConfirm concealUsername giftBatchFullBag giftBatchPinPostcards autoRocketWalk autoRocketTransferRules autoMaxWalk autoMaxStation autoMaxCollect autoRaidStopOnShiny autoRaidWalk autoRaidFreePass autoRaidPremiumPass autoRaidRazzBerry autoRaidGoldenRazzBerry locationSpoofing idleWalking darkTheme joystickVisible spawnBooster vgpOverlay vgpStopOnCooldown autoIncubate incubateLongest eggPreview cooldownOverlay localTimeOverlay encounterCounter encounterOverlay encounterBerry gymRepeatEnabled itemTransfer quickSpin autoLuckyEgg autoStarPiece autoTransfer transferKeepAll transferOverlay evolveTransferEnabled autoDismiss throwAr curve ivCatch ivOwned catchChance catchPreview autoBall autoThrow autoThrowOnMap skipCutscenes friendLevelUpLuckyEgg routeGiftExchange batteryLowRes batteryFps20 batteryLowQuality proximityPocketMode shundoFeed shundoLive shundoPogo shinyScan shinyScanNotify shinyScanStopWalk shinyScanHold smartBattle smartHealEnabled smartHealRevive smartHealFull smartCatchEnabled smartCatchPremium smartCatchPremiumIv smartCatchCurve smartCatchSpinGyms smartCatchAutoBall smartCatchShinyOnly smartCatchBackgroundOnly vgpTriggerEnabled gymAutomationDeploy gymAutomationFeed gymAutomationSpin gymAutomationOverlay gymAutomationFallback buddyEmotionOverlay buddyEmotionEnabled buddyEmotionGifts").split(" ")));
     private static void require(boolean yes,String message)throws JSONException{if(!yes)throw new JSONException(message);}
     private static double number(Object o,double min,double max,String label)throws JSONException{
         require(o instanceof Number,"Invalid "+label);double n=((Number)o).doubleValue();require(Double.isFinite(n)&&n>=min&&n<=max,"Invalid "+label);return n;
     }
     private static void integer(Object o,int max,String label)throws JSONException{double n=number(o,0,max,label);require(n==Math.rint(n),"Invalid "+label);}
     private static void bool(Object o,String label)throws JSONException{require(o instanceof Boolean,"Invalid "+label);}
+    // Comma-separated quick menu entry IDs (0..16), each at most once. Missing IDs are filled in on load.
+    private static void quickMenuOrder(String value)throws JSONException{
+        if(value.isEmpty())return;
+        String[] parts=value.split(",",-1);require(parts.length<=17,"Invalid quick menu order");
+        boolean[] seen=new boolean[17];
+        for(String part:parts){
+            int id;try{id=Integer.parseInt(part);}catch(NumberFormatException e){throw new JSONException("Invalid quick menu order");}
+            require(id>=0&&id<17&&!seen[id],"Invalid quick menu order");seen[id]=true;
+        }
+    }
     public static void validate(JSONObject root)throws JSONException{
         require("PGRazor settings".equals(root.optString("format")),"Unsupported settings backup");
         require(number(root.get("version"),1,1,"backup version")==1,"Unsupported settings backup");
@@ -24,21 +34,33 @@ public final class SettingsBackupRules {
             if(key.equals("itemRules")||key.equals("itemLimits")){itemRules(value);continue;}
             if(key.equals("transferKeepSpecies")||key.equals("evolveTransferSpecies")){keepSpecies(value);continue;}
             if(key.equals("shinyScanSpecies")){try{AutoRaidPreferences.normalizeBosses(value);}catch(IllegalArgumentException invalid){throw new JSONException("Invalid Shiny Scanner species");}continue;}
+            if(key.equals("autoMaxBosses")){try{AutoRaidPreferences.normalizeBosses(value);}catch(IllegalArgumentException invalid){throw new JSONException(invalid.getMessage());}continue;}
             if(key.equals("autoRaidBosses")){try{AutoRaidPreferences.normalizeBosses(value);}catch(IllegalArgumentException invalid){throw new JSONException(invalid.getMessage());}continue;}
             if(key.equals("shundoGap")){require(value.equals("0")||value.equals("30")||value.equals("60")||value.equals("90"),"Invalid Shundo Sniper teleport gap");continue;}
+            if(key.equals("shundoLiveInterval")){require(value.equals("30")||value.equals("60")||value.equals("180")||value.equals("300")||value.equals("600"),"Invalid Shundo Sniper LivePokeMap refresh");continue;}
             if(key.equals("shundoSpecies")){keepSpecies(value);require(value.isEmpty()||value.split(",").length<=500,"Too many Shundo Sniper species");continue;}
             if(key.equals("smartCatchCandySpecies")){keepSpecies(value);require(value.isEmpty()||value.split(",").length<=200,"Too many candy species");continue;}
             if(key.equals("smartCatchCatchSpecies")){keepSpecies(value);require(value.isEmpty()||value.split(",").length<=200,"Too many catch-only species");continue;}
+            if(key.equals("quickMenuOrder")){quickMenuOrder(value);continue;}
             if(key.equals("berryPriority")){try{BerryPriority.parse(value);}catch(IllegalArgumentException invalid){throw new JSONException("Invalid berry priorities");}continue;}
+            if(key.equals("concealUsernameText")){require(!value.isEmpty()&&value.length()<=24,"Invalid replacement name");for(int i=0;i<value.length();i++){char c=value.charAt(i);require((c>='0'&&c<='9')||(c>='A'&&c<='Z')||(c>='a'&&c<='z'),"Invalid replacement name");}continue;}
             int n;try{n=Integer.parseInt(value);}catch(NumberFormatException e){throw new JSONException("Invalid "+key);}
             if(key.equals("shinyScanSpeed")){require(n>=0&&n<=2,"Invalid Shiny Scanner speed");continue;}
             if(key.equals("shinyScanDailyLimit")){require(n==0||n==2000||n==5000||n==8000,"Invalid Shiny Scanner daily limit");continue;}
+            if(key.equals("autoRocketTargets")){require(n==0||n==1,"Invalid Auto Rocket battles");continue;}
+            if(key.equals("autoRocketMaxBattles")){require(n>=AutoRocketPreferences.MAX_BATTLES_MIN&&n<=AutoRocketPreferences.MAX_BATTLES_MAX,"Invalid Auto Rocket battle count");continue;}
+            if(key.equals("autoRocketMaxDistanceKm")){require(n==0||n==1||n==2||n==5||n==10,"Invalid Auto Rocket distance limit");continue;}
+            if(key.equals("ezDailiesSteps")){require(n>=0&&n<=255,"Invalid EZ Button Dailies choice");continue;}
+            if(key.equals("autoMaxTierMask")){require(n>=1&&n<=AutoMaxPreferences.TIER_MASK_ALL,"Invalid Auto Max battles");continue;}
+            if(key.equals("autoMaxMaxBattles")){require(n>=AutoMaxPreferences.MAX_BATTLES_MIN&&n<=AutoMaxPreferences.MAX_BATTLES_MAX,"Invalid Auto Max battle count");continue;}
+            if(key.equals("autoMaxMinPlayers")){require(n>=AutoMaxPreferences.MIN_PLAYERS_MIN&&n<=AutoMaxPreferences.MIN_PLAYERS_MAX,"Invalid Auto Max trainers");continue;}
+            if(key.equals("autoMaxMaxDistanceKm")){require(AutoMaxPreferences.validDistance(n),"Invalid Auto Max distance limit");continue;}
             if(key.equals("autoRaidTierMask")){require(n>=0&&n<=127,"Invalid raid tiers");continue;}
             if(key.equals("autoRaidMaxRaids")){require(n>=1&&n<=100,"Invalid raid count");continue;}
             if(key.equals("autoRaidMinPlayers")){require(n>=1&&n<=20,"Invalid raid players");continue;}
             if(key.equals("autoRaidWaitSeconds")){require(n>=15&&n<=120,"Invalid raid wait");continue;}
             if(key.equals("autoRaidMaxDistanceKm")){require(AutoRaidPreferences.validDistance(n),"Invalid raid distance limit");continue;}
-            if(key.equals("quickMenuHidden")){require(n>=0&&n<=8191,"Invalid quick menu visibility");continue;}
+            if(key.equals("quickMenuHidden")){require(n>=0&&n<=131071,"Invalid quick menu visibility");continue;}
             if(key.equals("uiScalePercent")){require(n==25||n==50||n==75||n==100,"Invalid UI scale");continue;}
             if(key.equals("buddyBerry")||key.equals("autoBerry")){require(n==0||n==701||n==703||n==705||n==706||n==707,"Invalid berry");continue;}
             if(key.equals("smartCatchBerry")){require(n==0||n==701||n==703||n==705||n==706||n==708,"Invalid smart catch berry");continue;}
@@ -49,7 +71,11 @@ public final class SettingsBackupRules {
             if(key.equals("smartCatchHighCp")){require(n>=0&&n<=10000,"Invalid high CP threshold");continue;}
             if(key.equals("smartCatchHighLevel")){require(n>=0&&n<=50,"Invalid high level threshold");continue;}
             if(key.equals("autoBallTarget")||key.equals("smartCatchAutoBallTarget")){require(n>=1&&n<=99,"Invalid auto ball target");continue;}
-            if(key.equals("smartCatchSpeed")){require(n>=0&&n<=2,"Invalid smart catch speed");continue;}
+            if(key.equals("vgpTriggerMetric")){require(n>=0&&n<=2,"Invalid VGP+ trigger count");continue;}
+            if(key.equals("vgpTriggerWindow")){require(n==0||n==1,"Invalid VGP+ trigger period");continue;}
+            if(key.equals("vgpTriggerOff")){require(n>=1&&n<=VgpTriggerPreferences.MAX,"Invalid VGP+ trigger off value");continue;}
+            if(key.equals("vgpTriggerOn")){require(n>=0&&n<=VgpTriggerPreferences.MAX,"Invalid VGP+ trigger on value");continue;}
+            if(key.equals("smartCatchSpeed")){require(n>=0&&n<=4,"Invalid smart catch speed");continue;}
             if(key.equals("smartCatchGrade")){require(n>=0&&n<=3,"Invalid smart catch throw grade");continue;}
             if(key.equals("throwVariety")||key.equals("smartCatchVariety")){require(n>=0&&n<=3,"Invalid throw variety");continue;}
             if(key.equals("smartHealWhen")){require(n>=0&&n<=2,"Invalid smart healing schedule");continue;}
@@ -59,7 +85,7 @@ public final class SettingsBackupRules {
             if(key.equals("evolveTransferStages")){require(n==1||n==2,"Invalid evolve transfer stages");continue;}
             if(key.equals("pvpKeepLeagues")){require(n>=0&&n<=7,"Invalid PvP leagues");continue;}
             if(key.equals("pvpGreatRank")||key.equals("pvpUltraRank")||key.equals("pvpMasterRank")){require(n>=1&&n<=4096,"Invalid PvP rank");continue;}
-            int max=key.equals("battleOptions")?1023:key.equals("transferProtect")?255:key.equals("transferProtectSplit")?1:key.equals("grade")?3:key.equals("mapTap")?3:key.equals("storageIv")||key.equals("storageIvFormat")||key.equals("ivCatchFormat")||key.equals("ivOwnedFormat")?4:7;
+            int max=key.equals("battleOptions")?1023:key.equals("transferProtect")?2047:key.equals("transferProtectSplit")||key.equals("transferProtectShadow")||key.equals("transferProtectMax")?1:key.equals("grade")?3:key.equals("mapTap")?3:key.equals("storageIv")||key.equals("storageIvFormat")||key.equals("ivCatchFormat")||key.equals("ivOwnedFormat")?4:7;
             require(n>=0&&n<=max,"Invalid "+key);
         }
         JSONObject preferences=root.getJSONObject("preferences");
@@ -67,12 +93,19 @@ public final class SettingsBackupRules {
             require(Arrays.asList("pgrazor-map","pgrazor-overlays","pgrazor-saved-places-v1","pgrazor-livefeed").contains(scope),"Unknown settings group");
             for(Iterator<String> keys=group.keys();keys.hasNext();){String key=keys.next();Object value=group.get(key);
                 if(scope.equals("pgrazor-map")){require(Arrays.asList("Stops","Gyms","Raids").contains(key),"Unknown map setting");bool(value,key);}
-                else if(scope.equals("pgrazor-overlays")){require(Arrays.asList("cooldown.fx","cooldown.fy","vgp.fx","vgp.fy","transfer.fx","transfer.fy","gym-feed.fx","gym-feed.fy","local-time.fx","local-time.fy").contains(key),"Unknown overlay setting");number(value,0,1,key);}
+                else if(scope.equals("pgrazor-overlays")){require(Arrays.asList("cooldown.fx","cooldown.fy","vgp.fx","vgp.fy","transfer.fx","transfer.fy","gym-feed.fx","gym-feed.fy","local-time.fx","local-time.fy","nearby.fx","nearby.fy").contains(key),"Unknown overlay setting");number(value,0,1,key);}
                 else if(scope.equals("pgrazor-saved-places-v1")){require(key.equals("places")&&value instanceof String,"Invalid favorites");places((String)value);}
                 else if(key.equals("category"))integer(value,5,key);
-                else if(key.equals("radius"))integer(value,2,key);
+                else if(key.equals("radius"))integer(value,3,key);
                 else if(key.equals("minIv"))integer(value,3,key);
                 else if(key.equals("myShinies"))bool(value,key);
+                else if(key.equals("nearbySources"))integer(value,7,key);
+                else if(key.equals("nearbyShow"))integer(value,63,key);
+                else if(key.equals("nearbyMinIv"))integer(value,100,key);
+                else if(key.equals("nearbyOverlay"))integer(value,2,key);
+                else if(key.equals("nearbyOverlayAlpha"))integer(value,100,key);
+                else if(key.equals("nearbyOverlayTap"))integer(value,2,key);
+                else if(key.matches("nearbyOverlay[WH][12]"))integer(value,4000,key);
                 else if(key.equals("filters_v1")||key.equals("filter_presets_v1")){
                     require(value instanceof String&&((String)value).length()<=150000,"Invalid feed filters");
                     Object parsed=new JSONTokener((String)value).nextValue();require(parsed instanceof JSONObject||parsed instanceof JSONArray,"Invalid feed filters");

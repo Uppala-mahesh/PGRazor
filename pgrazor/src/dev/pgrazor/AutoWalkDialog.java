@@ -332,6 +332,7 @@ public final class AutoWalkDialog {
             if (closed) return;
             try { Control.startAutoWalk(points, looping); }
             catch (IllegalArgumentException e) { toast(e.getMessage()); return; }
+            WorldMapDialog.noteRouteStart(first, route.points().length);  // the map numbers its stops as in the GPX
             Control.event("autowalk-gpx-started", String.format(Locale.US, "name=%s stops=%d from=%d loop=%s",
                 route.name, route.points().length, first + 1, looping));
             toast("Walking “" + route.name + "”" + (first > 0 ? " from stop " + (first + 1) : "") + ": "
@@ -372,7 +373,7 @@ public final class AutoWalkDialog {
             List<double[]> points = new ArrayList<>();
             for (int i = 0; i < array.length(); i++) {
                 JSONObject point = array.optJSONObject(i);
-                if (point == null) continue;
+                if (point == null || "station".equals(point.optString("kind"))) continue;
                 points.add(new double[]{point.optDouble("lat", Double.NaN), point.optDouble("lon", Double.NaN)});
             }
             return points.toArray(new double[points.size()][]);

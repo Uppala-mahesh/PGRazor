@@ -17,6 +17,7 @@ export const featureGuides = [
     notes: [
       'Zero speed pauses travel; selecting another speed resumes it.',
       'Show joystick, under Location & movement, toggles the handle; the panel behind it is intentionally transparent.',
+      'Unreleased: long-press the joystick centre for 1.5s and drag in a direction to lock steering with haptic feedback. Long-press the padlock icon to unlock.',
       'Disabling spoofing returns the device to its normal location and stops simulated movement.',
       'Adventure Sync prompts are dismissed automatically only while spoofing is on and the app has no Android location permission.',
       'Spawn booster (80 m), under Game map, is an optional, experimental toggle that widens the nearby spawn range; it appears only when the game supports it and does not prove a server-side bonus. It can cause lag in busy areas with many nearby Pokémon, so turn it off if the game stutters.',
@@ -57,6 +58,7 @@ export const featureGuides = [
     steps: [
       'Save a place from the World Map so it appears under Favorites (Favorites shares the map’s saved places).',
       'Open Favorites or the hotspot list from the Quick Menu.',
+      'Quick Menu > Teleport prefills valid coordinates copied to your clipboard. Check the destination, then choose Walk or Teleport.',
       'From the Quick Menu, pick Walk or Teleport. On the map, choosing a hotspot selects a waypoint instead.',
       'Confirm the destination cooldown estimate shown before a hotspot or favorite teleport.',
     ],
@@ -219,6 +221,7 @@ export const featureGuides = [
       'Evolve before transferring covers new catches only and needs Transfer on. It spends candy on ordinary evolutions, never items, and keep rules still apply; if a Pokémon cannot evolve it is transferred as usual.',
       'Species pickers can be browsed by category, such as Legendary, Mega-capable, or second- and third-stage evolutions.',
       'The custom list and the overlay state are saved across restarts and included in settings backups.',
+      'Unreleased: under Pokémon & Transfer > Tools, Export owned Pokemon saves your non-egg storage to pokemon-dump.json and a CP-sorted PvPoke CSV with a header row in pokemon-pvpoke.csv under Download/PGRazor/ on Android 10+ (app-specific storage on older Android).',
     ],
   },
   {
@@ -251,7 +254,7 @@ export const featureGuides = [
     steps: [
       'With the VGP overlay enabled, turn on VGP+ in the Virtual Go Plus group of Go Plus, Stops & Items.',
       'Pick a Standard ball (Poké Ball, Great Ball, or Ultra Ball) and a Standard berry (Off, Razz, Nanab, Pinap, Golden Razz, or Silver Pinap).',
-      'Optionally turn on “Shiny or IV ≥90%: Ultra Ball + Golden Razz”, and set High CP threshold (0–10000) and High level threshold (0–50) — a threshold of 0 disables that rule.',
+      'Choose “Shiny: Ultra Ball + Golden Razz” and “IV ≥90%: Ultra Ball + Golden Razz” independently, and set High CP threshold (0–10000) and High level threshold (0–50) — a threshold of 0 disables that rule.',
       'Choose a Throw rating (Default/Nice/Great/Excellent) and optional Curveball.',
       'Open Candy species (Pinap) to select species that should get a Pinap for candy, and optionally set a catch-only list so VGP+ catches just the species you choose.',
       'Optionally turn on Auto ball to pick the cheapest Poké, Great, or Ultra Ball that reaches your target chance for each throw; the shiny, IV, and CP/level Ultra Ball rules still apply.',
@@ -407,7 +410,7 @@ export const featureGuides = [
       'Read the warning first: constant teleporting and remote catching raise the risk of an account warning or ban. Use an alt account, not your main.',
       'Open Automation and choose Shundo Sniper (Experimental).',
       'Pick where sightings come from: the PGRazor feed, LivePokeMap with your own sign-in, or PoGoCoordinates, which is slower.',
-      'Optionally limit it with Shundo Sniper species, and set Time between teleports.',
+      'Optionally limit it with Shundo Sniper species, and set Time between teleports and, in unreleased builds, LivePokeMap refresh (5 minutes by default).',
       'Turn on Shundo Sniper. Its card shows progress; tap Dark to black out the screen and save battery, and tap the screen to bring the game back.',
     ],
     notes: [
@@ -685,7 +688,7 @@ export const featureGuides = [
     notes: [
       'LivePokeMap needs a separate, active, paid subscription; it is not included. Its My Shinies tab was removed because LivePokeMap no longer offers it.',
       'The session token is stored encrypted with Android Keystore and the password is never saved; Logout removes the token.',
-      'Refresh stops when the feed closes or the app leaves the foreground. Remote sightings can expire and are separate from locations the game loads.',
+      'Refresh stops when the feed closes or the app leaves the foreground; in unreleased builds, automatic refresh also pauses on Global so Global refreshes only when you tap Refresh. Remote sightings can expire and are separate from locations the game loads.',
       'Both feeds use each service’s observed web interface, which may change; access depends on your account and their service.',
     ],
   },
@@ -716,11 +719,13 @@ export const featureGuides = [
     steps: [
       'Turn Dark theme on or off in Settings > Display & Performance > Interface, or tap the theme icon in the Settings home header, to switch the whole interface between light and dark.',
       'In the same group, set UI scale to 100%, 75%, 50%, or 25% to resize the launcher, quick menu, joystick, timer, and overlays.',
-      'Under Display & Performance > Quick menu entries, show or hide any of the 13 Quick Menu entries. It changes visibility only, never a feature’s on/off state, and Settings always stays available. Choices are saved per account and included in settings backups.',
+      'Under Display & Performance > Quick menu entries, show or hide any of the 15 Quick Menu entries. It changes visibility only, never a feature’s on/off state, and Settings always stays available. Choices are saved per account and included in settings backups.',
+      'Auto throw in the quick menu switches encounter throws on or off. Map tap cycles Off, Walk, Teleport, and Walk / double tap teleport. Both show the current setting and keep the menu open.',
       'Drag the cooldown timer, local time clock, VGP icon, and Keep All toggle to reposition them.',
       'Use Settings > Accounts & Backup > Export / import settings to save a JSON file and restore it on another phone or after reinstalling.',
     ],
     notes: [
+      'Unreleased: under Display & Performance > Interface, Conceal username replaces your trainer name in game UI with the default or a custom alphanumeric name up to 24 characters.',
       'When a parent control is off, its dependent settings are grayed out but keep their saved choices (for example VGP+ under the VGP overlay, and the lowest-CP fallback under Auto-deploy).',
       'The backup includes feature preferences, speed, favorites, map layers, Feed filters/presets, and overlay positions.',
       'Login tokens, current location, cooldown history, and active routes are excluded, and import leaves VGP off.',

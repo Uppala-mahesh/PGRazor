@@ -23,6 +23,10 @@
 #include "hook_engine.h"
 
 #include <atomic>
+// Optional host hook: the live map scene context (or nullptr) without a scene search per lookup.
+// 1 = answered (*out, nullptr when no map is loaded); 0 = not available here: search with m_find.
+static std::atomic<int (*)(void *map_class, void *find_method, void **out)> g_map_source{nullptr};
+extern "C" void pgr_items_map_source(int (*source)(void *map_class, void *find_method, void **out)) { g_map_source.store(source); }
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -64,6 +68,7 @@ constexpr uint32_t kMaxEvents  = PGRAZOR_ITEMS_MAX_EVENTS;
 constexpr int32_t  kMaxQty     = PGRAZOR_ITEMS_MAX_QTY;
 constexpr uint64_t kPollMs     = PGRAZOR_ITEMS_POLL_MS;
 constexpr uint64_t kBackoffMs  = PGRAZOR_ITEMS_BACKOFF_MS;
+constexpr uint64_t kTimeoutRetryMs = PGRAZOR_ITEMS_TIMEOUT_RETRY_MS;
 constexpr uint64_t kConfirmMs  = PGRAZOR_ITEMS_CONFIRM_MS;
 constexpr uint64_t kSettleMs   = PGRAZOR_ITEMS_SETTLE_MS;
 constexpr uint64_t kMaxLeaseMs = PGRAZOR_ITEMS_MAX_LEASE_MS;
@@ -71,7 +76,8 @@ constexpr uint64_t kMaxLeaseMs = PGRAZOR_ITEMS_MAX_LEASE_MS;
 // Hook signatures (exact game ABI; the trailing void* is the il2cpp MethodInfo*). The bool
 // filter arg to the list method arrives in an integer register as int32.
 using InitFn    = void  (*)(void *self, void *method);
-using ListFn    = void *(*)(void *self, void *p0, int32_t p1, void *p2, void *p3, void *p4, void *method);
+// 0.441.0 added a sixth argument, the InventoryGuiContext enum the bag was opened from.
+using ListFn    = void *(*)(void *self, void *p0, int32_t p1, void *p2, void *p3, void *p4, int32_t context, void *method);
 using RecycleFn = void *(*)(void *self, void *data, int32_t count, void *expiry, void *method);
 using ResultFn  = void  (*)(void *self, void *response, void *method);
 using ErrorFn   = void  (*)(void *self, void *str, void *method);
@@ -84,6 +90,7 @@ bool                       g_install_attempted = false;  // install-mutex guarde
 int                        g_install_error = PGR_ITEMS_ERR_NOT_INSTALLED;
 std::atomic<InitFn>        g_orig_init{nullptr};
 std::atomic<ListFn>        g_orig_list{nullptr};
+constexpr int32_t kListContextMainMenu = 1;  // Holoholo.Rpc.InventoryGuiContext.MainMenu
 std::atomic<RecycleFn>     g_orig_recycle{nullptr};
 std::atomic<ResultFn>      g_orig_result{nullptr};
 std::atomic<ErrorFn>       g_orig_error{nullptr};
@@ -152,6 +159,7 @@ struct State {
     // UNCERTAIN outcomes (timeout / manual interference / managed exception / clear-with-pending):
     // quarantined for the process lifetime, NEVER cleared by a generation change.
     int32_t  quar[kMaxQuar];
+    uint64_t quar_until[kMaxQuar];               // 0 = for the process; else boottime ms it lifts
     int      quar_count = 0;
     bool     fail_closed = false;                // sticky: a quarantine set overflowed -> no recycle
 } g_st;
@@ -305,10 +313,22 @@ bool quar_contains(int32_t id) {
     for (int i = 0; i < g_st.quar_count; ++i) if (g_st.quar[i] == id) return true;
     return false;
 }
-void quar_add(int32_t id) {
+void quar_add(int32_t id, uint64_t until = 0) {
     if (id <= 0 || quar_contains(id)) return;
     if (g_st.quar_count >= kMaxQuar) { g_st.fail_closed = true; note_fault(); return; }
+    g_st.quar_until[g_st.quar_count] = until;
     g_st.quar[g_st.quar_count++] = id;
+}
+// A timeout's quarantine lifts after kTimeoutRetryMs: by then the game's request has long been
+// answered or dropped, and the next selection re-reads the bag count, so an amount that did go
+// through is not recycled again. Other uncertain outcomes stay quarantined for the process.
+void quar_expire(uint64_t now) {
+    int kept = 0;
+    for (int i = 0; i < g_st.quar_count; ++i) {
+        if (g_st.quar_until[i] && now >= g_st.quar_until[i]) continue;
+        g_st.quar[kept] = g_st.quar[i]; g_st.quar_until[kept] = g_st.quar_until[i]; ++kept;
+    }
+    g_st.quar_count = kept;
 }
 bool item_paused(int32_t id) { return blocked_contains(id) || quar_contains(id); }
 
@@ -418,7 +438,9 @@ void do_lookup(uint64_t now) {
     {
         void *mp[1] = { map_type.target() };
         if (!mp[0]) { err = true; goto lerr; }
-        void *map = invoke(g_cfg.m_find, nullptr, mp, &err);
+        int (*const map_source)(void *, void *, void **) = g_map_source.load();
+        void *map = nullptr;
+        if (!map_source || !map_source(g_cfg.class_map, g_cfg.m_find, &map)) map = invoke(g_cfg.m_find, nullptr, mp, &err);
         if (err) goto lerr;
         if (map == nullptr) return;                        // no map yet (soft)
         map_h.set(map, &err); if (err) goto lerr;
@@ -544,7 +566,9 @@ void enumerate_and_recycle(uint64_t now, uint64_t deadline) {
         void *f1 = g_st.filter_handles[1] ? gc_target(g_st.filter_handles[1]) : nullptr;
         void *f2 = g_st.filter_handles[2] ? gc_target(g_st.filter_handles[2]) : nullptr;
         int32_t zero = 0;
-        void *lp[5] = {f0, &zero, f1, f2, nullptr};
+        // The game only treats PokemonInfo (6) differently; MainMenu is the bag's ordinary listing.
+        int32_t context = kListContextMainMenu;
+        void *lp[6] = {f0, &zero, f1, f2, nullptr, &context};
         g_st.invoking = true;
         void *list = invoke(g_cfg.m_list, gc_target(g_st.service_handle), lp, &err);
         g_st.invoking = false;
@@ -779,6 +803,7 @@ fail:
 // --- orchestration pass (Unity thread) --------------------------------------------
 void orchestrate(uint64_t now, uint64_t deadline, uint32_t force_poll) {
     if (now == 0) return;                                  // no clock
+    quar_expire(now);
     if (force_poll & 1u) g_st.next_ms = 0;
     if (force_poll & 8u) release_scan(); // also resets selected probe for the new cleanup ticket
     if (!g_snapshot.enabled) release_probe();
@@ -797,9 +822,12 @@ void orchestrate(uint64_t now, uint64_t deadline, uint32_t force_poll) {
 
     if (g_st.pending.active) {
         if (now > g_st.pending.deadline_ms) {
-            // Timeout is an UNKNOWN outcome: permanently quarantine (not settings-scoped) and drop
-            // attribution (free the bag root) so no late callback and no restart can resubmit it.
+            // Timeout is an UNKNOWN outcome: quarantine the id for kTimeoutRetryMs (not
+            // settings-scoped) and drop attribution (free the bag root) so no late callback can
+            // resubmit it. A stalled game connection times every request out at once; this lets
+            // recycling resume on its own once it is back, instead of only after a restart.
             int32_t id = g_st.pending.id, amount = g_st.pending.amount;
+            quar_add(id, now + kTimeoutRetryMs);
             clear_pending(true);
             emit_error(PGR_ITEMS_REASON_TIMEOUT, id, amount);
             refresh_root_count();                          // JS falls through to enumerate
@@ -901,7 +929,7 @@ void hook_init(void *self, void *method) {
     if (unity != 0 && current_tid() == unity) capture_service(self);
 }
 
-void *hook_list(void *self, void *p0, int32_t p1, void *p2, void *p3, void *p4, void *method) {
+void *hook_list(void *self, void *p0, int32_t p1, void *p2, void *p3, void *p4, int32_t context, void *method) {
     ListFn orig = load_orig(g_orig_list);
     uint64_t unity = g_unity_tid.load(std::memory_order_acquire);
     OwnerScope frame(unity != 0 && current_tid() == unity);
@@ -909,7 +937,7 @@ void *hook_list(void *self, void *p0, int32_t p1, void *p2, void *p3, void *p4, 
         capture_service(self);
         capture_filters(p0, p2, p3);
     }
-    return orig(self, p0, p1, p2, p3, p4, method);
+    return orig(self, p0, p1, p2, p3, p4, context, method);
 }
 
 void *hook_recycle(void *self, void *data, int32_t count, void *expiry, void *method) {

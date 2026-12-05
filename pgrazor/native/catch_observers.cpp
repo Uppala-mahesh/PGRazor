@@ -53,6 +53,9 @@ constexpr uint64_t kHitsPerSec      = 1000u;               // LIMITS.hitsPerSeco
 // --- game ABI typedefs -------------------------------------------------------------
 typedef void *(*BtxuFn)(void *self, void *method);
 typedef void  (*CompletionFn)(void *self, void *response, void *method);
+// auto_raid.cpp (weak: fixture builds without it keep every catch).
+extern "C" void pgr_queue_caught_transfer(void *response) __attribute__((weak));
+extern "C" void pgr_catch_record(void *response, void *target, const char *kind) __attribute__((weak));
 
 // --- lifetime / publication --------------------------------------------------------
 std::mutex        g_install_mutex;
@@ -358,6 +361,17 @@ void *btxu_replacement(void *self, void *method) {
         if (!exact(resp, g_config.class_response)) { latch_fault(); break; }
         int32_t status = read_i32(resp, g_config.field_status);
         outcome(resp, status);
+        // A Max Battle catch's summary is left to the game, so Quick catch never transfers it: hand it to
+        // the transfer rules (Keep Dynamax / Keep Gigantamax decide there), thrown by hand or not.
+        if (status == g_config.status_success && (pgr_queue_caught_transfer || pgr_catch_record)) {
+            bool max_ball = read_u8(gc_target(self_h), g_config.field_bread) == 1;
+            if (!max_ball) if (auto context = g_max_context.load(std::memory_order_acquire)) max_ball = context(gc_target(self_h)) == 1;
+            // Live map record; "encounter" lets Java name the kind from the encounter class it was sent.
+            if (pgr_catch_record) pgr_catch_record(gc_target(resp_h), nullptr, max_ball ? "max" : "encounter");
+            if (max_ball && pgr_queue_caught_transfer) pgr_queue_caught_transfer(gc_target(resp_h));
+        }
+        // Observe-only (Catch preview without Quick catch): report the outcome, leave the animation.
+        if (g_enabled.load(std::memory_order_relaxed) != 1) break;
 
         if (status != g_config.status_success && status != g_config.status_escape &&
             status != g_config.status_flee) break;
@@ -552,6 +566,7 @@ int api_update(int enabled, uint64_t lease_ms, uint64_t unity_tid, void *expecte
     if (!g_installed.load(std::memory_order_acquire)) return PGR_OBS_ERR_NOT_INSTALLED;
     if (lease_ms > kMaxLeaseMs) { gate_close(); return PGR_OBS_ERR_LEASE; }
     if (!enabled) { gate_close(); g_stopping.store(1, std::memory_order_relaxed); return PGR_OBS_OK; }
+    if (enabled != 1 && enabled != 2) { gate_close(); return PGR_OBS_ERR_BAD_ARG; }
     if (unity_tid == 0 || lease_ms == 0) { gate_close(); return PGR_OBS_ERR_BAD_ARG; }
     uint64_t now = boottime_ms();
     if (now == 0) { gate_close(); return PGR_OBS_ERR_LEASE; }
@@ -560,7 +575,7 @@ int api_update(int enabled, uint64_t lease_ms, uint64_t unity_tid, void *expecte
     g_cleanup_tid.store(unity_tid, std::memory_order_relaxed);
     g_lease_deadline.store(now + lease_ms, std::memory_order_relaxed);
     g_stopping.store(0, std::memory_order_relaxed);
-    g_enabled.store(1, std::memory_order_relaxed);
+    g_enabled.store(enabled, std::memory_order_relaxed);
     return PGR_OBS_OK;
 }
 

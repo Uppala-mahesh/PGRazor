@@ -1,4 +1,5 @@
 #include "shiny_scan.h"
+#include "scene_cache.h"
 #include "shiny_scan_policy.h"
 #include "runtime_bootstrap.h"
 #include "runtime_metadata.h"
@@ -14,6 +15,8 @@
 #include <time.h>
 #include <unistd.h>
 #include <vector>
+// Live map encounter record (auto_raid.cpp); weak so harnesses without it still link.
+extern "C" void pgr_encounter_record(uint64_t encounter_id,void *pokemon,const char *kind,int placed,double lat,double lon) __attribute__((weak));
 // Shiny Scanner (see shiny_scan.h). Every call goes through the game's own objects on the Unity thread:
 // WildMapPokemon.SendEncounterRequest for the check and the encounter response the game keeps on the map
 // Pokemon for the answer. Only while the game is active and the map is showing.
@@ -86,20 +89,24 @@ struct Config {Command command;bool valid=false,active=false,map=false;double la
 Config configured(){
  Config c;auto tr=transport();PgrRuntimeTransportSample a{};static char s[4200];uint32_t n=0;
  if(!tr||tr->sample(&a)||!a.snapshot_fresh||a.fault||tr->get_string(23,s,sizeof(s)-1,&n)||n>=sizeof(s))return c;
- if(!parse_command(s,n,c.command))return c;
+ // Read every pulse; the command (with its species list) is parsed again only when its text changes.
+ static std::string last_text;static bool last_ok=false;static decltype(c.command) last_command{};
+ if(last_text.size()!=n||memcmp(last_text.data(),s,n)){last_text.assign(s,n);last_ok=parse_command(s,n,last_command);}
+ if(!last_ok)return c;
+ c.command=last_command;
  int active=0,ready=0,map=0,has_lat=0,has_lon=0;tr->get_bool(3,&active);tr->get_bool(16,&ready);tr->get_bool(38,&map);
  if(tr->get_double(0,&c.lat,&has_lat)||tr->get_double(1,&c.lon,&has_lon)||!has_lat||!has_lon)c.lat=c.lon=0;
  c.valid=true;c.active=active&&ready;c.map=map!=0;return c;
 }
 
 constexpr uint64_t kScanMs=700,kAnswerMs=15000,kStatusMs=2000;
-constexpr unsigned kFreeReadsPerScan=12,kCountsPerScan=40;
+constexpr unsigned kFreeReadsPerScan=12;
 constexpr uint64_t kMarkMs=100,kBerryMs=10000,kThrowMs=15000;
 constexpr int kMaxThrows=10;
 enum CatchStep {C_NONE,C_BERRY,C_BERRY_WAIT,C_THROW_WAIT};
 struct Pending {uint64_t id=0,at=0;Root wild,promise;};
 struct State {
- std::vector<Pending> pending;Seen seen,counted;Pace pace;
+ std::vector<Pending> pending;Seen seen;Pace pace;
  // The latest shiny found, kept so its place on the screen can be followed until it leaves the map.
  Root shiny;uint64_t next_mark=0;bool marked=false;
  // Its open encounter: the id, and what a throw needs once the map Pokemon is gone.
@@ -191,7 +198,9 @@ bool read_answer(void *wild,uint64_t id,bool sent,uint64_t took_ms){
  const int species=unbox<int32_t>(call(pokemon.get(),"get_PokemonId")),cp=unbox<int32_t>(call(pokemon.get(),"get_Cp"));
  const int a=unbox<int32_t>(call(pokemon.get(),"get_IndividualAttack")),d=unbox<int32_t>(call(pokemon.get(),"get_IndividualDefense")),s=unbox<int32_t>(call(pokemon.get(),"get_IndividualStamina"));
  require(species>0&&cp>0,"encounter Pokemon not filled in");
- char place[96]{};std::snprintf(place,sizeof(place),",\"lat\":%.7f,\"lon\":%.7f",field<double>(proto.get(),"Latitude","System.Double"),field<double>(proto.get(),"Longitude","System.Double"));
+ const double lat=field<double>(proto.get(),"Latitude","System.Double"),lon=field<double>(proto.get(),"Longitude","System.Double");
+ if(pgr_encounter_record)pgr_encounter_record(id,pokemon.get(),"wild",1,lat,lon);
+ char place[96]{};std::snprintf(place,sizeof(place),",\"lat\":%.7f,\"lon\":%.7f",lat,lon);
  event("\"phase\":\"checked\",\"id\":\""+std::to_string(id)+"\""+sent_text(sent)+",\"shiny\":"+(shiny?"true":"false")+",\"species\":"+std::to_string(species)+
   ",\"cp\":"+std::to_string(cp)+",\"iv\":["+std::to_string(a)+","+std::to_string(d)+","+std::to_string(s)+"]"+place+",\"ms\":"+std::to_string(took_ms));
  if(shiny&&st.step==C_NONE){
@@ -209,7 +218,7 @@ bool read_answer(void *wild,uint64_t id,bool sent,uint64_t took_ms){
 // ---- Catching the held shiny (the same calls Shundo Sniper makes) ----
 void *h(unsigned id){return const_cast<void*>(md->opt_handles[id]);}
 Root resolve(void *contract){
- Root type=type_object(h(H_IL_MAP));void *args[]={type.get()};Root map(invoke(h(H_IL_FIND_M),nullptr,args));if(!map)return {};
+ Root map(pgr_scene_map(h(H_IL_MAP),h(H_IL_FIND_M)));if(!map)return {};
  Root container(invoke(h(H_IL_CONTAINER_M),map.get()));if(!container)return {};
  Root target=type_object(contract);void *resolve_args[]={target.get()};return Root(invoke(h(H_IL_RESOLVE_M),container.get(),resolve_args));
 }
@@ -336,14 +345,10 @@ void scan(const Config &c,uint64_t now){
  Root type=type_object(st.wild_class);bool inactive=false;void *args[]={type.get(),&inactive};
  Root list(invoke(st.finder,nullptr,args));if(!list)return;
  const uintptr_t n=at<uintptr_t>(list.get(),0x18);require(n<=5000,"map Pokemon count");
- unsigned nearby=0,waiting=0,free_reads=0,counts=0;
+ unsigned nearby=0,waiting=0,free_reads=0;
  for(uintptr_t i=0;i<n;++i){
   void *p=at<void*>(list.get(),0x20+i*8);if(!p||klass(p)!=st.wild_class)continue;
   const uint64_t id=unbox<uint64_t>(invoke(st.get_id,p));if(!id)continue;
-  // The encounter counter: an answer on the map Pokemon means the game encountered it, whoever asked.
-  if(c.command.count&&counts<kCountsPerScan&&at<void*>(p,st.response_offset)&&!st.counted.has(id,now)){
-   st.counted.add(id,now);++counts;event("\"phase\":\"encounter\",\"id\":\""+std::to_string(id)+"\"");
-  }
   if(!c.command.on||is_pending(id))continue;
   void *proto=at<void*>(p,st.proto_offset);if(!proto)continue;
   if(!in_range(c.lat,c.lon,field<double>(proto,"Latitude","System.Double"),field<double>(proto,"Longitude","System.Double")))continue;
@@ -385,7 +390,7 @@ void pgr_shiny_scan_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata){
  try{
   // Switching the scanner off lets a held shiny go, but never abandons a throw that is already out.
   if(!c.valid||!c.command.on){if(initialized&&!st.pending.empty())drop_pending();if(initialized&&st.step==C_NONE)release();st.status.clear();}
-  if(!c.valid||(!c.command.on&&!c.command.count&&st.step==C_NONE))return;
+  if(!c.valid||(!c.command.on&&st.step==C_NONE))return;
   if(c.command.session==st.stopped_session)return;
   if(!initialized){
    auto api=static_cast<const PgrBootApi*>(pgrazor_runtime_bootstrap_api(1));boot.version=1;boot.size=sizeof(boot);
@@ -412,5 +417,5 @@ void pgr_shiny_scan_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata){
 }
 void pgr_shiny_scan_stop(uint64_t tid){
  if(!initialized||tid!=owner||tid!=uint64_t(gettid()))return;
- st.pending.clear();st.marked=false;release();st.items.reset();st.berry_reflection.reset();st.catch_reflection.reset();st.berry_method=st.catch_method=nullptr;st.seen.clear();st.counted.clear();st.pace=Pace{};st.status.clear();st.next_scan=0;
+ st.pending.clear();st.marked=false;release();st.items.reset();st.berry_reflection.reset();st.catch_reflection.reset();st.berry_method=st.catch_method=nullptr;st.seen.clear();st.pace=Pace{};st.status.clear();st.next_scan=0;
 }

@@ -143,7 +143,7 @@ bool real_ensure_ready() {
 
     require_map_method(map_gym_k, "get_FortData", 0, "Holoholo.Rpc.PokemonFortProto");
     require_map_method(map_gym_k, "OnTapped", 0, "System.Void");
-    require_map_field(map_gym_k, "dzso", "Niantic.Holoholo.Gym.IGymRootController", 0x170);
+    require_map_field(map_gym_k, "ebfg", "Niantic.Holoholo.Gym.IGymRootController", 0x178);
 
     require_map_field(fort_k, "FortId", "System.String", 0x10);
     require_map_field(fort_k, "Latitude", "System.Double", 0x20);
@@ -176,7 +176,7 @@ bool real_ensure_ready() {
     void* approach_k  = resolve_class("Niantic.Holoholo.Raid", "RaidApproachUIController");
     void* details_k   = resolve_class("Holoholo.Rpc", "RaidDetailsContainer");
 
-    require_map_field(gym_ctrl_k, "dzdb", "Niantic.Holoholo.Gym.IGymRootState", 0x30);
+    require_map_field(gym_ctrl_k, "eapq", "Niantic.Holoholo.Gym.IGymRootState", 0x30);
     require_map_method(gym_ctrl_k, "get_IsActive", 0, "System.Boolean");
     require_map_method(gym_ctrl_k, "get_FortId", 0, "System.String");
     require_map_method(gym_ctrl_k, "get_HasRaidInfo", 0, "System.Boolean");
@@ -191,15 +191,15 @@ bool real_ensure_ready() {
 
     require_map_method(approach_k, "OnJoinButtonPressed", 0, "System.Void");
     require_map_method(approach_k, "OnBackButtonPressed", 0, "System.Void");
-    require_map_field(approach_k, "elbj", "Niantic.Holoholo.Gym.IGymRootController", 0x3c0);
-    require_map_field(approach_k, "elbk", "Niantic.Holoholo.Gym.IGymRootState", 0x3c8);
-    require_map_field(approach_k, "elbl", "Niantic.Holoholo.Raid.IRaidState", 0x3d0);
-    require_map_field(approach_k, "elcn", "Niantic.Holoholo.IItemBag", 0x4b0);
-    require_map_field(approach_k, "elcr", "Niantic.Holoholo.Services.IRaidEntryCostService", 0x4d0);
-    require_map_field(approach_k, "eldc", "Niantic.Holoholo.UI.Raids.IUseRaidTicketGuiController", 0x528);
-    require_map_field(approach_k, "eldh", "System.Boolean", 0x53b);
-    require_map_field(approach_k, "eldj", "System.Boolean", 0x53d);
-    require_map_field(approach_k, "elds", "Holoholo.Rpc.RaidDetailsContainer", 0x578);
+    require_map_field(approach_k, "emop", "Niantic.Holoholo.Gym.IGymRootController", 0x3c8);
+    require_map_field(approach_k, "emoq", "Niantic.Holoholo.Gym.IGymRootState", 0x3d0);
+    require_map_field(approach_k, "emor", "Niantic.Holoholo.Raid.IRaidState", 0x3d8);
+    require_map_field(approach_k, "empt", "Niantic.Holoholo.IItemBag", 0x4b8);
+    require_map_field(approach_k, "empx", "Niantic.Holoholo.Services.IRaidEntryCostService", 0x4d8);
+    require_map_field(approach_k, "emqi", "Niantic.Holoholo.UI.Raids.IUseRaidTicketGuiController", 0x530);
+    require_map_field(approach_k, "emqn", "System.Boolean", 0x543);
+    require_map_field(approach_k, "emqp", "System.Boolean", 0x545);
+    require_map_field(approach_k, "emqy", "Holoholo.Rpc.RaidDetailsContainer", 0x580);
 
     require_map_method(details_k, "get_HasValidInfo", 0, "System.Boolean");
     require_map_method(details_k, "get_RaidSeed", 0, "System.Int64");
@@ -239,23 +239,23 @@ bool real_ensure_ready() {
     require_map_method(modal_k, "CycleCurrency", 0, "System.Void");
     require_map_method(modal_k, "StartAnimation", 0, "System.Void");
     require_map_method(modal_k, "Dismiss", 0, "System.Void");
-    require_map_field(modal_k, "eezt", "Niantic.Holoholo.Services.IRaidEntryCostService", 0x1e8);
-    require_map_field(modal_k, "eezz", "Holoholo.Rpc.RaidEntryCostProto", 0x208);
-    require_map_field(modal_k, "efaa",
-                      "System.Collections.Generic.List<Niantic.Holoholo.UI.Raids.IUseRaidEntryCostWidget>", 0x210);
-    require_map_field(modal_k, "efae", "System.Boolean", 0x230);
+    require_map_field(modal_k, "eggy", "Niantic.Holoholo.Services.IRaidEntryCostService", 0x1f0);
+    require_map_field(modal_k, "eghe", "Holoholo.Rpc.RaidEntryCostProto", 0x210);
+    require_map_field(modal_k, "eghf",
+                      "System.Collections.Generic.List<Niantic.Holoholo.UI.Raids.IUseRaidEntryCostWidget>", 0x218);
+    require_map_field(modal_k, "eghj", "System.Boolean", 0x238);
     require_map_method(widget_k, "OnItemTapped", 0, "System.Void");
 
     // 6. RaidLobbyGuiController & LobbyProto.
     void* lobby_k       = resolve_class("Niantic.Holoholo.Raid", "RaidLobbyGuiController");
     void* lobby_proto_k = resolve_class("Holoholo.Rpc", "LobbyProto");
 
-    require_map_field(lobby_k,"elku","Niantic.Holoholo.Gym.IGymRootController",0x348);
+    require_map_field(lobby_k,"emyl","Niantic.Holoholo.Gym.IGymRootController",0x328);
     require_map_method(lobby_k, "get_BattleStarted", 0, "System.Boolean");
     require_map_method(lobby_k, "LeaveLobby", 0, "System.Void");
-    require_map_field(lobby_k, "elmt", "System.Int32", 0x4c8);
-    require_map_field(lobby_k, "elna", "Holoholo.Rpc.LobbyProto", 0x4e8);
-    require_map_field(lobby_k, "elnb", "Holoholo.Rpc.RaidDetailsContainer", 0x4f0);
+    require_map_field(lobby_k, "enal", "System.Int32", 0x4b8);
+    require_map_field(lobby_k, "enas", "Holoholo.Rpc.LobbyProto", 0x4d8);
+    require_map_field(lobby_k, "enat", "Holoholo.Rpc.RaidDetailsContainer", 0x4e0);
 
     require_map_field(lobby_proto_k, "Players",
                       "Niantic.Protobuf.Collections.RepeatedField<Holoholo.Rpc.BattleParticipantProto>", 0x20);
@@ -269,8 +269,8 @@ bool real_ensure_ready() {
     require_map_method(gui_k, "get_IsOpen", 0, "System.Boolean");
 
     require_map_field(resolve_k, "confirmBonusRow", nullptr, 0x250);
-    require_map_field(resolve_k, "elvn", "Niantic.Holoholo.Battle.BattleStatus", 0x2e4);
-    require_map_field(resolve_k, "elvz", "System.Boolean", 0x340);
+    require_map_field(resolve_k, "enjh", "Niantic.Holoholo.Battle.BattleStatus", 0x2e4);
+    require_map_field(resolve_k, "enjt", "System.Boolean", 0x340);
     require_map_method(resolve_k, "CloseLeaderboard", 0, "System.Void");
     require_map_method(resolve_k, "CancelAreaTapped", 0, "System.Void");
     require_map_method(resolve_k, "Close", 0, "System.Void");
@@ -473,10 +473,10 @@ bool real_advance_to_raid_approach(void* target_gym,
     void* approach_k = resolve_class("Niantic.Holoholo.Raid", "RaidApproachUIController");
     if (Root app = find_live_unity_object(approach_k)) {
         void* app_k = obj_klass(app.get());
-        void* f_gym_ctrl   = require_map_field(app_k, "elbj", "Niantic.Holoholo.Gym.IGymRootController", 0x3c0);
-        void* f_gym_state  = require_map_field(app_k, "elbk", "Niantic.Holoholo.Gym.IGymRootState", 0x3c8);
-        void* f_raid_state = require_map_field(app_k, "elbl", "Niantic.Holoholo.Raid.IRaidState", 0x3d0);
-        void* f_details    = require_map_field(app_k, "elds", "Holoholo.Rpc.RaidDetailsContainer", 0x578);
+        void* f_gym_ctrl   = require_map_field(app_k, "emop", "Niantic.Holoholo.Gym.IGymRootController", 0x3c8);
+        void* f_gym_state  = require_map_field(app_k, "emoq", "Niantic.Holoholo.Gym.IGymRootState", 0x3d0);
+        void* f_raid_state = require_map_field(app_k, "emor", "Niantic.Holoholo.Raid.IRaidState", 0x3d8);
+        void* f_details    = require_map_field(app_k, "emqy", "Holoholo.Rpc.RaidDetailsContainer", 0x580);
 
         Root gym_ctrl(read_field_val<void*>(app.get(), f_gym_ctrl));
         require(gym_ctrl && gym_ctrl_matches_target(gym_ctrl.get()),
@@ -500,7 +500,7 @@ bool real_advance_to_raid_approach(void* target_gym,
 
     Root gym_ctrl;
     if (target_gym && unity_obj_alive(target_gym)) {
-        void* f_ctrl = require_map_field(obj_klass(target_gym), "dzso", "Niantic.Holoholo.Gym.IGymRootController", 0x170);
+        void* f_ctrl = require_map_field(obj_klass(target_gym), "ebfg", "Niantic.Holoholo.Gym.IGymRootController", 0x178);
         gym_ctrl = Root(read_field_val<void*>(target_gym, f_ctrl));
     }
     if (!gym_ctrl) {
@@ -510,7 +510,7 @@ bool real_advance_to_raid_approach(void* target_gym,
         return false;
     }
 
-    void* f_gym_state = require_map_field(obj_klass(gym_ctrl.get()), "dzdb", "Niantic.Holoholo.Gym.IGymRootState", 0x30);
+    void* f_gym_state = require_map_field(obj_klass(gym_ctrl.get()), "eapq", "Niantic.Holoholo.Gym.IGymRootState", 0x30);
     Root gym_state(read_field_val<void*>(gym_ctrl.get(), f_gym_state));
     if (!gym_state) return false;
 
@@ -596,12 +596,12 @@ bool real_inspect_approach_costs(void* approach_ui,
     if (real_close_received_pass_notice()) return false;  // look again once it has closed
 
     void* app_k = obj_klass(approach_ui);
-    void* f_gym_ctrl    = require_map_field(app_k, "elbj", "Niantic.Holoholo.Gym.IGymRootController", 0x3c0);
-    void* f_item_bag    = require_map_field(app_k, "elcn", "Niantic.Holoholo.IItemBag", 0x4b0);
-    void* f_cost_svc    = require_map_field(app_k, "elcr", "Niantic.Holoholo.Services.IRaidEntryCostService", 0x4d0);
-    void* f_ticket_used = require_map_field(app_k, "eldh", "System.Boolean", 0x53b);
-    void* f_remote_used = require_map_field(app_k, "eldj", "System.Boolean", 0x53d);
-    void* f_details     = require_map_field(app_k, "elds", "Holoholo.Rpc.RaidDetailsContainer", 0x578);
+    void* f_gym_ctrl    = require_map_field(app_k, "emop", "Niantic.Holoholo.Gym.IGymRootController", 0x3c8);
+    void* f_item_bag    = require_map_field(app_k, "empt", "Niantic.Holoholo.IItemBag", 0x4b8);
+    void* f_cost_svc    = require_map_field(app_k, "empx", "Niantic.Holoholo.Services.IRaidEntryCostService", 0x4d8);
+    void* f_ticket_used = require_map_field(app_k, "emqn", "System.Boolean", 0x543);
+    void* f_remote_used = require_map_field(app_k, "emqp", "System.Boolean", 0x545);
+    void* f_details     = require_map_field(app_k, "emqy", "Holoholo.Rpc.RaidDetailsContainer", 0x580);
 
     Root gym_ctrl(read_field_val<void*>(approach_ui, f_gym_ctrl));
     require(gym_ctrl && gym_ctrl_matches_target(gym_ctrl.get()),
@@ -691,7 +691,7 @@ bool real_inspect_approach_costs(void* approach_ui,
 void real_press_approach_join(void* approach_ui) {
     require(unity_obj_alive(approach_ui), "RaidApproachUIController unavailable for join");
     void* app_k = obj_klass(approach_ui);
-    void* f_gym_ctrl = require_map_field(app_k, "elbj", "Niantic.Holoholo.Gym.IGymRootController", 0x3c0);
+    void* f_gym_ctrl = require_map_field(app_k, "emop", "Niantic.Holoholo.Gym.IGymRootController", 0x3c8);
     Root gym_ctrl(read_field_val<void*>(approach_ui, f_gym_ctrl));
     require(gym_ctrl && gym_ctrl_matches_target(gym_ctrl.get()),
             "Refusing OnJoinButtonPressed: RaidApproachUIController does not match target gym");
@@ -714,7 +714,7 @@ void real_exit_raid_or_gym(void* approach_ui, void* raid_state, void* gym_root_s
         approach_ui=found.get();
     }
     if(approach_ui && unbox_val<bool>(call_obj(approach_ui,"get_IsOpen",0))){
-        Root ctrl(read_field_val<void*>(approach_ui,require_map_field(obj_klass(approach_ui),"elbj","Niantic.Holoholo.Gym.IGymRootController",0x3c0)));
+        Root ctrl(read_field_val<void*>(approach_ui,require_map_field(obj_klass(approach_ui),"emop","Niantic.Holoholo.Gym.IGymRootController",0x3c8)));
         const bool matches=ctrl && gym_ctrl_matches_target(ctrl.get());
         if(owned)require(matches,"Refusing to close an unrelated raid");
         if(!matches)return;
@@ -722,7 +722,7 @@ void real_exit_raid_or_gym(void* approach_ui, void* raid_state, void* gym_root_s
         return;
     }
     if(raid_state && obj_class_name(raid_state)=="RaidState"){
-        Root ctrl(read_field_val<void*>(raid_state,require_map_field(obj_klass(raid_state),"elwf","Niantic.Holoholo.Gym.IGymRootController",0x98)));
+        Root ctrl(read_field_val<void*>(raid_state,require_map_field(obj_klass(raid_state),"enjz","Niantic.Holoholo.Gym.IGymRootController",0x98)));
         if(!ctrl || !gym_ctrl_matches_target(ctrl.get()))return;
         void* exit=require_map_method(obj_klass(raid_state),"ExitGym",2,"System.Void",
              "Holoholo.Rpc.RaidEncounterProto","Niantic.Holoholo.Raid.RaidResolveInformation");
@@ -739,8 +739,8 @@ bool real_inspect_ticket_modal(void* approach_ui,
     if (real_close_received_pass_notice()) return false;
     if (approach_ui && unity_obj_alive(approach_ui)) {
         void* f_modal = require_map_field(
-            obj_klass(approach_ui), "eldc",
-            "Niantic.Holoholo.UI.Raids.IUseRaidTicketGuiController", 0x528);
+            obj_klass(approach_ui), "emqi",
+            "Niantic.Holoholo.UI.Raids.IUseRaidTicketGuiController", 0x530);
         Root modal(read_field_val<void*>(approach_ui, f_modal));
         if (modal && unity_obj_alive(modal.get())) {
             out_modal = std::move(modal);
@@ -754,9 +754,9 @@ bool real_inspect_ticket_modal(void* approach_ui,
     if (!unbox_val<bool>(call_obj(out_modal.get(), "get_IsOpen", 0))) return false;
 
     void* modal_k = obj_klass(out_modal.get());
-    void* f_cost_svc      = require_map_field(modal_k, "eezt", "Niantic.Holoholo.Services.IRaidEntryCostService", 0x1e8);
-    void* f_selected_cost = require_map_field(modal_k, "eezz", "Holoholo.Rpc.RaidEntryCostProto", 0x208);
-    void* f_coin_flag     = require_map_field(modal_k, "efae", "System.Boolean", 0x230);
+    void* f_cost_svc      = require_map_field(modal_k, "eggy", "Niantic.Holoholo.Services.IRaidEntryCostService", 0x1f0);
+    void* f_selected_cost = require_map_field(modal_k, "eghe", "Holoholo.Rpc.RaidEntryCostProto", 0x210);
+    void* f_coin_flag     = require_map_field(modal_k, "eghj", "System.Boolean", 0x238);
 
     Root selected_proto(read_field_val<void*>(out_modal.get(), f_selected_cost));
     Root cost_svc(read_field_val<void*>(out_modal.get(), f_cost_svc));
@@ -778,7 +778,7 @@ void real_confirm_modal_ticket(void* modal) {
     void* modal_k = obj_klass(modal);
 
     require(unbox_val<bool>(call_obj(modal,"get_IsOpen",0)),"Raid pass modal is no longer open");
-    Root data(read_field_val<void*>(modal,require_map_field(modal_k,"eezy",nullptr,0x200)));
+    Root data(read_field_val<void*>(modal,require_map_field(modal_k,"eghd",nullptr,0x208)));
     require(bool(data),"Raid pass modal data unavailable");
     const bool returns_cost=read_field_val<uint8_t>(data.get(),require_map_field(obj_klass(data.get()),"ReturnChosenEntry","System.Boolean",0x18))!=0;
     emit_raw_event("{\"token\":"+json_quote(std::to_string(session.command.token))+",\"phase\":\"pass-confirm-diagnostic\",\"returnsSelectedCost\":"+(returns_cost?"true":"false")+"}");
@@ -797,6 +797,44 @@ void real_dismiss_modal_ticket(void* modal) {
     }
 }
 
+// A game dialog can open between confirming the pass and the lobby, and the lobby does not open until it
+// is answered. Seen: "Allow Friend Requests from raid members?" (Turn On / Maybe Later), a one-time opt-in
+// shown as the generic ModalDialog. It is answered with Cancel, which is that dialog's Maybe Later and
+// never agrees to anything; each dialog is answered and logged once. True while one is on screen.
+bool real_cancel_lobby_entry_dialog() {
+    try {
+        void* k = resolve_class_optional("Niantic.Holoholo.UI", "ModalDialog");
+        if (!k) return false;
+        Root modal = find_live_unity_object(k);
+        if (!modal || !unity_obj_alive(modal.get())) return false;
+        // GuiController.OpenState: only a fully open dialog is answered.
+        void* f_state = require_map_field(resolve_class("Niantic.Holoholo.NUI", "GuiController"), "currentState", nullptr, 0x70);
+        const int state = read_field_val<int32_t>(modal.get(), f_state);
+        if (state == 0) return false;
+        if (state != 2) return true;
+        void* base = resolve_class("Niantic.Holoholo.UI", "BaseModalDialog");
+        if (read_field_val<uint8_t>(modal.get(), require_map_field(base, "buttonClicked", "System.Boolean")) != 0) return true;
+        std::string title;
+        if (Root text = Root(read_field_val<void*>(modal.get(), require_map_field(base, "titleText")))) {
+            if (unity_obj_alive(text.get())) {
+                if (Root value = Root(call_obj(text.get(), "get_text", 0))) title = read_managed_string(value.get());
+            }
+        }
+        int32_t cancel = read_enum_literal(resolve_class("Niantic.Holoholo.UI", "ModalEvent"), "Cancel");
+        void* args[] = {&cancel};
+        call_obj(modal.get(), "ButtonPressed", 1, args);
+        emit_raw_event("{\"token\":"+json_quote(std::to_string(session.command.token))+",\"phase\":\"lobby-dialog-cancelled\",\"title\":"+json_quote(title)+"}");
+        return true;
+    } catch (const Failure& f) {
+        static bool reported = false;
+        if (!reported) {
+            reported = true;
+            emit_raw_event("{\"token\":"+json_quote(std::to_string(session.command.token))+",\"phase\":\"lobby-dialog-error\",\"message\":"+json_quote(f.where)+"}");
+        }
+        return false;
+    }
+}
+
 bool real_poll_lobby_state(Root& out_lobby_ui,
                            bool& out_battle_started,
                            int& out_player_count,
@@ -805,11 +843,14 @@ bool real_poll_lobby_state(Root& out_lobby_ui,
     if (!out_lobby_ui || !unity_obj_alive(out_lobby_ui.get())) {
         out_lobby_ui = find_live_unity_object(resolve_class("Niantic.Holoholo.Raid", "RaidLobbyGuiController"));
     }
-    if (!out_lobby_ui || !unity_obj_alive(out_lobby_ui.get())) return false;
+    if (!out_lobby_ui || !unity_obj_alive(out_lobby_ui.get())) {
+        if (session.stage == RaidStage::Lobby) real_cancel_lobby_entry_dialog();
+        return false;
+    }
 
     void* ui = out_lobby_ui.get();
     void* ui_k = obj_klass(ui);
-    Root ctrl(read_field_val<void*>(ui,require_map_field(ui_k,"elku","Niantic.Holoholo.Gym.IGymRootController",0x348)));
+    Root ctrl(read_field_val<void*>(ui,require_map_field(ui_k,"emyl","Niantic.Holoholo.Gym.IGymRootController",0x328)));
     if(!ctrl || !gym_ctrl_matches_target(ctrl.get()))return false;
     out_battle_started = unbox_val<bool>(call_obj(ui, "get_BattleStarted", 0));
     if(!out_battle_started && !unbox_val<bool>(call_obj(ui,"get_IsOpen",0)))return false;
@@ -818,7 +859,7 @@ bool real_poll_lobby_state(Root& out_lobby_ui,
     out_has_countdown = false;
     out_countdown_ms  = 0;
 
-    void* f_lobby_proto = require_map_field(ui_k, "elna", "Holoholo.Rpc.LobbyProto", 0x4e8);
+    void* f_lobby_proto = require_map_field(ui_k, "enas", "Holoholo.Rpc.LobbyProto", 0x4d8);
     if (Root lobby_proto = Root(read_field_val<void*>(ui, f_lobby_proto))) {
         void* lp_k = obj_klass(lobby_proto.get());
         void* f_players=require_map_field(lp_k,"Players",
@@ -839,7 +880,7 @@ bool real_poll_lobby_state(Root& out_lobby_ui,
     }
 
     if (out_player_count <= 0) {
-        void* f_details = require_map_field(ui_k, "elnb", "Holoholo.Rpc.RaidDetailsContainer", 0x4f0);
+        void* f_details = require_map_field(ui_k, "enat", "Holoholo.Rpc.RaidDetailsContainer", 0x4e0);
         if (Root details = Root(read_field_val<void*>(ui, f_details))) {
             if (unbox_val<bool>(call_obj(details.get(), "get_HasValidInfo", 0))) {
                 const int32_t num_p = unbox_val<int32_t>(call_obj(details.get(), "get_NumPlayersInLobby", 0));
@@ -862,7 +903,7 @@ void real_leave_lobby(void* lobby_ui, void* raid_state) {
 bool real_is_battle_active() {
     if(!session.lobby_ui || !unity_obj_alive(session.lobby_ui.get()))return false;
     Root ctrl(read_field_val<void*>(session.lobby_ui.get(),require_map_field(obj_klass(session.lobby_ui.get()),
-            "elku","Niantic.Holoholo.Gym.IGymRootController",0x348)));
+            "emyl","Niantic.Holoholo.Gym.IGymRootController",0x328)));
     if(!ctrl || !gym_ctrl_matches_target(ctrl.get()))return false;
     return unbox_val<bool>(call_obj(session.lobby_ui.get(),"get_BattleStarted",0));
 }
@@ -880,10 +921,10 @@ bool real_poll_resolve_state(Root& out_resolve_ui, int& out_battle_status, bool&
     const int32_t gui_state = read_field_val<int32_t>(gui, f_state);
     if (gui_state != 1 && gui_state != 2) return false;
 
-    void* f_closing = require_map_field(gui_k, "elvz", "System.Boolean", 0x340);
+    void* f_closing = require_map_field(gui_k, "enjt", "System.Boolean", 0x340);
     if (read_field_val<uint8_t>(gui, f_closing) != 0) return false;
 
-    void* f_status = require_map_field(gui_k, "elvn", "Niantic.Holoholo.Battle.BattleStatus", 0x2e4);
+    void* f_status = require_map_field(gui_k, "enjh", "Niantic.Holoholo.Battle.BattleStatus", 0x2e4);
     const int32_t raw_status = read_field_val<int32_t>(gui, f_status);
     void* status_k = resolve_class("Niantic.Holoholo.Battle", "BattleStatus");
     const int victory_val   = read_enum_literal(status_k, "Victory");
@@ -953,4 +994,26 @@ bool real_poll_resolve_state(Root& out_resolve_ui, int& out_battle_status, bool&
 
     call_obj(gui, "CancelAreaTapped", 0);
     return true;
+}
+
+// A Team GO Rocket dialogue screen (Giovanni after a Shadow raid) open over the raid screens: one tap
+// through its own ClickedToContinue. FindObjectsOfTypeAll also returns closed instances, so only an
+// open one (GuiController state 2) is tapped. False when there is none.
+bool real_press_invasion_dialogue() {
+    void* k = resolve_class_optional("Niantic.Holoholo.Incident", "IncidentInvasionDialogGui");
+    if (!k) return false;
+    void* f_state = require_map_field(resolve_class("Niantic.Holoholo.NUI", "GuiController"), "currentState", nullptr, 0x70);
+    void* find_all_m = require_method(resolve_class("UnityEngine", "Resources"), "FindObjectsOfTypeAll", 1);
+    Root t_obj = type_object_of(k);
+    void* args[] = {t_obj.get()};
+    Root arr(invoke_method(find_all_m, nullptr, args));
+    if (!arr) return false;
+    const size_t n = std::min<size_t>(fn<size_t (*)(void*)>(exp_sym("array_length"))(arr.get()), 16);
+    for (size_t i = 0; i < n; ++i) {
+        Root gui(reinterpret_cast<void**>(static_cast<char*>(arr.get()) + 32)[i]);
+        if (!gui || !unity_obj_alive(gui.get()) || read_field_val<int32_t>(gui.get(), f_state) != 2) continue;
+        call_obj(gui.get(), "ClickedToContinue", 0);
+        return true;
+    }
+    return false;
 }

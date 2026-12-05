@@ -68,6 +68,10 @@ public final class AccountProfileStore {
     private static final String KEY_SELECTED = "selected";
     private static final String KEY_PENDING = "pending";
     private static final String KEY_IDS = "ids";
+    // Optional (older indexes have none of these): whether every account uses the main account's settings or location.
+    private static final String KEY_GLOBAL = "globalSettings";
+    private static final String KEY_GLOBAL_LOCATION = "globalLocation";
+    private static final String KEY_MAIN = "main";
     private static final String PREFIX = "profile.";
 
     private static final Pattern UUID_RE = Pattern.compile(
@@ -83,6 +87,9 @@ public final class AccountProfileStore {
     private LinkedHashMap<String, Profile> profiles = new LinkedHashMap<>();
     private String selected = DEFAULT_ID;
     private String pending = "";
+    private boolean globalSettings = false;
+    private boolean globalLocation = false;
+    private String mainId = DEFAULT_ID;
 
     /**
      * Opens (or, on first use, bootstraps) the index under {@code filesDir}.
@@ -147,6 +154,55 @@ public final class AccountProfileStore {
         return profiles.get(selected).copy();
     }
 
+    /** Whether every account uses the main account's settings (off by default). */
+    public synchronized boolean globalSettings() {
+        return globalSettings;
+    }
+
+    /** Whether every account shares the main account's spoofed location (off by default). */
+    public synchronized boolean globalLocation() {
+        return globalLocation;
+    }
+
+    /** The main account: the one whose settings/location every account uses while global options are on. */
+    public synchronized String mainId() {
+        return mainId;
+    }
+
+    /**
+     * The profile whose settings file {@code profileId} reads and writes: the main account while
+     * global settings are on, otherwise the profile itself. Each account's own file is left as it
+     * was, so turning global settings off brings its own settings back.
+     */
+    public synchronized String settingsOwner(String profileId) {
+        requireKnownId(profileId);
+        return globalSettings ? mainId : profileId;
+    }
+
+    /**
+     * The profile whose location file {@code profileId} reads and writes: the main account while
+     * sync location is on, otherwise the profile itself. Each account's own file is left as it
+     * was, so turning sync location off brings its own saved location back.
+     */
+    public synchronized String locationOwner(String profileId) {
+        requireKnownId(profileId);
+        return globalLocation ? mainId : profileId;
+    }
+
+    /** Turns global settings on or off and chooses the main account, preserving sync location. */
+    public synchronized void setGlobalSettings(boolean on, String main) throws IOException {
+        setGlobalSettings(on, globalLocation, main);
+    }
+
+    /** Turns global settings and sync location on or off and chooses the main account, durably and together. */
+    public synchronized void setGlobalSettings(boolean on, boolean syncLocation, String main) throws IOException {
+        requireKnownId(main);
+        persist(profiles, selected, pending, on, syncLocation, main);
+        globalSettings = on;
+        globalLocation = syncLocation;
+        mainId = main;
+    }
+
     /** The id of the pending switch target, or {@code ""} when none is queued. */
     public synchronized String pendingId() {
         return pending;
@@ -195,7 +251,9 @@ public final class AccountProfileStore {
     public synchronized void remove(String id) throws IOException {
         requireRemovable(id);
         LinkedHashMap<String,Profile> next=copyProfiles();next.remove(id);
-        persist(next,selected,pending);commit(next,selected,pending);
+        // The main account cannot vanish under global settings/location: the current account takes over.
+        final String nextMain=mainId.equals(id)?selected:mainId;
+        persist(next,selected,pending,globalSettings,globalLocation,nextMain);commit(next,selected,pending);mainId=nextMain;
     }
 
     /**
@@ -395,10 +453,18 @@ public final class AccountProfileStore {
      */
     private void persist(LinkedHashMap<String, Profile> next, String nextSelected, String nextPending)
             throws IOException {
+        persist(next, nextSelected, nextPending, globalSettings, globalLocation, mainId);
+    }
+
+    private void persist(LinkedHashMap<String, Profile> next, String nextSelected, String nextPending,
+                         boolean nextGlobal, boolean nextGlobalLocation, String nextMain) throws IOException {
         Properties props = new Properties();
         props.setProperty(KEY_VERSION, INDEX_VERSION);
         props.setProperty(KEY_SELECTED, nextSelected);
         props.setProperty(KEY_PENDING, nextPending);
+        props.setProperty(KEY_GLOBAL, Boolean.toString(nextGlobal));
+        props.setProperty(KEY_GLOBAL_LOCATION, Boolean.toString(nextGlobalLocation));
+        props.setProperty(KEY_MAIN, nextMain);
         StringBuilder ids = new StringBuilder();
         for (Profile p : next.values()) {
             if (ids.length() > 0) ids.append(',');
@@ -494,5 +560,10 @@ public final class AccountProfileStore {
         this.profiles = loaded;
         this.selected = sel;
         this.pending = pend;
+        // Optional fields: absent (an older index) means off; an unknown main falls back safely.
+        String main = props.getProperty(KEY_MAIN);
+        this.mainId = main != null && loaded.containsKey(main) ? main : loaded.containsKey(DEFAULT_ID) ? DEFAULT_ID : sel;
+        this.globalSettings = "true".equals(props.getProperty(KEY_GLOBAL));
+        this.globalLocation = "true".equals(props.getProperty(KEY_GLOBAL_LOCATION));
     }
 }
