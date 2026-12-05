@@ -92,4 +92,4 @@
 | `website/src/components/` | 13 | 30381 | 0.03 |
 | `website/src/hooks/` | 1 | 1054 | 0.00 |
 | `website/tests/` | 2 | 10457 | 0.01 |
-| `work/` | 3 | 22730 | 0.02 |
+| `work/` | 3 | 22892 | 0.02 |

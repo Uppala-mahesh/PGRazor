@@ -292,3 +292,5 @@ analysis-only docs; work artifacts; `AGENTS.md`; process notes; the SHA-256
 manifest; git history; and the verified/unverified status table.
 
 Commit: `56b8879` (12 files, 30,242 insertions).
+Follow-up: corrected the dossier's product description (public source repo, not
+closed-source) and regenerated.
