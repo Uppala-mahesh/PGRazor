@@ -299,3 +299,41 @@ Finding: `pgrazor/input/` holds the 0.437.0 APKM but
 `pgrazor/native/schema/game/current.json` selects `0.441.0.json`. The 0.437.0
 profile exists; a non-root build from the local input needs a profile switch
 and binding regeneration, or a 0.441.0 package. Noted in dossier section 20.
+
+## Phase 0R-3R audit (2026-12-05)
+
+| Step | Exit |
+|---|---|
+| `git log --oneline -30; git status --porcelain; git remote -v` | 0 (HEAD `4d5c243`, clean) |
+| `Get-Content pgrazor/VERSION` | 0 (`0.1.8`) |
+| `Get-ChildItem pgrazor/input` | 0 (six packages; one game APKM) |
+| `Get-Content pgrazor/native/schema/game/current.json` | 0 (`0.441.0.json` before fix) |
+| `Get-FileHash <apkm> -Algorithm SHA256` | 0 (`5be1ff372d8a3aa1c9ce9f4014b3825119086feaf71aae6b0538636acafebdd3`) |
+| `py -3.12 -B tools/game_update.py generate --check` (0.441.0) | 0 (`Game 0.441.0: 6 outputs checked`) |
+| edit `current.json` -> `0.437.0.json` | 0 |
+| `py -3.12 -B tools/game_update.py generate` | 0 (`Game 0.437.0: 6 outputs generated`) |
+| `py -3.12 -B tools/game_update.py verify-input <apkm>` | 0 (`identity_verified: true`, `gameplay_verified: false`) |
+| `py -3.12 -B tools/game_update.py generate --check` | 0 (`Game 0.437.0: 6 outputs checked`) |
+| `git diff --stat` after generate | 0 (7 files, +756/-735) |
+| `git commit -m "baseline: retarget game profile to 0.437.0 (input-verified)"` | 0 (`13401ab`) |
+| `git merge-base 3b0c45a a4bb16a` | 0 (`c998ed1`) |
+| `git diff --stat 3b0c45a..a4bb16a -- <location/cooldown/scan paths>` | 0 (see `BASELINE.md` §4) |
+| `git diff jpitty/main --name-status` | 0 (analysis only; no code difference) |
+| read `GameLocationDelivery.java`, `MotionEngine.java`, `Cooldown.java`, `TeleportDialog.java`, `LocationState.java` | 0 |
+| read `NearbyController.java`, `NearbyFeeds.java`, `PogoFeedClient.java`, `PogoFeedData.java`, `shiny_scan_policy.h` | 0 |
+| read `transfer_execution.h/.cpp`, `encounter_host.cpp`, `transfer_policy.h` | 0 |
+| read `docs/ROOTED.md`; grep `Shamiko|PIF|DenyList|Zygisk Next|NeoZygisk` | 0 (docs only) |
+| write `BASELINE.md`, `AUDIT_CHECKLIST.md`, `AUDIT.md`, `BACKLOG.md` | 0 |
+| append `JOURNAL.md` phases 0R-3R | 0 |
+| `py -3.12 -B work/check_contracts.py` | 0 (`OK fields=18 types=50 screens=10 tests=10`) |
+| `git add ...; git commit -m "audit: phase 0R-3R baseline, checklist, findings, backlog"` | pending |
+
+Baseline triple: product `0.1.8`, game `0.437.0` / `2026110902`, profile
+`0.437.0.json`, frame `28`, 60 actions. Input SHA-256 matches the profile.
+`gameplay_verified` remains false; no runtime pass was run.
+
+Audit result: 0 distinct cooldown gates; rules 1, 9 and 10 ABSENT; rules 2, 3,
+5, 6, 7 and 8 VIOLATED; rule 4 SATISFIED. 16 findings in `AUDIT.md`, 10
+SUSPECTED items carried separately. No APK build was run; the version triple
+is green but gameplay compatibility is still unverified.
+

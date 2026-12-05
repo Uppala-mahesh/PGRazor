@@ -377,3 +377,163 @@ Server-side detection, Play Integrity verdict, Quago runtime gating, sensor cros
 - Phase V is complete as far as this runbox allows: 6 desk checks (5 CONFIRMED, 1 BLOCKED), 14 device experiments BLOCKED and carried, 0 REFUTED.
 - Next work is implementation of the Phase C stubs and a device run of E1/E2/E6/E8/E9/E10/E13 in that order; E4/E14 need an explicitly authorised staged account.
 - Final Deepwork tombstone and head flip after the Phase V commit series.
+
+## Phase 0R - Baseline and pin (2026-12-05)
+
+### What I did
+- Pinned `git log --oneline -30`, `git status --porcelain`, `git remote -v`,
+  `pgrazor/VERSION`, `pgrazor/input/` and
+  `pgrazor/native/schema/game/current.json`.
+- Computed the SHA-256 of the only game package on disk and compared it with
+  the profile's `input_sha256`.
+- Found `current.json` pointing at `0.441.0.json` while the input is `0.437.0`.
+  Switched the profile to `0.437.0.json`, regenerated the six outputs, verified
+  the input, checked the generated tree, and committed `13401ab`.
+- Diffed the old analysed tree (`3b0c45a`, frame 23) against upstream
+  `a4bb16a` (v0.3.13, frame 28) on the location, cooldown, speed, provider,
+  scan and automation paths.
+- Listed the surviving analysis and marked it stale by default.
+
+### What I found
+- The triple is green at `0.437.0` / `2026110902`: the APKM SHA-256
+  `5be1ff...` matches the `0.437.0` profile exactly. The `0.441.0` profile
+  expects `b96f5e...` and that package is not on disk.
+- `verify-input` reports `identity_verified: true`, `gameplay_verified: false`.
+  The package is the right one; gameplay compatibility is unproven.
+- The old tree had 145 Java files; the imported tree has 180, and
+  `FRAME_VERSION` moved 23 -> 28.
+- Targeted upstream delta: `shared_host.cpp` 52 lines, `vgp_controller.cpp`
+  183, `Control.java` 347, `Cooldown.java` 2, `GameRoutesController.java` 141,
+  `NativeRuntimeTransport.java` 31, `Pad.java` 337.
+
+### What surprised me
+- The previous import left `current.json` at `0.441.0` even though the only
+  input package is `0.437.0`. The import was a tree replacement, not a working
+  build; the profile was never reconciled with the input.
+- The old dossier's line-level claims are all about frame 23. Nothing in the
+  preserved research files says "this is stale"; only the BUILDLOG note does.
+
+### What it changes
+- Prior belief "the local build targets 0.441.0" is dead. The local triple is
+  `0.437.0`.
+- Prior line-level beliefs about location, cooldown, speed, provider, scan and
+  automation are reset to **RE-READ**.
+- Session baseline is `13401ab`; every claim below is as of that commit.
+
+### Revised plan
+- Carry the ten rules, not the old conclusions. Audit each rule against the
+  current tree before writing any prose about the product.
+
+## Phase 1R - Carry the rules (2026-12-05)
+
+### What I did
+- Wrote `pgrazor/research/AUDIT_CHECKLIST.md`: ten rules, one line each, with
+  source and a violation test.
+- Rewrote rule 1 as an invariant, not a feature: "No code path may write
+  position without calling `CooldownGate.check(destination)` first."
+- Grepped the current tree for each rule's evidence.
+
+### What I found
+- Statuses: rule 1 **ABSENT**, 2 **VIOLATED**, 3 **VIOLATED**, 4
+  **SATISFIED**, 5 **VIOLATED**, 6 **VIOLATED**, 7 **VIOLATED**, 8
+  **VIOLATED**, 9 **ABSENT**, 10 **ABSENT**.
+- Rule 4 is the only satisfied rule: the product never calls `setMock`. That
+  is a narrow win; it says nothing about whether the fix is gated or plausible.
+
+### What surprised me
+- The product has no cooldown gate at all, not a weak one. `Cooldown` is a
+  history estimate, and its own UI note says teleporting and walking do not
+  reset it. The old dossier treated "one gate" as a design requirement; the
+  current code does not implement it.
+
+### What it changes
+- Prior belief "the cooldown UI enforces the cooldown" is dead. The dialog
+  warns; it does not deny.
+- Prior belief "the 9.3 km/h cap is a product invariant" is dead. The setter
+  accepts 30, and the UI offers 16 and 30.
+
+### Revised plan
+- Audit every mutation site and every synthetic-fix field; write findings with
+  path:line, blast radius, fix direction, severity and ownership.
+
+## Phase 2R - The audit (2026-12-05)
+
+### What I did
+- Enumerated every `Control.teleport` / `walkTo` / `walkRoute` caller and every
+  direct `MotionEngine` write.
+- Read `GameLocationDelivery.java`, `MotionEngine.java`, `Cooldown.java`,
+  `TeleportDialog.java`, `LocationState.java`, the scan path, the transfer
+  path and the root docs.
+- Wrote `pgrazor/research/AUDIT.md` with 16 findings and a SUSPECTED appendix.
+
+### What I found
+- Distinct cooldown gates: **0**. Twenty-plus call sites write position
+  directly, including history recall, route hops, automation, startup restore
+  and settings import.
+- Speed: `MotionEngine.speed` accepts 0.5..30 km/h; presets are 0/9.3/16/30;
+  `OneShotAutomation` sets 10.5; restore accepts 30; `step` has no acceleration
+  ramp.
+- Synthetic fix: fixed provider `"fused"` on the 1 Hz tick, fixed accuracy 5 m,
+  fixed altitude 10 m, fixed 1000 ms cadence. The callback path does read the
+  real provider name, which makes the tick inconsistency worse, not better.
+- Scan: 80 m shiny, 2 km nearby, 1000 km feed search, 10,000 entries, 15 s
+  fetch; `GetMapObjectsMinRefreshSeconds` does not exist in the repo.
+- Transfer: one release per submit, 10 s timeout, no batch loop, no delay
+  primitive anywhere in native code.
+- Root: no Shamiko, PIF, DenyList, Zygisk Next or NeoZygisk mention; the docs
+  stop at Magisk/KernelSU/APatch + Zygisk API v5.
+
+### What surprised me
+- The fixed cadence and constants are in the same 30-line block as the
+  `new Location(providerName)` construction. The product builds a synthetic fix
+  that is internally consistent but externally implausible: it claims `fused`
+  forever, 5 m accuracy forever, 10 m altitude forever, once per second.
+- The transfer code has no delay at all, not even a short one. The 10 s timeout
+  serializes requests but does not space them.
+- Every code finding is upstream-owned. The only fork-local code change is the
+  profile retarget. The fork has no location code of its own to fix, so every
+  fix is a merge liability.
+
+### What it changes
+- Prior belief "Tier B product has a single gate" is dead. The current product
+  is a direct-write implementation with an advisory cooldown estimate.
+- Prior belief "the synthetic fix is plausible because it avoids setMock" is
+  dead. Avoiding the mock flag is necessary, not sufficient.
+- Prior belief "scan is 20/200/200" is dead. The product scans much wider.
+
+### Revised plan
+- Rank by account risk, attach a merge strategy and rollback note to every row,
+  and block UI work until the location path is gated and capped.
+
+## Phase 3R - Fork strategy and backlog (2026-12-05)
+
+### What I did
+- Wrote `pgrazor/research/BACKLOG.md`: 16 rows ordered by risk, then cost, with
+  strategy (`private-fix-now`, `topic-branch PR`, `wait`) and rollback notes.
+- Named the items that must land before any UI work: A-01 (gate, including
+  A-07/A-09/A-10/A-11), A-02 (cap, including A-16), A-04 (provider), A-08
+  (dialog deny path).
+
+### What I found
+- A-01 and A-02 are critical and small enough to fix locally first. A-03 is
+  high risk and needs a queue behind a flag. A-05 is docs/installer only.
+- A-06, A-13 and A-15 are design changes and belong on topic branches; A-06
+  also needs a product decision on the 80 m shiny radius.
+
+### What surprised me
+- The cheapest high-risk fixes are one-file changes (`GameLocationDelivery`,
+  `MotionEngine`), but they are upstream-owned. The expensive part is not the
+  edit; it is carrying the patch without diverging from a daily-moving
+  upstream.
+
+### What it changes
+- Prior plan "patch locally and keep going" is replaced by "private fix only
+  where small and testable; topic branch for design; PR upstream when stable."
+- UI work is explicitly blocked until the location path is safe; a UI change
+  before the gate would encode the wrong behaviour twice.
+
+### Revised plan
+- Implement A-01 and A-02 first, with an enumeration test that fails when a
+  position write bypasses the gate. Then A-03 and A-04. Then A-05 docs. Re-run
+  the audit at the next upstream import; do not assume these findings survive a
+  new frame.
