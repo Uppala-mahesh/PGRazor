@@ -290,3 +290,5 @@ delta against the analysed frame-23 tree; all release notes; the top-level and
 upstream `docs/` files verbatim; the full pre-import analysis corpus; the
 analysis-only docs; work artifacts; `AGENTS.md`; process notes; the SHA-256
 manifest; git history; and the verified/unverified status table.
+
+Commit: `56b8879` (12 files, 30,242 insertions).
