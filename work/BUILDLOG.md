@@ -254,7 +254,8 @@ knowledge is restored on top.
 | Restore analysis: `robocopy` backup -> `pgrazor\research`, `docs`, `work`, `.slim`; copy `AGENTS.md` | 1/3/1/0 (success) |
 | `git checkout jpitty/main -- docs` (keep jpitty's updated shared docs; our analysis-only docs stay untracked) | 0 |
 | Merge analysis ignores into `.gitignore` (`.slim/deepwork/`, research zips, five corpus dirs) | 0 |
-| `git add -A; git add -f AGENTS.md; git commit -m "import: jpitty PGRazor v0.3.13 (a4bb16a)"` | pending |
+| `git add -A; git add -f AGENTS.md; git commit -m "import: jpitty PGRazor v0.3.13 (a4bb16a)"` | 0 (`aa51e39`) |
+| `git diff --name-status jpitty/main` (verify only analysis/knowledge differs) | 0 (50 files, all analysis + .gitignore + AGENTS) |
 
 Imported tree: VERSION `0.1.8`, `FRAME_VERSION = 28`, `ACTION_COUNT = 60`,
 180 Java files under `pgrazor/src/dev/pgrazor` (local previous: frame 23,
