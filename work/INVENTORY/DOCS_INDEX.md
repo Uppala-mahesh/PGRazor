@@ -88,5 +88,5 @@
 | `tools/hundo-feed/README.md` | 8833 | Hundo feed collector |
 | `website/README.md` | 5065 | PGRazor website |
 | `website/public/licenses/react.md` | 1088 | MIT License |
-| `work/BUILDLOG.md` | 18480 | BUILDLOG |
+| `work/BUILDLOG.md` | 18766 | BUILDLOG |
 | `work/FEATURES.md` | 1785 | Feature inventory — other feature folder vs base-stock |

@@ -1,14 +1,14 @@
 # PGRazor - Complete Repository and Knowledge Dossier
 
-Generated: 2026-12-05 20:57  
+Generated: 2026-12-05 20:58  
 Root: `D:\Parker\Sandbox\pgrazor-main`  
 Branch: `main`  
-HEAD: `004d1d651880c498c6eed828381f60f6ec1053a9` (004d1d6)  
+HEAD: `cc8038caf61e585a2a66850fb4124f6e65004958` (cc8038c)  
 Product version (`pgrazor/VERSION`): `0.1.8`  
 Upstream: `https://github.com/jpitty03/PGRazor` @ `a4bb16a49f17a5c5cd5edebf60268bdca7cb760f` (v0.3.13)  
 Game target: Pokemon GO `0.441.0`, version code `2026110902`, ARM64  
 Protocol: `FRAME_VERSION = 28`, `ACTION_COUNT = 60`  
-Scale: 2327 repository files, 1223643108 bytes (1166.96 MiB)
+Scale: 2327 repository files, 1223643394 bytes (1166.96 MiB)
 
 This dossier is a single self-contained text record of the repository: every path, every
 directory, the Java and native source indexes, the tools, the release history, the product
@@ -91,7 +91,7 @@ needs a game APK in `pgrazor/input/`.
 | Upstream repo | https://github.com/jpitty03/PGRazor |
 | Imported commit | a4bb16a49f17a5c5cd5edebf60268bdca7cb760f, 2026-12-04, "Prepare v0.3.13 release notes" |
 | Import commit (local) | aa51e39 "import: jpitty PGRazor v0.3.13 (a4bb16a)" |
-| Local HEAD at generation | 004d1d651880c498c6eed828381f60f6ec1053a9 |
+| Local HEAD at generation | cc8038caf61e585a2a66850fb4124f6e65004958 |
 | `pgrazor/VERSION` | 0.1.8 |
 | Supported game | Pokemon GO 0.441.0, version code 2026110902, ARM64, unmodified, Niantic-signed |
 | Frame protocol | FRAME_VERSION 28, ACTION_COUNT 60 |
@@ -247,7 +247,7 @@ Role of each top-level area:
 | `website/src/components/` | 13 | 30381 | 0.03 |
 | `website/src/hooks/` | 1 | 1054 | 0.00 |
 | `website/tests/` | 2 | 10457 | 0.01 |
-| `work/` | 3 | 22892 | 0.02 |
+| `work/` | 3 | 23178 | 0.02 |
 
 ---
 
@@ -268,7 +268,7 @@ Role of each top-level area:
 | `.json` | 23 | 1754126 | 1.67 |
 | `.webp` | 13 | 917652 | 0.88 |
 | `.js` | 30 | 842549 | 0.80 |
-| `.md` | 81 | 748988 | 0.71 |
+| `.md` | 81 | 749274 | 0.71 |
 | `.py` | 99 | 645675 | 0.62 |
 | `.cjs` | 23 | 227151 | 0.22 |
 | `.inc` | 8 | 157037 | 0.15 |
@@ -2624,7 +2624,7 @@ website/src/styles.css	27645
 website/tests/guides.spec.js	4994
 website/tests/site.spec.js	5463
 website/vite.config.js	157
-work/BUILDLOG.md	18480
+work/BUILDLOG.md	18766
 work/FEATURES.md	1785
 work/check_contracts.py	2627
 ```
@@ -15055,6 +15055,11 @@ Commit: `56b8879` (12 files, 30,242 insertions).
 Follow-up: corrected the dossier's product description (public source repo, not
 closed-source) and regenerated.
 
+Finding: `pgrazor/input/` holds the 0.437.0 APKM but
+`pgrazor/native/schema/game/current.json` selects `0.441.0.json`. The 0.437.0
+profile exists; a non-root build from the local input needs a profile switch
+and binding regeneration, or a 0.441.0 package. Noted in dossier section 20.
+
 ### `work/check_contracts.py`
 
 Contract checker for the Phase C stubs. Expected output:
@@ -17454,7 +17459,7 @@ website/src/styles.css	27645	733d458d88479614942968b7035ca1519b6c3a7cdf5df385921
 website/tests/guides.spec.js	4994	6adfa157cf13a9981ad72fb4a63e8357774175d77dad875ec171f7b4cfa57b7b
 website/tests/site.spec.js	5463	380c55cd78e703dbae0cff9ba9d488d75d6b4f5c9e0f083e14050345bdb10c17
 website/vite.config.js	157	1bf72625c26b94190c9520bed62d4e2f9dd23df1496cb859bea4967f210ee50f
-work/BUILDLOG.md	18480	4991ac0a92ea2bb36749c623fc2bf510613e5c94300ba79f50c0219ed4e50db1
+work/BUILDLOG.md	18766	b68d048e02441d61881810ff66240e3765788b4d38aa7230049564676c173fa7
 work/FEATURES.md	1785	78ab1abbd14ea4c541b8762391fb699ad277f8c306f4f1522bdecad85a5d1a4a
 work/check_contracts.py	2627	d35be2459773cbe4d36eec6b56bef23c22409baf8f1e0c2e941cf5d704d9f800
 ```
@@ -17464,6 +17469,7 @@ work/check_contracts.py	2627	d35be2459773cbe4d36eec6b56bef23c22409baf8f1e0c2e941
 ## 19. Git history
 
 ```text
+cc8038c docs: correct dossier product description
 004d1d6 docs: log dossier commit
 56b8879 docs: add complete repository dossier and knowledge inventory
 1457a53 docs: log jpitty v0.3.13 import
@@ -17503,7 +17509,6 @@ a1b2bdc Website: describe the keep-IV cutoff in the transfer guide
 7ae15b4 PoGoCoordinates: filter quests by candy reward
 7b952b7 Transfer: choose the keep-IV cutoff with a slider or typed value
 0993d10 Website: match the v0.3.5 settings layout
-b1eaa08 Add v0.3.5 release notes and changelog
 ```
 
 Remotes:
@@ -17545,6 +17550,11 @@ Working tree status at generation: `M work/BUILDLOG.md
   sensor cross-check, server-side sweep, runtime attestation.
 - No APK build was run after the v0.3.13 import. Root build is the first proof of toolchain;
   non-root build needs a game APK in `pgrazor/input/`.
+- **Input version mismatch:** `pgrazor/input/` holds the 0.437.0 APKM, while
+  `pgrazor/native/schema/game/current.json` selects `0.441.0.json`. The 0.437.0 profile is
+  present. A non-root build from the local input needs the profile switched (and bindings
+  regenerated) or a 0.441.0 package. `AGENTS.md` still pins 0.437.0 and is stale relative to
+  the imported tree.
 
 ### Scope warning
 

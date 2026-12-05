@@ -294,3 +294,8 @@ manifest; git history; and the verified/unverified status table.
 Commit: `56b8879` (12 files, 30,242 insertions).
 Follow-up: corrected the dossier's product description (public source repo, not
 closed-source) and regenerated.
+
+Finding: `pgrazor/input/` holds the 0.437.0 APKM but
+`pgrazor/native/schema/game/current.json` selects `0.441.0.json`. The 0.437.0
+profile exists; a non-root build from the local input needs a profile switch
+and binding regeneration, or a 0.441.0 package. Noted in dossier section 20.

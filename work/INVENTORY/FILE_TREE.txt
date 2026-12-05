@@ -2323,6 +2323,6 @@ website/src/styles.css	27645
 website/tests/guides.spec.js	4994
 website/tests/site.spec.js	5463
 website/vite.config.js	157
-work/BUILDLOG.md	18480
+work/BUILDLOG.md	18766
 work/FEATURES.md	1785
 work/check_contracts.py	2627
