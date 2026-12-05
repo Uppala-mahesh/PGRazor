@@ -48,6 +48,7 @@ Thumbs.db
 /website/playwright-report/
 *.txt
 !**/CMakeLists.txt
+!/work/INVENTORY/FILE_TREE.txt
 *.gpx
 !/pgrazor/research/README.txt
 /user-reports

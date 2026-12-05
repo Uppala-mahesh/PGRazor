@@ -266,3 +266,27 @@ corpora and zips, `docs/` analysis-only files, `work/BUILDLOG.md`,
 **Scope note:** the preserved analysis describes the pre-import frame-23 tree.
 It is kept as knowledge, not as a statement about jpitty v0.3.13; re-validate
 UI_SPEC/CODE_CONTRACTS/VALIDATION against frame 28 before using them for code.
+
+## Repository inventory and complete dossier (2026-12-05)
+
+Full text record of the imported tree plus the preserved knowledge.
+
+| Step | Exit |
+|------|------|
+| `py -3.12 -B C:\Windows\Temp\opencode\make_inventory.py` | 0 (`files=2327 bytes=1223641503 java_files=182 java_lines=39448`) |
+| `py -3.12 -B C:\Windows\Temp\opencode\make_delta.py` | 0 (`added=115 removed=3 modified=192 java_added=36 java_removed=1 java_modified=45`) |
+| `py -3.12 -B C:\Windows\Temp\opencode\build_dossier.py` | 0 (dossier generated) |
+| `py -3.12 -B -c` char/line count | 0 (see dossier header for final scale) |
+
+Outputs in `work/INVENTORY/`: `PGRAZOR_COMPLETE_DOSSIER.md` (1.18 MB),
+`KNOWLEDGE_BASE.md` (419 KB), `FILE_TREE.txt`, `FILE_MANIFEST.tsv` (SHA-256
+per file), `DIRECTORY_SUMMARY.md`, `EXTENSION_SUMMARY.md`, `JAVA_INDEX.md`,
+`DOCS_INDEX.md`, `DELTA_v0.3.13_vs_frame23.md`, `README.md`.
+
+The dossier covers: identity and pinned facts; top-level layout; directory and
+extension summaries; the full 2,327-path tree with sizes; the Java index (182
+files); the native index (445 files); the tools index; website/CI/assets; the
+delta against the analysed frame-23 tree; all release notes; the top-level and
+upstream `docs/` files verbatim; the full pre-import analysis corpus; the
+analysis-only docs; work artifacts; `AGENTS.md`; process notes; the SHA-256
+manifest; git history; and the verified/unverified status table.
