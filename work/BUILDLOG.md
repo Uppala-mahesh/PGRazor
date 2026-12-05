@@ -326,7 +326,7 @@ and binding regeneration, or a 0.441.0 package. Noted in dossier section 20.
 | write `BASELINE.md`, `AUDIT_CHECKLIST.md`, `AUDIT.md`, `BACKLOG.md` | 0 |
 | append `JOURNAL.md` phases 0R-3R | 0 |
 | `py -3.12 -B work/check_contracts.py` | 0 (`OK fields=18 types=50 screens=10 tests=10`) |
-| `git add ...; git commit -m "audit: phase 0R-3R baseline, checklist, findings, backlog"` | pending |
+| `git add ...; git commit -m "audit: phase 0R-3R baseline, checklist, findings, backlog"` | 0 (`d7ded2b`) |
 
 Baseline triple: product `0.1.8`, game `0.437.0` / `2026110902`, profile
 `0.437.0.json`, frame `28`, 60 actions. Input SHA-256 matches the profile.
