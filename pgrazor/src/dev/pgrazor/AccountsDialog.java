@@ -97,6 +97,8 @@ final class AccountsDialog {
         private final LinearLayout rows;
         private final java.util.Map<String,String> names;
         private final EditText field;
+        private final Button clear;
+        private final TextView matches;
         private final TextView currentOutsideFilter;
         private final TextView empty;
 
@@ -104,10 +106,20 @@ final class AccountsDialog {
             this.rows=rows;
             this.names=names;
             android.content.Context ui=body.getContext();
+            LinearLayout searchBar=new LinearLayout(ui);
+            searchBar.setOrientation(0);
+            searchBar.setGravity(Gravity.CENTER_VERTICAL);
             field=new EditText(ui);
             field.setSingleLine(true);
             field.setHint("Search accounts");
-            body.addView(field);
+            searchBar.addView(field,new LinearLayout.LayoutParams(0,-2,1));
+            clear=new Button(ui);
+            clear.setText("Clear search");
+            clear.setOnClickListener(v->field.setText(""));
+            searchBar.addView(clear);
+            body.addView(searchBar);
+            matches=new TextView(ui);
+            body.addView(matches);
             currentOutsideFilter=new TextView(ui);
             body.addView(currentOutsideFilter);
             empty=new TextView(ui);
@@ -119,6 +131,7 @@ final class AccountsDialog {
             boolean enabled=rows.getChildCount()>5;
             field.setVisibility(enabled?View.VISIBLE:View.GONE);
             String entered=field.getText().toString();
+            clear.setVisibility(enabled&&!entered.isEmpty()?View.VISIBLE:View.GONE);
             String query=enabled?normalized(entered):"";
             String current=AccountProfiles.currentId();
             boolean currentVisible=false;
@@ -137,6 +150,9 @@ final class AccountsDialog {
             boolean showCurrent=!query.isEmpty()&&!currentVisible&&currentName!=null;
             currentOutsideFilter.setVisibility(showCurrent?View.VISIBLE:View.GONE);
             if(showCurrent)currentOutsideFilter.setText("Current account: "+currentName);
+            boolean showMatches=!query.isEmpty()&&shown>0;
+            matches.setVisibility(showMatches?View.VISIBLE:View.GONE);
+            if(showMatches)matches.setText(shown+(shown==1?" match":" matches"));
             boolean noMatches=!query.isEmpty()&&shown==0;
             empty.setVisibility(noMatches?View.VISIBLE:View.GONE);
             if(noMatches)empty.setText("No saved accounts match “"+entered.trim()+"”.");
