@@ -51,6 +51,15 @@ public final class PogoFeedDataTest {
         check(spawns==2,"Keep valid known and unknown-stat spawns");
         System.out.println("PASS: live feed fort types, expiry, unknown stats, coordinates and 64-bit IDs");
 
+        JSONArray remoteHints=new JSONArray().put(new JSONObject()
+            .put("encounter_id","provider-hint").put("pokemon_name","✨ Fixture").put("dex_id",1)
+            .put("lat",1).put("lon",1).put("despawn_ms",now+60000)
+            .put("has_full_stats",true).put("iv_percent",100).put("is_shiny",true));
+        PogoFeedData.Entry hint=PogoFeedData.parse(new JSONObject().put("pokemon",remoteHints),now).entries.get(0);
+        check(hint.name.equals("Fixture"),"Remote sparkle must not appear as verified in display name");
+        check(hint.details.startsWith("Unverified shiny hint · "), "Provider flag carries visible provenance");
+        check(hint.iv==100&&hint.personalShiny,"Keep original IV and provider metadata");
+
         // --- My Shinies: epoch-seconds expiry, personal flag, 64-bit ids, individual IVs, bounded refresh ---
         long nowSec=now/1000;
         JSONArray shinies=new JSONArray();

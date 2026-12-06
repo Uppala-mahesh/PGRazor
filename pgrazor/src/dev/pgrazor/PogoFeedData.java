@@ -409,8 +409,15 @@ public final class PogoFeedData {
             }
 
             String name = clean(o.optString("pokemon_name", o.optString("pokemonName", o.optString("name", ""))));
+            // The feed supplies this flag, not an encounter checked for the current player.
+            // Do not let either a flag or a provider-decorated title imply verification.
+            boolean shinyHint = isShiny || name.startsWith("✨");
+            while (name.startsWith("✨")) {
+                name = name.substring(1);
+                if (name.startsWith("\uFE0F")) name = name.substring(1);
+                name = name.trim();
+            }
             if (name.isEmpty()) name = dex > 0 ? "#" + dex : "Unknown Pokémon";
-            if (isShiny && !name.startsWith("✨")) name = "✨ " + name;
 
             String details;
             if (hasStats && iv >= 0) {
@@ -421,8 +428,9 @@ public final class PogoFeedData {
                 d.append(String.format(java.util.Locale.US, "%.1f%% IV", iv));
                 details = d.toString();
             } else {
-                details = isShiny ? "Shiny Wild" : "Wild · stats hidden";
+                details = "Wild · stats hidden";
             }
+            if (shinyHint) details = "Unverified shiny hint · " + details;
             // Optional extra line from the Pokesearch API (size · gender · moves · place).
             String extra = clean(o.optString("extra_details", ""));
             if (!extra.isEmpty()) details = details + " · " + extra;
