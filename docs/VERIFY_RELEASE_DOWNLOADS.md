@@ -33,7 +33,8 @@ Keep this file outside the downloads directory. Schema version 1 has exactly
 `source_ref` (fully qualified Git ref). The verifier parses and enforces these
 pins; it does not fetch the announcement, authenticate the file itself, or
 bootstrap trust from data bundled with the artifacts. Do not mix `--pin` with
-the explicit flags.
+the explicit flags. Verification JSON files are limited to 64 KiB and 32 nested
+objects or arrays; brackets inside strings do not count.
 
 Use the source ref actually recorded by the build workflow (it can be
 `refs/heads/main` for a manual dispatch), not necessarily the resulting release tag.

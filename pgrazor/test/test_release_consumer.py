@@ -136,6 +136,27 @@ class VerifyConsumerReleaseTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, error):
                     verifier.read_pin(pin, folder)
 
+    def test_excessive_pin_nesting_fails_cleanly_before_external_tools(self):
+        folder = self.root / 'downloads'
+        folder.mkdir()
+        pin = self.root / 'trusted-pin.json'
+        pin.write_text('{"schema_version":' + '[' * 2000 + '1' + ']' * 2000 + '}',
+                       encoding='utf-8')
+        with patch.object(verifier, 'verify') as verify, redirect_stderr(StringIO()) as error:
+            self.assertEqual(verifier.main([str(folder), '--pin', str(pin)]), 1)
+        verify.assert_not_called()
+        self.assertIn('JSON nesting is too deep', error.getvalue())
+        self.assertNotIn('Traceback', error.getvalue())
+
+    def test_pin_nesting_limit_ignores_json_escaped_text(self):
+        pin = self.root / 'trusted-pin.json'
+        reference = 'refs/tags/fixture' + '\"' + '[' * 40
+        data = dict(schema_version=1, apk_cert_sha256='a' * 64,
+                    installer_cert_sha256='b' * 64, source_commit='c' * 40,
+                    source_ref=reference)
+        pin.write_text(json.dumps(data), encoding='utf-8')
+        self.assertEqual(verifier.read_pin(pin, self.root / 'downloads')[3], reference)
+
     def test_pin_rejects_same_download_folder_and_mixed_inputs(self):
         pin = self.root / 'untrusted-pin.json'
         pin.write_text('{}', encoding='utf-8')
