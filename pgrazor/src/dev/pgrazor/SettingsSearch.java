@@ -174,6 +174,8 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Evolve stages", "Try one or all available evolution stages.");
         put(DESCRIPTIONS, "Evolve applies to", "Apply evolution to selected species only or to every transfer.");
         put(DESCRIPTIONS, "Evolve species", "Choose the species to evolve before transferring.");
+        put(DESCRIPTIONS, "Card format preview", "Try a card layout with fictional data without changing the game display.");
+        put(DESCRIPTIONS, "Notification preview", "View sample alerts locally without sending anything.");
         put(DESCRIPTIONS, "Encounter IV display", "Show level, IVs and PvP rank on the catch screen.");
         put(DESCRIPTIONS, "Pokémon stats IV display", "Show IV details on the Pokémon stats screen.");
         put(DESCRIPTIONS, "Storage list IV display", "Show IV details in the Pokémon storage list.");
@@ -246,8 +248,8 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Lower resolution", "Draw the map and Pokémon at half resolution.");
         put(DESCRIPTIONS, "Limit to 20 FPS", "Cap the game at 20 frames per second.");
         put(DESCRIPTIONS, "Low graphics quality", "Turn off shadows, fog, reflections and other heavy effects.");
-        put(DESCRIPTIONS, "Accounts", "Switch, add or manage game accounts.");
-        put(DESCRIPTIONS, "Export / import settings", "Back up or restore every saved setting.");
+        put(DESCRIPTIONS, "Accounts", "Search, switch, add or manage saved profiles.");
+        put(DESCRIPTIONS, "Export / import settings", "Export a backup or review what will change before restoring it.");
         put(DESCRIPTIONS, "Run log / export", "Open the run log and export it as text.");
         put(DESCRIPTIONS, "Diagnostics", "Camera and catch or spin capture diagnostics.");
 
@@ -276,6 +278,8 @@ final class SettingsSearch {
         put(SYNONYMS, "Keep Great League PvP IVs", "pvp rank great league");
         put(SYNONYMS, "Keep Ultra League PvP IVs", "pvp rank ultra league");
         put(SYNONYMS, "Keep Master League PvP IVs", "pvp rank master league");
+        put(SYNONYMS, "Card format preview", "fictional card preset sample formatter layout");
+        put(SYNONYMS, "Notification preview", "sample alert message provenance privacy local");
         put(SYNONYMS, "Encounter IV display", "iv overlay catch screen stats");
         put(SYNONYMS, "Pokémon stats IV display", "iv overlay stats screen");
         put(SYNONYMS, "Storage list IV display", "iv overlay storage list");

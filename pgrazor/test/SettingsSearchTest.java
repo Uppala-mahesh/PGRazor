@@ -11,6 +11,7 @@ public final class SettingsSearchTest {
         matching();
         synonyms();
         emptyQueries();
+        localReviewTools();
         System.out.println("SettingsSearch: normalization, cleaning, ranking, synonyms, multi-token, category and empty states pass");
     }
 
@@ -90,6 +91,23 @@ public final class SettingsSearchTest {
         eq("Location spoofing", single(search.find("fake gps")));
         eq("Location spoofing", single(search.find("mock location")));
         eq("Dark theme", single(search.find("light mode")));
+    }
+
+    private static void localReviewTools() {
+        SettingsSearch catalogue = new SettingsSearch();
+        catalogue.add("Notification preview", "Interface", "Display & Performance", 6);
+        catalogue.add("Card format preview", "IV display", "Pokémon & Transfer", 2);
+        catalogue.add("Export / import settings", "Account & data", "Accounts & Backup", 7);
+        catalogue.add("Accounts", "Account & data", "Accounts & Backup", 7);
+        eq("Notification preview", single(catalogue.find("sample alert")));
+        eq("Card format preview", single(catalogue.find("fictional card preset")));
+        eq("Export / import settings", single(catalogue.find("review backup")));
+        eq("Accounts", single(catalogue.find("search profiles")));
+        String preview = LocalNotificationPreview.message();
+        eq("true", Boolean.toString(preview.startsWith("Sample only. Nothing is sent.")));
+        eq("true", Boolean.toString(preview.contains("Feed hint · Unverified")));
+        eq("true", Boolean.toString(preview.contains("Recorded result · Example")));
+        eq("true", Boolean.toString(preview.contains("Account and location details are not included.")));
     }
 
     private static void emptyQueries() {

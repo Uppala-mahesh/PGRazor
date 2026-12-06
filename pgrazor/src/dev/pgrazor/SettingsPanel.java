@@ -860,6 +860,10 @@ final class SettingsPanel {
         concealUsernameValue = button("Replacement name: " + Control.concealUsernameText()); look.addView(concealUsernameValue);
         concealUsernameValue.setOnClickListener(v -> editConcealUsernameText());
         concealUsernameValue.setEnabled(Control.concealUsername());  // dependent row: grayed out while the switch is off
+        launch(look, "Notification preview", () -> new AlertDialog.Builder(dialogContext())
+            .setTitle("Notification preview")
+            .setMessage(LocalNotificationPreview.message())
+            .setPositiveButton("Close", null).show());
 
         LinearLayout battery = group(page, "Battery usage");
         caption(battery, "Lower graphics to save battery and keep the phone cooler. Each turns back to the game's own setting when switched off.");
