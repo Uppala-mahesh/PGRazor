@@ -1,0 +1,115 @@
+package dev.pgrazor;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.app.Application;
+import android.content.Intent;
+import android.net.Uri;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.TextView;
+import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.util.function.BooleanSupplier;
+import org.json.JSONObject;
+
+public final class SettingsBackupPreviewTest {
+    private static final String LABEL="privateFavorite";
+    private static final String VALUE="PrivateReplacement";
+    private static final String PRIVATE_COORD="17.12345";
+    private static final String FILE_META="private-backup-metadata";
+    private static int importsAtChoose;
+
+    private static void require(boolean condition,String description){
+        if(!condition)throw new AssertionError(description);
+    }
+    private static void await(BooleanSupplier predicate)throws Exception{
+        long stop=System.nanoTime()+3_000_000_000L;
+        while(!predicate.getAsBoolean()&&System.nanoTime()<stop)Thread.sleep(5);
+        require(predicate.getAsBoolean(),"Asynchronous UI did not reach expected state");
+    }
+    private static boolean hasText(View view,String text){
+        if(view instanceof TextView&&((TextView)view).getText().toString().contains(text))return true;
+        if(view instanceof ViewGroup){
+            ViewGroup group=(ViewGroup)view;
+            for(int i=0;i<group.getChildCount();i++)if(hasText(group.getChildAt(i),text))return true;
+        }
+        return false;
+    }
+    private static byte[] valid(String replacement)throws Exception{
+        JSONObject doc=new JSONObject().put("format","PGRazor settings").put("version",1).put("speedKmh",3)
+            .put("privateMetadata",FILE_META)
+            .put("settings",new JSONObject().put("darkTheme","true").put("concealUsernameText",replacement))
+            .put("preferences",new JSONObject()
+                .put("pgrazor-map",new JSONObject().put("Stops",true))
+                .put("pgrazor-saved-places-v1",new JSONObject().put("places",
+                    "[{\"id\":\"privateId\",\"name\":\""+LABEL+"\",\"latitude\":"+PRIVATE_COORD+",\"longitude\":12}]")));
+        return doc.toString().getBytes(StandardCharsets.UTF_8);
+    }
+    private static void choose(SettingsBackup flow,Application app,byte[] bytes){
+        importsAtChoose=Control.imports.get();
+        AlertDialog.latest=null;app.resolver.supplied=bytes;
+        flow.result(72,Activity.RESULT_OK,new Intent().setData(Uri.fromFile(new File("fixture"))));
+    }
+    private static AlertDialog review()throws Exception{
+        await(()->AlertDialog.latest!=null||Control.imports.get()>importsAtChoose);
+        AlertDialog shown=AlertDialog.latest;
+        require(shown!=null,"A selected backup was imported before review");
+        require("Review settings import".equals(shown.title),"Wrong confirmation dialog");
+        return shown;
+    }
+    public static void main(String[] args)throws Exception{
+        Application app=new Application();
+        SettingsBackup flow=new SettingsBackup(app);flow.show();
+        choose(flow,app,valid(VALUE));
+        AlertDialog shown=review();
+        require(shown.message.contains("Settings entries: 2")&&shown.message.contains("Map preferences: 1")
+            &&shown.message.contains("Favorites: 1"),"Counts not shown");
+        for(String privateText:new String[]{LABEL,VALUE,PRIVATE_COORD,FILE_META,"privateId","private-current-id","darkTheme"})
+            require(!shown.message.contains(privateText),"Preview leaked a fixture value or key");
+        require(Control.exports.get()==0&&Control.imports.get()==0&&AccountProfiles.edits.get()==0,
+            "Preview must not snapshot or mutate settings");
+        shown.negative.onClick(shown,0);
+        await(()->hasText(app.body,"Import cancelled."));
+        require(Control.exports.get()==0&&Control.imports.get()==0&&AccountProfiles.edits.get()==0,"Cancel mutated state");
+
+        choose(flow,app,valid(VALUE));
+        shown=review();
+        shown.cancel.onCancel(shown);
+        await(()->hasText(app.body,"Import cancelled."));
+        require(Control.exports.get()==0&&Control.imports.get()==0&&AccountProfiles.edits.get()==0,"Back cancellation mutated state");
+
+        choose(flow,app,valid(VALUE));
+        shown=review();
+        AccountProfiles.current="other-profile";
+        shown.positive.onClick(shown,0);
+        await(()->hasText(app.body,"settings owner changed"));
+        require(Control.exports.get()==0&&Control.imports.get()==0&&AccountProfiles.edits.get()==0,"Wrong-profile import mutated state");
+
+        choose(flow,app,("{\"format\":\""+FILE_META+"\"}").getBytes(StandardCharsets.UTF_8));
+        await(()->hasText(app.body,"Cannot review this backup"));
+        require(AlertDialog.latest==null&&Control.imports.get()==0&&AccountProfiles.edits.get()==0
+            &&!hasText(app.body,FILE_META),"Malformed backup was shown, applied, or echoed");
+
+        String trailing=new String(valid(VALUE),StandardCharsets.UTF_8)+" "+FILE_META;
+        choose(flow,app,trailing.getBytes(StandardCharsets.UTF_8));
+        await(()->hasText(app.body,"Cannot review this backup"));
+        require(AlertDialog.latest==null&&Control.imports.get()==0,"Trailing malformed input reached review");
+
+        choose(flow,app,valid(VALUE));
+        shown=review();
+        app.resolver.supplied=valid("UnreviewedReplacement");
+        int reads=app.resolver.opens.get();
+        shown.positive.onClick(shown,0);
+        await(()->hasText(app.body,"Settings restored."));
+        require(app.resolver.opens.get()==reads,"Confirmation reopened the backup URI");
+        require(Control.imports.get()==1&&AccountProfiles.edits.get()==2
+            &&VALUE.equals(Control.last.getProperty("concealUsernameText")),"Import differs from reviewed snapshot");
+        Control.durability=false;
+        choose(flow,app,valid(VALUE));
+        shown=review();shown.positive.onClick(shown,0);
+        await(()->hasText(app.body,"Disk durability isn’t confirmed yet"));
+        require(Control.imports.get()==2&&AccountProfiles.edits.get()==4,"Committed-but-unconfirmed path rolled back");
+        System.out.println("PASS synthetic settings backup review, cancellation, validation, target drift, one-read confirmation");
+    }
+}
