@@ -5,9 +5,13 @@ feed requests, or feed refresh behavior.
 
 | Tool | Where to find it | Default and fallback |
 | --- | --- | --- |
-| Search accounts | Open **Accounts**. **Search accounts** appears when more than five profiles are listed. | With five or fewer profiles, the original list is shown without a search field. Clear the field to restore the original list order. |
+| Search accounts | Open **Accounts**. **Search accounts** appears when more than five profiles are listed. | With five or fewer profiles, the original list is shown without a search field. The match count updates as you type; **Clear search** restores the original list order without a reload. |
 | Card format preview | Open **Settings → Pokémon & Transfer → IV display → Card format preview**. | Customization is off until enabled and saved. The preview uses fictional sample data and falls back to Standard when disabled or the saved format is unknown. It never changes the in-game IV display. |
 | Two-pane preview | In the **PoGoCoordinates** feed, enable **Two-pane preview**, then choose **Compare loaded results**. | Off by default. The original feed remains available. A window narrower than 600 dp or no loaded rows uses the original single list. |
+
+On settings import, the selected file is read and validated once. The review
+shows counts and affected sections, not saved values or account identifiers.
+Cancel leaves controls unchanged; confirmation applies the reviewed copy only.
 
 Account search matches a folded, whitespace-normalized substring of the
 saved display label. The active profile keeps its **(current)** marker in
