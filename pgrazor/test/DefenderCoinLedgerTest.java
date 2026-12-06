@@ -1,0 +1,71 @@
+package dev.pgrazor;
+
+import java.io.*;
+import java.time.*;
+
+public final class DefenderCoinLedgerTest {
+    private static final ZoneId ZONE=ZoneId.of("Asia/Kolkata");
+    private static final Instant START=Instant.parse("2026-12-07T09:00:00Z");
+    private static Instant plus(long minutes){return START.plus(Duration.ofMinutes(minutes));}
+    private static void check(boolean ok,String what){if(!ok)throw new AssertionError(what);}
+    private static void coins(long minutes,int expected){
+        check(DefenderCoinLedger.estimate(START,plus(minutes))==expected,"minutes="+minutes);
+    }
+    public static void main(String[] args) throws Exception {
+        coins(0,0); coins(9,0); coins(10,1); coins(499,49); coins(500,50); coins(1200,50);
+
+        DefenderCoinLedger ledger=new DefenderCoinLedger();
+        DefenderCoinLedger.Entry first=ledger.add("Library",START);
+        DefenderCoinLedger.Entry second=ledger.add("Park",START);
+        DefenderCoinLedger.Entry third=ledger.add("Hall",START);
+        check(ledger.summary(START,ZONE).contains("estimated ripe by the end of today"),"upcoming same-day notice");
+        check(first.state(plus(499)) == DefenderCoinLedger.State.DEFENDING,"before threshold");
+        check(first.state(plus(500)) == DefenderCoinLedger.State.RIPE,"at threshold");
+        check(ledger.ripeCount(plus(500))==3,"multiple ripe warning");
+        check(ledger.summary(plus(500),ZONE).contains("share the same daily cap"),"warning text");
+        ledger.markReturned(first.id,plus(500),ZONE);
+        check(first.state(plus(500)) == DefenderCoinLedger.State.RETURNED,"mark returned");
+        check(ledger.today(plus(500),ZONE)==50,"cap reached");
+        check(ledger.summary(plus(500),ZONE).contains("No additional coins"),"cap notice");
+        ledger.markReturned(second.id,plus(501),ZONE);
+        check(ledger.today(plus(501),ZONE)==50 && ledger.entries().size()==3,"cap does not block recording");
+
+        Instant midnight=LocalDate.of(2026,12,8).atStartOfDay(ZONE).toInstant();
+        check(ledger.today(midnight.minusSeconds(1),ZONE)==50,"previous day");
+        check(ledger.today(midnight,ZONE)==0,"local midnight rollover");
+        ledger.markReturned(third.id,midnight,ZONE);
+        check(ledger.today(midnight,ZONE)==50,"return day earns estimate");
+        ledger.resetToday(midnight,ZONE);
+        check(ledger.today(midnight,ZONE)==0 && ledger.entries().size()==3,"reset leaves history");
+        DefenderCoinLedger.Entry fourth=ledger.add("Market",START);
+        ledger.markReturned(fourth.id,midnight,ZONE);
+        check(ledger.today(midnight,ZONE)==50,"same time return after reset still counts");
+
+        DefenderCoinLedger pruned=new DefenderCoinLedger();
+        DefenderCoinLedger.Entry returned=pruned.add("Museum",START);
+        pruned.add("Still defending",START);
+        pruned.markReturned(returned.id,plus(500),ZONE);
+        check(!pruned.prune(plus(500).plus(Duration.ofDays(7)).minusSeconds(1)),"six days kept");
+        check(pruned.prune(plus(500).plus(Duration.ofDays(7))) && pruned.entries().size()==1,"seven days prune");
+        String copy=pruned.entries().get(0).copySummary(plus(600),ZONE);
+        check(copy.equals("Gym: Still defending\nStatus: Ripe estimate\nRipe estimate at: 2026-12-07 22:50 IST\nEstimated coins before daily cap: 50"),"copy format: "+copy);
+
+        ByteArrayOutputStream bytes=new ByteArrayOutputStream();
+        ledger.write(bytes);
+        DefenderCoinLedger restored=DefenderCoinLedger.read(new ByteArrayInputStream(bytes.toByteArray()));
+        check(restored.entries().size()==4 && restored.today(midnight,ZONE)==50,"restart round trip");
+        check(restored.entries().get(2).name.equals("Hall"),"order preserved");
+        try {
+            DefenderCoinLedger.read(new ByteArrayInputStream("v=wrong".getBytes("UTF-8")));
+            throw new AssertionError("invalid files must not load as empty");
+        } catch(IOException expected) {}
+        DefenderCoinLedger bounded=new DefenderCoinLedger();
+        for(int i=0;i<DefenderCoinLedger.MAX_ROWS;i++)bounded.add("Gym "+i,START);
+        try {
+            bounded.add("Extra gym",START);
+            throw new AssertionError("ledger must be bounded");
+        } catch(IllegalStateException expected) {}
+        check(bounded.entries().size()==DefenderCoinLedger.MAX_ROWS,"active entries are not silently evicted");
+        System.out.println("PASS: estimate, cap, midnight, reset, ripe notice, retention, copy, round trip");
+    }
+}
