@@ -83,6 +83,7 @@ public final class AccountsDialogSearchTest {
 
         input.setText("  aLpHa  ");
         order(dialog,"Alpha","Alphabet");
+        require(visible(dialog,"2 matches"),"Result count reflects visible profiles");
         require(visible(dialog,"Current account: Beta"),"Filtered-out current account still identified");
         require(visible(dialog,"Add account"),"Add action remains visible during search");
         input.setText("Beta");
@@ -95,7 +96,16 @@ public final class AccountsDialogSearchTest {
         require(visible(dialog,"No saved accounts match “no-such-account”."),"Query-specific empty state");
         require(visible(dialog,"Current account: Beta"),"Current account stays visible in empty state");
 
-        input.setText("");
+        Button clear=null;
+        for(View v:flatten(dialog.content)){
+            if(v instanceof Button&&v.isShown()&&"Clear search".contentEquals(((Button)v).getText())){
+                clear=(Button)v;
+                break;
+            }
+        }
+        require(clear!=null&&clear.performClick(),"A visible Clear search action restores the list");
+        require(!clear.isShown(),"Clear is hidden when the field is empty");
+        require(input.getText().length()==0,"Clear empties the field in place");
         order(dialog,labels);
         require(!visible(dialog,"No saved accounts match “no-such-account”."),"Empty-state message clears");
         require(!visible(dialog,"Current account: Beta"),"Filtered-out marker clears");
