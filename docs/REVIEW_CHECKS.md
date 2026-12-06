@@ -13,7 +13,7 @@ network access at runtime, credentials, signing tools, or deployment setup.
 
 The gate reports each required suite:
 
-- UI: saved-account search, local read-only feed panes, IV-card preview, and the host Control checks.
+- UI: saved-account search, manual Defender Bonus ledger, local read-only feed panes, IV-card preview, and the host Control checks.
 - Settings and privacy: counts-only restore review, write/rollback fixtures, diagnostic projections, and exported-log safety.
 - Release: bundle structure, independent verifier, and device-claim evidence
   validation with synthetic files. Signature and provenance commands are mocked.

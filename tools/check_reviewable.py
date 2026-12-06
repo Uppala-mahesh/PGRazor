@@ -17,6 +17,7 @@ class Check:
 CHECKS = (
     Check('UI / settings search and notification preview', 'pgrazor/test/test_settings_search_java.py', 1),
     Check('UI / saved-account search', 'pgrazor/test/test_accounts_dialog_java.py', 1),
+    Check('UI / manual Defender Bonus ledger', 'pgrazor/test/test_defender_coin_ledger_java.py', 1),
     Check('UI / local feed panes', 'pgrazor/test/test_feed_panes_java.py', 1),
     Check('UI / IV card preview', 'pgrazor/test/test_iv_card_preview_java.py', 1),
     Check('UI / Control integration', 'pgrazor/test/test_control_java.py', 1),
