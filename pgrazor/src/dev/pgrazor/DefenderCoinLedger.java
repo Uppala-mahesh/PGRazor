@@ -26,7 +26,7 @@ final class DefenderCoinLedger {
         Entry(UUID id,String name,Instant deployed){
             this.id=id;
             this.name=checkedName(name);
-            this.deployed=Objects.requireNonNull(deployed);
+            this.deployed=checkedInstant(deployed);
         }
         Instant ripeAt(){return deployed.plus(RIPE);}
         Instant returnedAt(){return returned;}
@@ -51,6 +51,14 @@ final class DefenderCoinLedger {
         if(end.isBefore(start))return 0;
         return (int)Math.min(CAP,Duration.between(start,end).toMinutes()/10);
     }
+    private static Instant checkedInstant(Instant timestamp){
+        // Android's device clock is expressed in epoch milliseconds. Instant can
+        // parse much larger values, which can overflow display or ripeAt().
+        Objects.requireNonNull(timestamp);
+        try{timestamp.toEpochMilli();}
+        catch(ArithmeticException error){throw new IllegalArgumentException("Ledger timestamp is outside device clock range.",error);}
+        return timestamp;
+    }
     private static String checkedName(String raw){
         String name=Objects.requireNonNull(raw).trim();
         if(name.isEmpty()||name.length()>80||name.codePoints().anyMatch(Character::isISOControl))
@@ -68,6 +76,7 @@ final class DefenderCoinLedger {
     void markReturned(UUID id,Instant when,ZoneId zone){
         for(Entry entry:entries)if(entry.id.equals(id)){
             if(entry.returned!=null)return;
+            checkedInstant(when);
             if(when.isBefore(entry.deployed))throw new IllegalArgumentException("Return time can’t be before deployment.");
             entry.returned=when;
             entry.returnDay=when.atZone(zone).toLocalDate();
@@ -158,7 +167,7 @@ final class DefenderCoinLedger {
                 if(!ids.add(id))throw new IllegalArgumentException();
                 Entry e=new Entry(id,p.getProperty(k+"name"),Instant.parse(p.getProperty(k+"deployed")));
                 if(p.containsKey(k+"returned")){
-                    e.returned=Instant.parse(p.getProperty(k+"returned"));
+                    e.returned=checkedInstant(Instant.parse(p.getProperty(k+"returned")));
                     e.returnDay=LocalDate.parse(p.getProperty(k+"day"));
                     e.returnSerial=Long.parseLong(p.getProperty(k+"serial"));
                     if(e.returned.isBefore(e.deployed)||e.returnSerial<1||e.returnSerial>ledger.serial||!returns.add(e.returnSerial))

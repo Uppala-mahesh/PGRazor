@@ -59,6 +59,31 @@ public final class DefenderCoinLedgerTest {
             DefenderCoinLedger.read(new ByteArrayInputStream("v=wrong".getBytes("UTF-8")));
             throw new AssertionError("invalid files must not load as empty");
         } catch(IOException expected) {}
+        for(String field:new String[]{"e.0.deployed","e.0.returned"}){
+            java.util.Properties badTime=new java.util.Properties();
+            badTime.load(new ByteArrayInputStream(bytes.toByteArray()));
+            if(field.endsWith("deployed")){
+                // The defending row has no return to catch this by ordering alone.
+                badTime.remove("e.0.returned");
+                badTime.remove("e.0.day");
+                badTime.remove("e.0.serial");
+            }
+            badTime.setProperty(field,Instant.MAX.toString());
+            ByteArrayOutputStream broken=new ByteArrayOutputStream();
+            badTime.store(broken,"synthetic corrupt timestamp");
+            try{
+                DefenderCoinLedger.read(new ByteArrayInputStream(broken.toByteArray()));
+                throw new AssertionError("Out-of-range saved timestamp must be rejected before display: "+field);
+            }catch(IOException expected){}
+        }
+        try{
+            ledger.add("Test",Instant.MIN);
+            throw new AssertionError("Out-of-range new deployment must not reach storage");
+        }catch(IllegalArgumentException expected){}
+        try{
+            pruned.markReturned(pruned.entries().get(0).id,Instant.MAX,ZONE);
+            throw new AssertionError("Out-of-range new return must not reach storage");
+        }catch(IllegalArgumentException expected){}
         DefenderCoinLedger bounded=new DefenderCoinLedger();
         for(int i=0;i<DefenderCoinLedger.MAX_ROWS;i++)bounded.add("Gym "+i,START);
         try {
