@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Android release device smoke report",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "source_commit", "artifacts"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "source_commit": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
+    "artifacts": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "dependentRequired": {
+        "PGRazor-Root.apk": ["PGRazor-Root-module.zip"],
+        "PGRazor-Root-module.zip": ["PGRazor-Root.apk"]
+      },
+      "properties": {
+        "PGRazor.apk": {"$ref": "#/$defs/apk"},
+        "PGRazor-Root.apk": {"$ref": "#/$defs/apk"},
+        "PGRazor-Root-module.zip": {"$ref": "#/$defs/module"}
+      }
+    }
+  },
+  "$defs": {
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "apk": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sha256", "checks"],
+      "properties": {
+        "sha256": {"$ref": "#/$defs/sha256"},
+        "checks": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["install", "cold_start", "clean_exit"],
+          "properties": {
+            "install": {"const": "pass"},
+            "cold_start": {"const": "pass"},
+            "clean_exit": {"const": "pass"}
+          }
+        }
+      }
+    },
+    "module": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sha256", "checks"],
+      "properties": {
+        "sha256": {"$ref": "#/$defs/sha256"},
+        "checks": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["install", "boot", "clean_disable"],
+          "properties": {
+            "install": {"const": "pass"},
+            "boot": {"const": "pass"},
+            "clean_disable": {"const": "pass"}
+          }
+        }
+      }
+    }
+  }
+}

@@ -5,6 +5,9 @@ import json
 from pathlib import Path
 import zipfile
 
+from device_smoke_report import verify_claims
+from release_validation_json import load_object
+
 
 DOWNLOADS = ('PGRazor.apk', 'PGRazor-Root.apk', 'PGRazor-Root-module.zip')
 
@@ -14,7 +17,7 @@ def digest(path):
         return hashlib.file_digest(stream, 'sha256').hexdigest()
 
 
-def verify(folder, tag):
+def verify(folder, tag, *, device_smoke_report=None, expected_source_commit=None):
     folder = Path(folder)
     for name in (*DOWNLOADS, 'build-info.json', 'root-build-info.json', 'SHA256SUMS.txt'):
         if not (folder / name).is_file() or not (folder / name).stat().st_size:
@@ -28,8 +31,8 @@ def verify(folder, tag):
     actual = {name: digest(folder / name) for name in DOWNLOADS}
     if checksums != actual:
         raise ValueError('Release checksums do not match the three downloads')
-    normal = json.loads((folder / 'build-info.json').read_text(encoding='utf-8'))
-    root = json.loads((folder / 'root-build-info.json').read_text(encoding='utf-8'))
+    normal = load_object(folder / 'build-info.json')
+    root = load_object(folder / 'root-build-info.json')
     if (normal['apk_sha256'] != actual[DOWNLOADS[0]] or
             root['installer_sha256'] != actual[DOWNLOADS[1]] or
             root['module_sha256'] != actual[DOWNLOADS[2]]):
@@ -55,6 +58,8 @@ def verify(folder, tag):
         with installer.open(embedded[0]) as stream:
             if hashlib.file_digest(stream, 'sha256').hexdigest() != actual[DOWNLOADS[2]]:
                 raise ValueError('Installer embeds a different module from the published ZIP')
+    verify_claims(folder, device_smoke_report, expected_source_commit, actual,
+                  ((normal, DOWNLOADS[:1]), (root, DOWNLOADS[1:])))
     return actual
 
 
@@ -62,6 +67,13 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('folder', type=Path)
     parser.add_argument('--tag', required=True)
+    parser.add_argument('--device-smoke-report', type=Path)
+    parser.add_argument('--expected-source-commit')
     args = parser.parse_args()
-    for name, checksum in verify(args.folder, args.tag).items():
+    try:
+        checksums = verify(args.folder, args.tag, device_smoke_report=args.device_smoke_report,
+                           expected_source_commit=args.expected_source_commit)
+    except (ValueError, OSError, zipfile.BadZipFile) as exc:
+        parser.exit(1, f'Release verification failed: {exc}\n')
+    for name, checksum in checksums.items():
         print(checksum + '  ' + name)

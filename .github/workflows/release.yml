@@ -136,6 +136,39 @@ jobs:
           $tempRoot = [IO.Path]::GetFullPath($env:RUNNER_TEMP).TrimEnd('\') + '\'
           if (!$keyPath.StartsWith($tempRoot, [StringComparison]::OrdinalIgnoreCase)) { throw 'Key is outside runner temp' }
           if (Test-Path -LiteralPath $keyPath) { Remove-Item -LiteralPath $keyPath }
+  attest:
+    name: Attest existing Android release artifacts
+    needs: build
+    if: github.repository == 'jpitty03/PGRazor' && github.ref_protected && inputs.publish == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - name: Download immutable artifact from this run
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: PGRazor-android
+          path: attest-input
+      - name: Require all three release subjects
+        shell: bash
+        run: |
+          for name in PGRazor.apk PGRazor-Root.apk PGRazor-Root-module.zip; do
+            file="attest-input/$name"
+            if [[ ! -f "$file" || ! -s "$file" || -L "$file" ]]; then
+              printf 'Missing, empty, or invalid attestation subject: %s\n' "$name" >&2
+              exit 1
+            fi
+          done
+      - name: Generate build provenance without publishing release assets
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: |
+            attest-input/PGRazor.apk
+            attest-input/PGRazor-Root.apk
+            attest-input/PGRazor-Root-module.zip
   release:
     needs: build
     if: inputs.publish == true
