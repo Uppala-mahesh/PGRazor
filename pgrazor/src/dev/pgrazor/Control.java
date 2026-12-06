@@ -480,6 +480,9 @@ public final class Control {
         Thread thread = new Thread(task, "pgrazor-settings-writer"); thread.setDaemon(true); thread.start();
     };
     private static SettingsWriter settingsWriter;
+    private static AtomicFile pendingSettingsTarget;
+    private static SettingsWriter pendingSettingsWriter;
+    private static final AtomicBoolean settingsDurabilityReported=new AtomicBoolean();
     // Explicit export/import block until durable; a shorter bound keeps a background flush from stalling.
     private static final long SETTINGS_FLUSH_MS = 5000, SETTINGS_BACKGROUND_FLUSH_MS = 1000;
     public static void embedded(String status) {
@@ -1091,8 +1094,8 @@ public final class Control {
             File dir = new File(app.getFilesDir(), "pgrazor-logs");
             if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("Cannot create log folder");
             logFile = new File(dir, new SimpleDateFormat("yyyyMMdd-HHmmss-SSS", Locale.US).format(new Date()) + ".txt");
-            log = new PrintWriter(new FileOutputStream(logFile), true);
-        } catch (IOException error) { Log.e("PGRazor", "File logging unavailable", error); }
+            log = openDiagnosticLog(logFile);
+        } catch (IOException error) { diagnosticIoUnavailable(); }
         // Recover recent run tails after a crash without changing or deleting private originals.
         new Thread(() -> recoverRunLogs(app),"pgrazor-log-recovery").start();
         event("session-start", connection);
@@ -1199,6 +1202,7 @@ public final class Control {
         // Best effort: give any queued settings a bounded window to reach disk before a possible kill.
         // Writes already run off-thread, so this only waits briefly; failures are logged, never thrown.
         try { flushSettings(SETTINGS_BACKGROUND_FLUSH_MS); }
+        catch (SettingsWriter.CommittedButUnconfirmed pending) { /* Writer reports once per failure streak. */ }
         catch (IOException pending) { event("settings-save-error",pending.toString()); }
     }
     private static void restoreRuntime(String reason) {
@@ -1341,7 +1345,7 @@ public final class Control {
                 settingsFile=new AtomicFile(AccountProfiles.file(app,"pgrazor-settings-v1.properties"));
                 final AtomicFile target=settingsFile;
                 settingsWriter=new SettingsWriter(settingsIo,snapshot->writeSettings(target,snapshot),
-                                                  error->event("settings-save-error",error.toString()));
+                                                  Control::reportSettingsFailure);
             }
             // A reload must reflect every queued write for this file, never a half-finished one.
             try { settingsWriter.flush(SETTINGS_FLUSH_MS); }
@@ -1512,7 +1516,7 @@ public final class Control {
             return p;
         }
     }
-    static void importSettings(Application app,Properties incoming,double speed) throws IOException {
+    static boolean importSettings(Application app,Properties incoming,double speed) throws IOException {
         synchronized(stateLock) {
             // exportSettings drained every queued write; holding stateLock blocks new submissions, so the
             // atomic replacement below cannot race the background writer for this destination.
@@ -1522,11 +1526,12 @@ public final class Control {
             if(incoming.containsKey("transferProtect")&&!incoming.containsKey("transferProtectSplit"))merged.remove("transferProtectSplit");
             if(incoming.containsKey("transferProtect")&&!incoming.containsKey("transferProtectShadow"))merged.remove("transferProtectShadow");
             if(incoming.containsKey("transferProtect")&&!incoming.containsKey("transferProtectMax"))merged.remove("transferProtectMax");
-            FileOutputStream out=null;
-            try{out=settingsFile.startWrite();merged.store(out,"PGRazor settings");settingsFile.finishWrite(out);out=null;}
-            finally{if(out!=null)settingsFile.failWrite(out);}
+            boolean durable=true;
+            try { settingsWriter.writeExclusive(merged); }
+            catch(SettingsWriter.CommittedButUnconfirmed pending){durable=false;}
             loadSettings(app); // Restores preferences and explicitly leaves VGP off.
             engine.stop();engine.speed(speed);mapTapEpoch++;restoreRuntime("settings-import");saveState(); // Keep current coordinates; never resume a route.
+            return durable;
         }
     }
     // Capture current preferences under stateLock; serialization and AtomicFile IO run off the main thread.
@@ -1588,11 +1593,16 @@ public final class Control {
         p.setProperty("mapTap",String.valueOf(mapTapMode));
         return p;
     }
+    private static void reportSettingsFailure(IOException error) {
+        if(error instanceof SettingsWriter.CommittedButUnconfirmed) {
+            if(settingsDurabilityReported.compareAndSet(false,true))event("settings-durability-unconfirmed",null);
+        } else event("settings-save-error",null);
+    }
     /** Writer sink: serializes to the captured AtomicFile off-thread, rolling back on failure. Never takes stateLock. */
     private static void writeSettings(AtomicFile file,Properties snapshot) throws IOException {
-        FileOutputStream out=null;
-        try { out=file.startWrite(); snapshot.store(out,"PGRazor settings"); file.finishWrite(out); out=null; }
-        finally { if(out!=null)file.failWrite(out); }
+        SettingsDirectory parent = new SettingsDirectory(file.getBaseFile().getAbsoluteFile().getParentFile());
+        SettingsWriter.writeAtomically(snapshot,file::startWrite,file::finishWrite,file::failWrite,file::openRead,
+            ()->{parent.sync(); settingsDurabilityReported.set(false);});
     }
     /**
      * Points this session's settings at another file, first writing the current settings there. Used when
@@ -1603,11 +1613,17 @@ public final class Control {
         synchronized(stateLock) {
             if(settingsFile==null)throw new IOException("Settings are not ready");
             settingsWriter.flush(SETTINGS_FLUSH_MS);
-            final AtomicFile next=new AtomicFile(file);
-            writeSettings(next,settingsSnapshot());
-            settingsFile=next;
-            settingsWriter=new SettingsWriter(settingsIo,snapshot->writeSettings(next,snapshot),
-                                              error->event("settings-save-error",error.toString()));
+            if(pendingSettingsTarget==null || !pendingSettingsTarget.getBaseFile().equals(file)){
+                final AtomicFile next=new AtomicFile(file);
+                pendingSettingsTarget=next;
+                pendingSettingsWriter=new SettingsWriter(settingsIo,snapshot->writeSettings(next,snapshot),
+                                                         Control::reportSettingsFailure);
+            }
+            pendingSettingsWriter.writeExclusive(settingsSnapshot());
+            settingsFile=pendingSettingsTarget;
+            settingsWriter=pendingSettingsWriter;
+            pendingSettingsTarget=null;
+            pendingSettingsWriter=null;
         }
     }
     /**
@@ -1771,21 +1787,23 @@ public final class Control {
         }
         if("runtime-gates".equals(kind)||"state-activation".equals(kind)||"panel-closed".equals(kind)||"disconnected".equals(kind)||"heartbeat-expired".equals(kind))
             detail+="; foreground="+foreground+" backendReady="+backendReady+" connected="+connected()+" accountAllowed="+AccountProfiles.allowed();
+        boolean retainForRotation=kind!=null&&retainLogContext(kind);
+        String message=DiagnosticPrivacy.info(kind,detail,retainForRotation);
+        String debug=DiagnosticPrivacy.debug(kind,detail,Log.isLoggable("PGRazor",Log.DEBUG));
+        if(debug!=null)Log.d("PGRazor",debug); // Never persisted, even when explicitly enabled.
         synchronized (logLock) {
-            String line = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSSXXX", Locale.US).format(new Date()) + " [" + kind + "] " + detail;
+            String line = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSSXXX", Locale.US).format(new Date())+" "+message;
             byte[] encoded=(line+"\n").getBytes(StandardCharsets.UTF_8);
-            // Apply the same bound to logcat and disk before deciding whether to rotate.
-            if(encoded.length>65536){line=line.substring(0,Math.min(line.length(),16000))+" [truncated]";encoded=(line+"\n").getBytes(StandardCharsets.UTF_8);}
-            if(retainLogContext(kind))logContext.put(kind,line.substring(0,Math.min(line.length(),2048)));
+            if(retainForRotation)logContext.put(kind,line);
             String eggKey=eggLogContextKey(kind,detail);
-            if(eggKey!=null)logContext.put(eggKey,line.substring(0,Math.min(line.length(),2048)));
+            if(eggKey!=null)logContext.put(eggKey,line);
             Log.i("PGRazor", line);
             if (log != null && !interactionMetadataRow(kind,detail)) {
                 try {
                     if(logBytes+encoded.length>1048576L){
                         log.close();
                         logFile=new File(logFile.getParentFile(),new SimpleDateFormat("yyyyMMdd-HHmmss-SSS",Locale.US).format(new Date())+"-"+(++logSegment)+".txt");
-                        log=new PrintWriter(new FileOutputStream(logFile),true);logBytes=0;
+                        log=openDiagnosticLog(logFile);
                         for(String retained:logContext.values()) {
                             String contextLine="[retained-context] "+retained;
                             log.println(contextLine);logBytes+=(contextLine+"\n").getBytes(StandardCharsets.UTF_8).length;
@@ -1794,7 +1812,7 @@ public final class Control {
                     }
                     log.println(line);logBytes+=encoded.length;
                     if(log.checkError()){log.close();throw new IOException("File logging write failed");}
-                }catch(IOException error){log=null;Log.e("PGRazor","File logging unavailable",error);}
+                }catch(IOException error){log=null;diagnosticIoUnavailable();}
             }
         }
     }
@@ -1803,6 +1821,17 @@ public final class Control {
     private static boolean interactionMetadataRow(String kind,String detail) {
         return "interaction-probe".equals(kind)&&detail!=null&&(detail.startsWith("{\"type\":\"class\"")
             ||detail.startsWith("{\"type\":\"field\"")||detail.startsWith("{\"type\":\"method\""));
+    }
+    private static PrintWriter openDiagnosticLog(File target) throws IOException {
+        PrintWriter writer = new PrintWriter(new FileOutputStream(target),true);
+        writer.println(DiagnosticPrivacy.HEADER);
+        if(writer.checkError()) { writer.close(); throw new IOException("Cannot initialize diagnostic log"); }
+        logBytes=(DiagnosticPrivacy.HEADER+"\n").getBytes(StandardCharsets.UTF_8).length;
+        return writer;
+    }
+    private static void diagnosticIoUnavailable() {
+        // Do not pass a Throwable originating from file I/O; messages may contain private paths.
+        Log.e("PGRazor","File logging unavailable",null);
     }
     private static void pruneLogs(File directory,File active,int keep) {
         File[] files=directory.listFiles((dir,name)->name.matches("[0-9]{8}-[0-9]{6}-[0-9]{3}(-[0-9]+)?\\.txt"));
@@ -1822,17 +1851,20 @@ public final class Control {
             int count=0;
             for(File source:files){
                 if(source.equals(logFile))continue;
-                if(count++>=6)break;
-                try(RandomAccessFile in=new RandomAccessFile(source,"r");FileOutputStream out=new FileOutputStream(new File(destination,source.getName()))){
+                if(count>=6)break;
+                try(RandomAccessFile in=new RandomAccessFile(source,"r")){
+                    // Pre-v2 files may contain private data; never copy them to external storage.
+                    byte[] header=new byte[DiagnosticPrivacy.HEADER.length()];
+                    if(in.length()<header.length)continue;
+                    in.readFully(header);
+                    if(!DiagnosticPrivacy.HEADER.equals(new String(header,StandardCharsets.UTF_8)))continue;
+                    int next=in.read();
+                    if(next!='\n' && !(next=='\r' && in.read()=='\n'))continue;
+                    count++;
                     long remaining=Math.min(in.length(),524288L);in.seek(in.length()-remaining);
-                    byte[] buffer=new byte[8192];
-                    while(remaining>0){int n=in.read(buffer,0,(int)Math.min(buffer.length,remaining));if(n<0)break;out.write(buffer,0,n);remaining-=n;}
-                }
-                // Bound retained legacy sessions after their recent tail is exported.
-                if(source.length()>1048576L){
-                    try(RandomAccessFile old=new RandomAccessFile(source,"rw")){
-                        byte[] tail=new byte[524288];old.seek(old.length()-tail.length);old.readFully(tail);
-                        old.seek(0);old.write(tail);old.setLength(tail.length);
+                    try(FileOutputStream out=new FileOutputStream(new File(destination,source.getName()))){
+                        byte[] buffer=new byte[8192];
+                        while(remaining>0){int n=in.read(buffer,0,(int)Math.min(buffer.length,remaining));if(n<0)break;out.write(buffer,0,n);remaining-=n;}
                     }
                 }
             }

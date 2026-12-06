@@ -13,7 +13,8 @@ public final class VgpControllerTest {
         field.setAccessible(true); field.setBoolean(null,value);
     }
     private static boolean logged(String kind,String detail) {
-        return android.util.Log.lines.stream().anyMatch(line->line.contains("["+kind+"] "+detail));
+        return android.util.Log.lines.stream().anyMatch(line->line.contains("["+kind+"] [details omitted]"))
+            && android.util.Log.lines.stream().noneMatch(line->line.contains("["+kind+"] "+detail));
     }
     public static void main(String[] args) throws Exception {
         // Overlay off: the feature cannot be active regardless of an enable request.
@@ -58,6 +59,7 @@ public final class VgpControllerTest {
         Control.setVgpEnabled(false);
         check(!Control.vgpEnabled(),"Explicit off");
         Cooldown.remaining=5000;
+        android.util.Log.lines.clear();
         Control.setVgpEnabled(true);
         check(!Control.vgpEnabled(),"Enable refused during live cooldown");
         check(Control.vgpStatus().equals("Cooldown active; tap VGP after it clears"),"Refusal reason shown");

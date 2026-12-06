@@ -55,8 +55,8 @@ public final class ControlQuickSummaryTest {
         MotionEngine.RouteProgress after=Control.engine.routeProgress();
         check(Control.engine.enabled && Control.engine.walking && after.total==original.total && after.visited==original.visited && after.remainingMeters==original.remainingMeters,"Feature calls preserve route and enabled state");
         check(Control.desiredEnabled()==desired,"Feature calls preserve saved location intent");
-        check(android.util.Log.lines.stream().anyMatch(line->line.contains("[quick-summary-setting] ON")),"Enable log emitted");
-        check(android.util.Log.lines.stream().anyMatch(line->line.contains("Suspended; saved choice retained")),"Readiness-loss log emitted");
+        check(android.util.Log.lines.stream().anyMatch(line->line.contains("[quick-summary-setting] [details omitted]")),"Enable log emitted");
+        check(android.util.Log.lines.stream().noneMatch(line->line.contains("Suspended; saved choice retained")),"Readiness-loss payload remains private");
 
         Control.setQuickSummaryEnabled(true); Control.disconnect();
         check(!Control.quickSummaryReady() && Control.quickSummaryEnabled(),"Disconnect resets readiness and retains choice");
@@ -71,7 +71,7 @@ public final class ControlQuickSummaryTest {
         check(Control.quickSummaryAutoDismiss(),"Packaging mode survives summary configuration");
         check(Control.quickSummaryEnabled(),"Auto-dismiss configuration retains choice");
         Control.setQuickSummaryReady(true,"Ready"); Control.setQuickSummaryEnabled(false); Control.setQuickSummaryEnabled(true);
-        check(android.util.Log.lines.stream().anyMatch(line->line.contains("ON; summary and details auto-dismiss; new-species screens remain")),"Auto-dismiss enable log is accurate");
+        check(android.util.Log.lines.stream().noneMatch(line->line.contains("ON; summary and details auto-dismiss; new-species screens remain")),"Raw setting payload remains private");
         Control.embedded("Restarting auto-dismiss adapter");
         check(Control.quickSummaryAutoDismiss() && Control.quickSummaryEnabled(),"Readiness resets preserve mode and choice");
         Control.configureQuickSummaryAutoDismiss(false);

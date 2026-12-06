@@ -95,6 +95,10 @@ public class StrictMode {
     'android/util/Log.java': '''package android.util;
 public class Log {
  public static final java.util.List<String> lines=new java.util.ArrayList<>();
+ public static final int DEBUG=3;
+ public static boolean debugEnabled;
+ public static boolean isLoggable(String tag,int level){return debugEnabled && level==DEBUG;}
+ public static int d(String tag,String text){lines.add(text);return 0;}
  public static int i(String tag,String text){lines.add(text);return 0;}
  public static int w(String tag,String text){lines.add(text);return 0;}
  public static int e(String tag,String text,Throwable error){throw new AssertionError(text,error);}
@@ -102,9 +106,39 @@ public class Log {
     'android/util/AtomicFile.java': '''package android.util;
 public class AtomicFile {
  private final java.io.File file; public AtomicFile(java.io.File file){this.file=file;}
+ public java.io.File getBaseFile(){return file;}
  public java.io.FileOutputStream startWrite() throws java.io.IOException {return new java.io.FileOutputStream(file);}
  public java.io.FileInputStream openRead() throws java.io.IOException {return new java.io.FileInputStream(file);}
  public void finishWrite(java.io.FileOutputStream out){try{out.close();}catch(java.io.IOException e){throw new RuntimeException(e);}} public void failWrite(java.io.FileOutputStream out){}
+}''',
+    'android/system/ErrnoException.java': '''package android.system;
+public class ErrnoException extends Exception {}''',
+    'android/system/OsConstants.java': '''package android.system;
+public class OsConstants {
+ public static final int O_RDONLY=0,O_CLOEXEC=2;
+ public static boolean S_ISDIR(int mode){return (mode & 0170000)==0040000;}
+}''',
+    'android/system/StructStat.java': '''package android.system;
+public class StructStat {
+ public final long st_dev, st_ino;
+ public final int st_mode;
+ public StructStat(long dev,long inode,int mode){st_dev=dev;st_ino=inode;st_mode=mode;}
+}''',
+    'android/system/Os.java': '''package android.system;
+public class Os {
+ public static StructStat named=new StructStat(1,1,0040700), descriptor=named;
+ public static boolean failOpen,failSync,changeAfterSync;
+ public static int opened,synced,closed;
+ public static StructStat stat(String path)throws ErrnoException{return named;}
+ public static java.io.FileDescriptor open(String path,int flags,int mode)throws ErrnoException{
+   if(failOpen)throw new ErrnoException();opened++;return new java.io.FileDescriptor();
+ }
+ public static StructStat fstat(java.io.FileDescriptor file)throws ErrnoException{return descriptor;}
+ public static void fsync(java.io.FileDescriptor file)throws ErrnoException{
+   synced++;if(failSync)throw new ErrnoException();
+   if(changeAfterSync)named=new StructStat(named.st_dev,named.st_ino+1,named.st_mode);
+ }
+ public static void close(java.io.FileDescriptor file)throws ErrnoException{closed++;}
 }''',
     'android/os/Build.java': '''package android.os;
 public class Build {public static class VERSION {public static final int SDK_INT=34;}}''',
@@ -274,10 +308,10 @@ class ControlJavaTests(unittest.TestCase):
                 source.write_text(text, encoding='utf-8')
                 sources.append(source)
             sources.extend(ROOT / 'src/dev/pgrazor' / name for name in (
-                'Control.java', 'MapCatchStatus.java', 'MotionEngine.java', 'LocationState.java', 'GameRoutesController.java',
+                'Control.java', 'DiagnosticPrivacy.java', 'MapCatchStatus.java', 'MotionEngine.java', 'LocationState.java', 'GameRoutesController.java',
                 'CameraHeadingState.java', 'CameraSteering.java', 'JoystickVisibilityState.java',
                 'BerryPriority.java', 'MapTapSequence.java', 'CooldownState.java',
-                'VgpController.java', 'CatchOutcomeController.java', 'SettingsWriter.java', 'SmartCatchPreferences.java', 'GymAutomationPreferences.java', 'BuddyEmotionPreferences.java', 'ResearchPreferences.java',
+                'VgpController.java', 'CatchOutcomeController.java', 'SettingsWriter.java', 'SettingsDirectory.java', 'SmartCatchPreferences.java', 'GymAutomationPreferences.java', 'BuddyEmotionPreferences.java', 'ResearchPreferences.java',
                 'NearbyController.java', 'NearbyData.java', 'NearbyMerger.java', 'NearbyItem.java', 'NearbyCombiner.java'))
             sources.extend([ROOT / 'test/ControlWildEventTest.java', ROOT / 'test/ControlEggInventoryTest.java', ROOT / 'test/ControlAdventureSyncTest.java', ROOT / 'test/ControlLogRetentionTest.java', ROOT / 'test/ControlQuickSummaryTest.java',ROOT / 'test/ControlQuickBallTest.java',
                             ROOT / 'test/ControlQuickBallOutcomeTest.java',ROOT / 'test/ControlSettingsTest.java',

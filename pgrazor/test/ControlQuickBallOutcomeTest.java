@@ -14,7 +14,9 @@ public final class ControlQuickBallOutcomeTest {
         field.setAccessible(true); field.set(null,value);
     }
     private static boolean logged(String text) {
-        return android.util.Log.lines.stream().anyMatch(line->line.contains("[quick-ball-toast] "+text));
+        String stage=text.startsWith("received ")?"received":text.startsWith("displayed ")?"display-requested":"suppressed";
+        return android.util.Log.lines.stream().anyMatch(line->line.equals("[quick-ball-toast] stage="+stage))
+            && android.util.Log.lines.stream().noneMatch(line->line.contains("[quick-ball-toast] "+text));
     }
     private static Toast last() { return Toast.made.get(Toast.made.size()-1); }
     private static void enable() {
@@ -24,12 +26,14 @@ public final class ControlQuickBallOutcomeTest {
     /** Queues one outcome, applies a race, then drains the main thread. No toast may appear. */
     private static void raced(String outcome,Runnable race,String reason) {
         int before=Toast.made.size();
+        android.util.Log.lines.clear();
         check(Control.quickBallOutcome(outcome),"Active feature queues "+outcome);
         race.run(); Handler.drain();
         check(Toast.made.size()==before,"Queued toast discarded: "+reason);
         check(logged("suppressed outcome="+outcome+"; "+reason),"Suppression logged: "+reason);
     }
     public static void main(String[] args) throws Exception {
+        android.util.Log.debugEnabled=true;
         Activity game=new Activity();
         check(!Control.quickBallOutcome("caught"),"Unconfigured feature never queues a toast");
         Control.configureQuickBall(true); Control.setQuickBallReady(true,"Ready");
@@ -48,6 +52,7 @@ public final class ControlQuickBallOutcomeTest {
         String[][] cases={{"caught","Caught"},{"broke-free","Not caught - broke free"},{"fled","Not caught - fled"}};
         for(String[] c:cases) {
             int before=Toast.made.size();
+            android.util.Log.lines.clear();
             check(Control.quickBallOutcome(c[0]),"Confirmed outcome queues: "+c[0]);
             check(Toast.made.size()==before,"Toast is created only by main-thread work");
             check(logged("received outcome="+c[0]+"; queued for display"),"Receipt logged before display");

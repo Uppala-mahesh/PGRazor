@@ -75,8 +75,12 @@ final class SettingsBackup {
                         while((n=in.read(buf))!=-1){if(out.size()+n>LIMIT)throw new IOException("Backup is too large");out.write(buf,0,n);}
                         document=new JSONObject(new String(out.toByteArray(),StandardCharsets.UTF_8));
                     }
-                    restore(activity,document);message="Settings restored. Return to the game to use them. VGP is off.";
+                    boolean durable=restore(activity,document);
+                    message=durable?"Settings restored. Return to the game to use them. VGP is off.":
+                        "Settings restored and in use. Disk durability isn’t confirmed yet; a later save will retry.";
                 }
+            }catch(SettingsWriter.CommittedButUnconfirmed pending){
+                message="Backup not completed. Existing settings are visible, but disk durability is unconfirmed. Please retry.";
             }catch(Exception e){message="Backup failed: "+(e.getMessage()==null?"Invalid file or storage unavailable":e.getMessage());}
             final String text=message;activity.runOnUiThread(()->{busy=false;if(activity.isFinishing()||activity.isDestroyed())return;status.setText(text);export.setEnabled(true);restore.setEnabled(true);back.setEnabled(true);});
         },"pgrazor-settings-backup").start();
@@ -100,12 +104,12 @@ final class SettingsBackup {
             else edit.putString(key,(String)value);
         }if(!edit.commit())throw new IOException("Could not save settings");
     }
-    private static synchronized void restore(Context context,JSONObject document)throws Exception{
+    private static synchronized boolean restore(Context context,JSONObject document)throws Exception{
         SettingsBackupRules.validate(document);JSONObject previous=snapshot(context),prefs=document.getJSONObject("preferences");
         Properties props=new Properties();JSONObject settings=document.getJSONObject("settings");for(String key:SettingsBackupRules.SETTINGS)if(settings.has(key))props.setProperty(key,settings.getString(key));
         try{
             for(int i=0;i<SCOPES.length;i++)if(prefs.has(SCOPES[i]))writeGroup(context,SCOPES[i],prefs.getJSONObject(SCOPES[i]),KEYS[i]);
-            Control.importSettings((android.app.Application)context.getApplicationContext(),props,document.getDouble("speedKmh"));
+            return Control.importSettings((android.app.Application)context.getApplicationContext(),props,document.getDouble("speedKmh"));
         }catch(Exception error){
             JSONObject old=previous.getJSONObject("preferences");for(int i=0;i<SCOPES.length;i++)try{writeGroup(context,SCOPES[i],old.getJSONObject(SCOPES[i]),KEYS[i]);}catch(Exception rollback){error.addSuppressed(rollback);}
             throw error;
