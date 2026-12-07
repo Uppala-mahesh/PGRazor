@@ -337,3 +337,111 @@ Audit result: 0 distinct cooldown gates; rules 1, 9 and 10 ABSENT; rules 2, 3,
 SUSPECTED items carried separately. No APK build was run; the version triple
 is green but gameplay compatibility is still unverified.
 
+
+## P0 audit of the published fork and v0.3.14 — 2026-12-07
+
+### Revisions and evidence
+
+The workspace was clean at `6163c4c`, on `main`, 25 commits ahead of its local `origin/main`. Its origin is `arisuryohei911-dot/PGRazor`. The brief names [Uppala-mahesh/PGRazor](https://github.com/Uppala-mahesh/PGRazor). I audited that public fork from an isolated temporary clone. Both public main branches pointed to `8ba0c87`. Four review branches were published. The longest, [review/overnight-quality](https://github.com/Uppala-mahesh/PGRazor/tree/a7e0480), contains the twelve matching subjects and six later fixes. GitHub returned HTTP 422 for all twelve original abbreviations and Git could not resolve any in the workspace or the public clone. Each mapping below is by subject and sequence. Exact patch identity requires the original branch or a Git bundle containing it.
+
+The [release tag](https://github.com/jpitty03/PGRazor/releases/tag/v0.3.14) and the non-root [build receipt](https://github.com/jpitty03/PGRazor/releases/download/v0.3.14/build-info.json) identify `8dcd2629f66b1c4f4739a61db451ee43834b7ac0`. The receipt declares game `0.441.0` / `2026120302`. Upstream main is three commits ahead. The workspace selects `0.437.0.json`. APK provenance was checked against release metadata only. The latest [fork CI run](https://github.com/Uppala-mahesh/PGRazor/actions/runs/47738457017) at `a7e0480` passed the offline gate, source suite, Android controls compilation and Root installer compilation. Six fork workflow runs were listed. The [upstream PR search](https://github.com/jpitty03/PGRazor/pulls?q=is%3Apr+author%3AUppala-mahesh) returned zero PRs by that author. Device execution, DEBUG native behavior and independent review remain UNKNOWN without corresponding evidence.
+
+### Twelve-commit audit
+
+Java filenames below are under `pgrazor/src/dev/pgrazor/` unless otherwise specified. Each linked revision contains the diff reviewed. The VERIFIED column distinguishes observed output, source-level behavior, and test coverage.
+
+| CLAIMED original | VERIFIED public revision | Finding, affected state and evidence |
+|---|---|---|
+| `e13a08f` lifecycle fixture | [596c272](https://github.com/Uppala-mahesh/PGRazor/commit/596c272) | **Reproduced on JDK 21.** When the synthetic resource calls teardown during start, the fixture calls stop and then reports ready. Observed `stops=1, ready=true`. `fixtures/android-lifecycle/FixtureLifecycle.java:36–37,50–54`. Its README line 7 excludes it from both app flavors. |
+| `584e575` account search | [b7c58a4](https://github.com/Uppala-mahesh/PGRazor/commit/b7c58a4) | **Inherited display mismatch.** Rename a profile to a label with leading or trailing spaces. The store trims it, but the open dialog displays the raw submitted value until reopened. Search normalizes whitespace. `AccountsDialog.java:55`, `AccountProfileStore.java:234,394–397`. No distinct filter failure established. |
+| `82d64ad` IV card preview | [997c017](https://github.com/Uppala-mahesh/PGRazor/commit/997c017) | **No functional defect established.** The formatter test compiles the model at `pgrazor/test/test_iv_card_preview_java.py:16`. Rendering, tapping Save and reopening the dialog are outside that test. The dialog saves the preset at `IvCardPreviewDialog.java:74–75`. |
+| `fcd30df` feed panes | [9bbde24](https://github.com/Uppala-mahesh/PGRazor/commit/9bbde24) | **Wrong names in comparison.** With a raw dex-number label and a loaded species dictionary, the regular row shows a species name. Both comparison panes receive the raw label, and the alphabetical pane sorts that raw text. `PogoFeedDialog.java:677,1321,1571–1575`. Still present at the review tip. |
+| `1a5a3c2` durability and privacy | [0fde345](https://github.com/Uppala-mahesh/PGRazor/commit/0fde345) | **Incomplete privacy coverage.** A custom replacement username survives the settings projection and enters a diagnostic bundle when settings are included. `Control.java:1498–1504`, `LogExport.java:28,83`. The fork removes the key in [cdd57f9](https://github.com/Uppala-mahesh/PGRazor/commit/cdd57f9). |
+| `76f2f63` release verifier | [5222a38](https://github.com/Uppala-mahesh/PGRazor/commit/5222a38) | **Reproduced on Windows.** The test compares equivalent paths as case-sensitive strings. Another fixture normalizes a ZIP member name before the verifier sees it. Lines 52 and 151–152 in `pgrazor/test/test_release_consumer.py`. At `bc161ab`, 2 of 15 tests failed. At `a7e0480`, all 17 passed. Separately, the original JSON reader lacked a depth check at `tools/release_validation_json.py:23`, addressed in `a3dd611`. |
+| `69ed7b8` match count and Clear | [97ccf2d](https://github.com/Uppala-mahesh/PGRazor/commit/97ccf2d) | **No distinct defect established.** Clear resets the field at `AccountsDialog.java:118`. Positive matches and the empty state are handled separately at lines 153–158. The account-dialog host suite passed at the review tip. |
+| `a086efe` backup review | [9a0a85f](https://github.com/Uppala-mahesh/PGRazor/commit/9a0a85f) | **A reviewed backup can contain invalid trailing text inside a favorites or filter string.** Outer parsing and validation run at `SettingsBackup.java:143–147`. The embedded-field parser accepts the first value at `SettingsBackupRules.java:112,134`. Fixed in [09cbde1](https://github.com/Uppala-mahesh/PGRazor/commit/09cbde1). A separate ownership race remains below. |
+| `b77ec83` notification sample and search | [8f64fb1](https://github.com/Uppala-mahesh/PGRazor/commit/8f64fb1) | **Dialog teardown gap.** The sample is shown without storing its dialog at `SettingsPanel.java:863–866`. Calling the panel's `close()` while it is open does not dismiss that child through the tracked-dialog list at lines 1006–1009. Source verified. Activity destruction and visible window behavior remain untested. |
+| `66692ea` offline gate | [9dde9d7](https://github.com/Uppala-mahesh/PGRazor/commit/9dde9d7) | **False CI failure on Windows.** The workflow runs on Windows and invokes the gate at `.github/workflows/ci.yml:10,37`. Its consumer suite includes the two platform-sensitive assertions above. The gate correctly propagates their failure. Fixing the fixtures cleared it while preserving strict failure handling. |
+| `760a429` manual ledger | [2ffa3cc](https://github.com/Uppala-mahesh/PGRazor/commit/2ffa3cc) | **Unreadable ledger screen for some persisted timestamps.** The reader accepts the full Java Instant range at `DefenderCoinLedger.java:159,161`. Computing the ripe time at line 31 can overflow when displaying an entry near the upper limit. The fork bounds timestamps in [3837387](https://github.com/Uppala-mahesh/PGRazor/commit/3837387). A formatted clipboard summary already exists at `DefenderCoinLedgerDialog.java:211`. |
+| `fcbe9cd` ledger in gate | [bc161ab](https://github.com/Uppala-mahesh/PGRazor/commit/bc161ab) | **No new gate defect established.** `tools/check_reviewable.py:20` registers the ledger test. `pgrazor/test/test_defender_coin_ledger_java.py` compiles the model and fixture. It cannot establish Android dialog or storage behavior. The ledger host suite passed at the review tip. |
+
+### Upstream findings and fix order
+
+Priority is a qualitative estimate of impact and likelihood from the reachable state. The evidence is source inspection unless a host test is identified. Shipped line references use [v0.3.14](https://github.com/jpitty03/PGRazor/tree/8dcd2629).
+
+| Rank and proposed fix | CLAIMED impact and likelihood | VERIFIED site and triggering state |
+|---|---|---|
+| 1. Remove identifying display labels from support bundles | High privacy impact when someone shares a bundle with settings. Deterministic for an included custom label. | [Control.java line 1494](https://github.com/jpitty03/PGRazor/blob/8dcd2629/pgrazor/src/dev/pgrazor/Control.java#L1494) builds a diagnostic projection that retains the custom value. [LogExport.java line 28](https://github.com/jpitty03/PGRazor/blob/8dcd2629/pgrazor/src/dev/pgrazor/LogExport.java#L28) serializes every projected key. Present in shipped source and upstream main. The review branch already has the settings fix. |
+| 2. Bind backup writes and rollback to the reviewed owner | High impact for shared favorites, narrower concurrency window. | The fork checks the owner at [SettingsBackup.java line 186](https://github.com/Uppala-mahesh/PGRazor/blob/9a0a85f/pgrazor/src/dev/pgrazor/SettingsBackup.java#L186), then resolves destinations during the multi-group write and again during rollback. [AccountProfiles.java line 126](https://github.com/Uppala-mahesh/PGRazor/blob/9a0a85f/pgrazor/src/dev/pgrazor/AccountProfiles.java#L126) changes the main account asynchronously, and line 138 resolves the favorites owner at use time. A change between those operations can redirect a write or rollback. The shipped restore also resolves destinations during its write loop. Interleaving verified in source. Device incidence UNKNOWN. |
+| 3. Preserve the previous diagnostic export until replacement succeeds | Loss of the user's last good export. Requires a failed replacement or interruption. | [LogExport.java lines 143–144](https://github.com/jpitty03/PGRazor/blob/8dcd2629/pgrazor/src/dev/pgrazor/LogExport.java#L143) deletes the destination before renaming its replacement. If the rename fails, the former export is gone. Both revisions and the latest review branch retain this sequence. |
+| 4. Preserve cooldown history after a read failure | Local history can be lost after a transient storage fault. Frequency UNKNOWN. | On a fresh process, [Cooldown.java line 23](https://github.com/jpitty03/PGRazor/blob/8dcd2629/pgrazor/src/dev/pgrazor/Cooldown.java#L23) silently ignores read errors. A later successful record/save at lines 28–29 can replace existing history using the newly initialized list. The timer is a local estimate. |
+| 5. Qualify remote shiny reports and reuse the row's displayed name | Users get a misleading visual status on each affected provider row. The fork's two-pane view can also show a different name for the same entry. | [PogoFeedData.java lines 397 and 413](https://github.com/jpitty03/PGRazor/blob/8dcd2629/pgrazor/src/dev/pgrazor/PogoFeedData.java#L397) derives the sparkle from provider JSON. Upstream main has the same code. [df7f97f](https://github.com/Uppala-mahesh/PGRazor/commit/df7f97f) qualifies the status on the fork. The separate comparison-label defect remains at the review tip. |
+| 6. Reject malformed embedded backup fields upstream | Invalid content passes backup review or import. Requires a malformed backup. | [SettingsBackupRules.java line 112](https://github.com/jpitty03/PGRazor/blob/8dcd2629/pgrazor/src/dev/pgrazor/SettingsBackupRules.java#L112) validates the first embedded filter value. Line 134 accepts the favorites array without checking consumption of the full field. The review branch already contains a regression fix. |
+
+The upstream tracker lists [background Pokémon blue screen #28](https://github.com/jpitty03/PGRazor/issues/28). It remains a reported symptom. Attribution to a release, native path or specific source line is UNKNOWN pending matching device evidence. No gameplay benchmark or APK installation was run in P0.
+
+### Version-sensitive data
+
+The release and upstream main select `pgrazor/native/schema/game/current.json` for the app-version profile. League rankings and base stats use `pgrazor/native/schema/pvp/snapshot.json` and `provenance.json`, converted by `tools/pvp_data.py` to `pgrazor/native/pvp_data.h` and consumed by `pvp_rank.cpp`. Those inputs have an independent update schedule. `CooldownState.java:5–7` holds the local estimate table. Event-specific settings live in `pgrazor/src/dev/pgrazor/events/`. The manual ledger estimate lives in `DefenderCoinLedger.java`. This is the inventory identified in this review. Exact coverage of all game constants and a live-client version across distribution channels remain UNKNOWN.
+
+The published event calendar gives December 7 at 20:00 local for the end of Tropical Paradise, December 12–13 for Community Day and December 22–28 for Winter Holiday. These dates had no bearing on host fixture outcomes. [Tropical Paradise](https://pokemongo.com/en/news/tropical-paradise-2026) · [Community Day](https://www.pokemongo.com/news/community-day-december-2026) · [Winter Holiday](https://pokemongo.com/news/winter-holiday-2026) · [Season attack updates](https://pokemongo.com/news/go-battle-league-daydream-destinations)
+
+### Execution record
+
+| Check | Exit or service result |
+|---|---|
+| Read existing BUILDLOG, attachment, architecture, workflows, Git status, remotes and branch history | 0 |
+| Resolve requested 12 abbreviated commits in the workspace and public clone | 1 per ID |
+| First remote lookup inside restricted shell | 1, DNS unavailable |
+| Read public refs and temporary clone, then fetch release tag | 0 |
+| GitHub lookup of original twelve commit IDs | HTTP 422 per ID |
+| Diff published branch and shipped tag, inspect sources and read public release, issues, PR and CI records | 0 for Git and API shell commands |
+| Historical consumer verifier on Windows, Python 3.12, bc161ab | 1, 15 tests, 2 failures |
+| Updated consumer verifier on the same host, a7e0480 | 0, 17 tests passed |
+| Ledger, account search, feed panes, IV preview, backup preview and settings search host suites at a7e0480 | 0 for each of six suites |
+| Standalone synthetic reentrancy check on JDK 21 | 0, observed stops=1 and ready=true |
+| P0 scope | Findings only. No implementation commit, push, device run or new APK. |
+
+
+## Verified diagnostic replacement and run-log UI — 2026-12-07
+
+| Completed step | Exit |
+|---|---:|
+| Read existing BUILDLOG; inspect PR 47 delta, both export paths and UI callers; query fork heads | 0 |
+| Confirm OpenCode v2.4.5 and available opencode/hy4-flash-free route with opencode models | 0 |
+| Synthetic-only free-model request and one retry; rate-limited, no review returned | 1 each (HTTP 429) |
+| Create separate worktree and branch codex/verified-log-export from 50f9663 | 0 |
+| Add unique staged copy, digest verification before atomic move, corruption/retry test, search and UI copy | 0 |
+| py -3.12 -B -m unittest discover -s pgrazor/test -p test_log_export_java.py | 0 |
+| py -3.12 -B -m unittest discover -s pgrazor/test -p test_settings_search_java.py | 0 |
+| git diff --cached --check and commit 85c9ff2 | 0 |
+| py -3.12 -B pgrazor/build.py; Android controls preview | 0 |
+| SDK 36.0.0 apksigner verify pgrazor/build/pgrazor-preview.apk | 0 |
+| Push and verify fork-only feature branch; PR 47 head remains 50f9663 | 0 |
+
+Preview SHA-256: B712D522CF7D5D6891BDAB2CF9D98E3BA317D8E561658780AF801CCC8FCB4043. Device and emulator execution were not performed. No new PR opened.
+
+## Test APK build from Uppala-mahesh/PGRazor (2026-12-07)
+
+Source fork `https://github.com/Uppala-mahesh/PGRazor`, branch `main`, HEAD
+`8ba0c877737d407098bac0c483cb0a0004689ce9` (v0.3.14 plus three commits).
+Clone: `C:\Windows\Temp\opencode\uppala-pgrazor-1207`.
+
+| Completed step | Exit |
+|---|---:|
+| `py -3.12 -B tools/game_update.py verify-input pgrazor/input/game.apkm` | 0 |
+| `py -3.12 -B tools/prepare_native.py --download --cache pgrazor/build/native/deps` | 0 |
+| `py -3.12 -B pgrazor/art_build.py --check` | 0 |
+| `py -3.12 -B pgrazor/nonroot.py --apk pgrazor/input/game.apkm` (missing dexlib2) | 1 |
+| `py -3.12 -B pgrazor/nonroot.py --apk pgrazor/input/game.apkm --download-runtime` | 0 |
+| `py -3.12 -B pgrazor/release_apk.py --run pgrazor/build/nonroot/20261207-172532-19f6f133 --output pgrazor/build/release` | 0 |
+| `apksigner verify --print-certs pgrazor/build/release/PGRazor.apk` | 0 |
+| `aapt2 dump badging pgrazor/build/release/PGRazor.apk` | 0 |
+
+APK: `D:\Parker\Sandbox\pgrazor-main\pgrazor\build\release\PGRazor.apk`
+Size: 188,063,007 bytes
+SHA-256: `873a184a7297d85cdcd8828f413a14ec773ef9e0e7bf81f5ae5853e30bada0c3`
+Package: `com.nianticlabs.pokemongo`, version `0.441.0`, version code `2026120302`
+Signature: `CN=PGRazor Local Development`
+`build-info.json`: `device_tested: false`; `game_acceptance: UNTESTED`.
+No device or emulator run was performed.
