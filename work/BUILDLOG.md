@@ -445,3 +445,30 @@ Package: `com.nianticlabs.pokemongo`, version `0.441.0`, version code `202612030
 Signature: `CN=PGRazor Local Development`
 `build-info.json`: `device_tested: false`; `game_acceptance: UNTESTED`.
 No device or emulator run was performed.
+
+## Local sync to Uppala-mahesh/PGRazor 8ba0c87 (2026-12-07)
+
+The test APK was built from a separate clone of the fork. This step brings the
+same fork tree into the local repository while keeping the analysis corpus.
+
+Source: `uppala/main` = `8ba0c877737d407098bac0c483cb0a0004689ce9`.
+Local before sync: `b47f8f3`; rollback branch: `backup/pre-uppala-sync`.
+
+| Completed step | Exit |
+|---|---:|
+| `git remote add uppala https://github.com/Uppala-mahesh/PGRazor.git`; `git fetch uppala main` | 0 |
+| `git branch -f backup/pre-uppala-sync b47f8f3` | 0 |
+| `git read-tree --reset -u uppala/main` | 0 |
+| Restore `pgrazor/research`, `work`, `AGENTS.md`, `.gitignore` from `b47f8f3` | 0 |
+| Restore eight analysis-only `docs/` files from `b47f8f3` | 0 |
+| `git checkout uppala/main -- docs` | 0 |
+| `git commit -m "import: Uppala-mahesh/PGRazor 8ba0c87 (v0.3.14 + 3)"` | 0 (`18af380`) |
+| `git diff --name-status uppala/main` | 64 files, all analysis + `.gitignore` + `AGENTS.md`; no code |
+| `py -3.12 -B work/check_contracts.py` | 0 (`OK fields=18 types=50 screens=10 tests=10`) |
+| `py -3.12 -B tools/game_update.py verify-input pgrazor/input/game.apkm` | 0 (`identity_verified: true`) |
+
+The 0.441.0 APKM was copied to `pgrazor/input/game.apkm` (172,348,639 bytes,
+SHA-256 `b96f5ea...`) so the local tree is build-ready. The APK built earlier
+from the same fork commit remains valid at
+`pgrazor/build/release/PGRazor.apk` (188,063,007 bytes, SHA-256
+`873a184a7297d85cdcd8828f413a14ec773ef9e0e7bf81f5ae5853e30bada0c3`).
