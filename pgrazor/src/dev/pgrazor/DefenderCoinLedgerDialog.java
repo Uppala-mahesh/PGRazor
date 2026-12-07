@@ -10,6 +10,7 @@ import android.os.Looper;
 import android.text.InputType;
 import android.util.AtomicFile;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -17,6 +18,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 import java.io.*;
 import java.time.*;
+import java.util.List;
 
 /** Per-profile local journal opened by the user; it never consumes runtime events. */
 final class DefenderCoinLedgerDialog {
@@ -46,6 +48,7 @@ final class DefenderCoinLedgerDialog {
     private final AtomicFile file;
     private final LinearLayout body, rows;
     private final TextView day;
+    private final CheckBox showReturned;
     private DefenderCoinLedger ledger;
 
     private DefenderCoinLedgerDialog(Activity a,AccountProfileStore store,String profile)throws IOException{
@@ -71,8 +74,13 @@ final class DefenderCoinLedgerDialog {
             .setNegativeButton("Cancel",null)
             .setPositiveButton("Clear",(d,w)->mutate(l->l.resetToday(Instant.now(),ZoneId.systemDefault()))).show());
         body.addView(clear);
+        showReturned=new CheckBox(ui);
+        showReturned.setText("Show returned defenders");
+        showReturned.setChecked(true);
+        body.addView(showReturned);
         rows=column();
         body.addView(rows);
+        showReturned.setOnCheckedChangeListener((button,checked)->render());
     }
 
     private void open(){
@@ -151,8 +159,11 @@ final class DefenderCoinLedgerDialog {
         ZoneId zone=ZoneId.systemDefault();
         day.setText(ledger.summary(now,zone));
         rows.removeAllViews();
-        if(ledger.entries().isEmpty())rows.addView(text("No defenders recorded. Your local notes will appear here."));
-        for(DefenderCoinLedger.Entry row:ledger.entries()){
+        List<DefenderCoinLedger.Entry> visible=ledger.visibleEntries(showReturned.isChecked());
+        if(visible.isEmpty())rows.addView(text(ledger.entries().isEmpty()
+            ?"No defenders recorded. Your local notes will appear here."
+            :"No active defenders. Show returned defenders to see your history."));
+        for(DefenderCoinLedger.Entry row:visible){
             DefenderCoinLedger.State state=row.state(now);
             String status=state==DefenderCoinLedger.State.RETURNED?"Returned (recorded)"
                 :state==DefenderCoinLedger.State.RIPE?"Ripe estimate":"Defending (recorded)";

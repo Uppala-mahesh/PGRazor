@@ -69,6 +69,12 @@ final class DefenderCoinLedger {
         return name;
     }
     List<Entry> entries(){return Collections.unmodifiableList(new ArrayList<>(entries));}
+    List<Entry> visibleEntries(boolean showReturned){
+        if(showReturned)return entries();
+        List<Entry> visible=new ArrayList<>();
+        for(Entry entry:entries)if(entry.returnedAt()==null)visible.add(entry);
+        return Collections.unmodifiableList(visible);
+    }
     Entry add(String name,Instant deployed){
         if(entries.size()>=MAX_ROWS)throw new IllegalStateException("Ledger is full. Remove an entry first.");
         Entry entry=new Entry(UUID.randomUUID(),name,deployed);
