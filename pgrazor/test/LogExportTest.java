@@ -1,6 +1,8 @@
 package dev.pgrazor;
 
 import java.io.*;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.charset.StandardCharsets;
 import java.security.DigestOutputStream;
 import java.security.MessageDigest;
@@ -9,7 +11,37 @@ import java.util.zip.*;
 import org.json.JSONObject;
 
 public final class LogExportTest {
+    private static void verifiedReplacement() throws Exception {
+        Path directory=Files.createTempDirectory("log-replacement");
+        Path previous=directory.resolve("session.txt");
+        Path staged=directory.resolve("staged.tmp");
+        byte[] original="last good export".getBytes(StandardCharsets.UTF_8);
+        byte[] valid="new export".getBytes(StandardCharsets.UTF_8);
+        byte[] corrupt=valid.clone();
+        corrupt[0]^=1; // Same length: only the digest can detect this change.
+        byte[] digest=MessageDigest.getInstance("SHA-256").digest(valid);
+        try {
+            Files.write(previous,original);
+            Files.write(staged,corrupt);
+            try {
+                LogExport.publishVerified(staged,previous,valid.length,digest);
+                throw new AssertionError("corrupt replacement accepted");
+            } catch(IOException expected) {
+                if(!Arrays.equals(original,Files.readAllBytes(previous)))throw new AssertionError("previous export lost");
+            }
+            Files.write(staged,valid);
+            LogExport.publishVerified(staged,previous,valid.length,digest);
+            if(Files.exists(staged)||!Arrays.equals(valid,Files.readAllBytes(previous)))
+                throw new AssertionError("verified retry failed");
+        } finally {
+            Files.deleteIfExists(staged);
+            Files.deleteIfExists(previous);
+            Files.delete(directory);
+        }
+    }
+
     public static void main(String[] args)throws Exception {
+        verifiedReplacement();
         Properties settings=new Properties();
         settings.setProperty("smartCatchEnabled","true");
         settings.setProperty("escaped","quotes\" and newline\nUnicode \u2603");

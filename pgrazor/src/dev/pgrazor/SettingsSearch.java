@@ -248,7 +248,7 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Low graphics quality", "Turn off shadows, fog, reflections and other heavy effects.");
         put(DESCRIPTIONS, "Accounts", "Switch, add or manage game accounts.");
         put(DESCRIPTIONS, "Export / import settings", "Back up or restore every saved setting.");
-        put(DESCRIPTIONS, "Run log / export", "Open the run log and export it as text.");
+        put(DESCRIPTIONS, "Run log / export", "Save the run log as text or include diagnostic settings in a ZIP.");
         put(DESCRIPTIONS, "Diagnostics", "Camera and catch or spin capture diagnostics.");
 
         put(DESCRIPTIONS, "Keep legendary / mythical / Ultra Beasts", "Never auto-transfer legendary, mythical or Ultra Beast Pokémon.");
@@ -297,7 +297,7 @@ final class SettingsSearch {
         put(SYNONYMS, "Low graphics quality", "graphics quality battery performance shadows");
         put(SYNONYMS, "Proximity pocket mode", "pocket proximity sensor screen off blackout battery");
         put(SYNONYMS, "Export / import settings", "backup restore settings");
-        put(SYNONYMS, "Run log / export", "log txt diagnostics export");
+        put(SYNONYMS, "Run log / export", "log txt diagnostics export zip archive support bundle");
         put(SYNONYMS, "Export owned Pokemon", "dump storage pvpoke csv json backup");
         put(SYNONYMS, "Shiny Scanner (Experimental)", "shiny scan scanner notification");
         put(SYNONYMS, "Shundo Sniper (Experimental)", "shundo sniper teleport shiny");

@@ -4,6 +4,7 @@
 
 ### Improvements & fixes
 
+- Saving a new run-log export from the Root dialog now preserves the previous file if writing or verification fails. Settings search also finds run-log exports by “ZIP” or “support bundle”.
 - Run logs and diagnostic settings now omit the replacement username. Exporting or recovering older logs also removes the label from username-change records in the new copy.
 
 - **Shundo Sniper:** A spawn listed with its encounter ID is now checked about 2 seconds after the teleport instead of about 30, and one that already despawned is skipped at once. Spawns with an ID go first. Spawns listed without one still wait for the map. The time between teleports has a new 10 seconds choice, which is the default on a new install.
