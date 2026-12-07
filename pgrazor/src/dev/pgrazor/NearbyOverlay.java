@@ -13,11 +13,11 @@ import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
-import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 import java.util.ArrayList;
@@ -26,7 +26,7 @@ import java.util.List;
 /**
  * The Nearby overlay: the nearest items that pass the Nearby filters, as tiles (icon over a short line) in a
  * slim box over the game. Dragging the bottom-right grip resizes the box and the grid follows live: a narrow
- * box is a column, a short one a strip, and the icons grow with the tiles. Drag anywhere else to move it; a
+ * box is a column, a short one a strip, and the icons grow with the tiles. Scroll the items or drag the gear to move it; a
  * tap walks or teleports there (a long press shows the details); ⚙ opens the Nearby screen. While it shows it keeps Nearby running (the native reader and the enabled feeds); hidden,
  * it stops asking, and everything lapses within a few seconds.
  */
@@ -42,7 +42,6 @@ final class NearbyOverlay extends LinearLayout {
     private final NearbyFeeds feeds;
     private final List<AlertDialog> children = new ArrayList<>();
     private final LinearLayout list;
-    private final FrameLayout body;
     private final TextView cog;
     private final GradientDrawable cogBackground = new GradientDrawable();
     private final GradientDrawable background = new GradientDrawable();
@@ -59,6 +58,7 @@ final class NearbyOverlay extends LinearLayout {
     private final List<LinearLayout> pool = new ArrayList<>();
     private TextView empty;
     private boolean placed;
+    private OverlayDrag drag;
 
     NearbyOverlay(Activity activity) {
         super(activity);
@@ -70,18 +70,26 @@ final class NearbyOverlay extends LinearLayout {
         gripPaint.setStyle(Paint.Style.STROKE); gripPaint.setStrokeWidth(dp(1.5f)); gripPaint.setStrokeCap(Paint.Cap.ROUND);
         cog = new TextView(activity); cog.setText("⚙"); cog.setTextSize(11); cog.setGravity(Gravity.CENTER);
         cog.setIncludeFontPadding(false);
-        cog.setContentDescription("Configure Nearby");
+        cog.setContentDescription("Configure Nearby. Drag to move the panel.");
         cog.setOnClickListener(v -> NearbyDialog.show(activity));
         cogBackground.setShape(GradientDrawable.OVAL);
         cog.setBackground(cogBackground);
         list = new LinearLayout(activity); list.setOrientation(VERTICAL);
-        // The items fill the box; the ⚙ is drawn over the top-right one (and takes taps there first).
-        body = new FrameLayout(activity);
-        body.addView(list, new FrameLayout.LayoutParams(-1, -1));
+        ScrollView scroll = new ScrollView(activity);
+        scroll.setVerticalScrollBarEnabled(false);
+        scroll.addView(list, new FrameLayout.LayoutParams(-1, -2));
+        // The gear stays above the scrolling contents.
+        FrameLayout body = new FrameLayout(activity);
+        body.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
         body.addView(cog, new FrameLayout.LayoutParams(dp(COG), dp(COG), Gravity.TOP | Gravity.END));
         setOrientation(VERTICAL);
         addView(body, new LayoutParams(-1, -1));
         setWillNotDraw(false);
+    }
+
+    OverlayDrag attachDrag(ViewGroup parent) {
+        drag = OverlayDrag.attachHandle(parent, this, cog, "nearby");
+        return drag;
     }
 
     /** Pad calls this on each heartbeat; hidden beneath the settings panel and the quick menu. */
@@ -161,7 +169,7 @@ final class NearbyOverlay extends LinearLayout {
         long now = System.currentTimeMillis();
         NearbyController.View view = feeds.view();
         List<NearbyItem> shown = feeds.shown(view);
-        List<NearbyItem> top = shown.subList(0, Math.min(cols * rows, shown.size()));
+        List<NearbyItem> top = shown.subList(0, Math.min(MAX_CELLS, shown.size()));
         StringBuilder keys = new StringBuilder().append(cols).append('x').append(rows).append('/')
             .append(Math.round(cellH)).append('/').append(Math.round(iconSize)).append('/').append(Math.round(textSize * 2)).append('|');
         for (NearbyItem i : top) keys.append(i.key()).append('|');
@@ -295,7 +303,7 @@ final class NearbyOverlay extends LinearLayout {
         // Anchored top-left in the overlay layer; until the user drags it, it starts down the left side.
         if (!placed && getWidth() > 0 && getParent() instanceof ViewGroup) {
             placed = true;
-            if (!(drag instanceof OverlayDrag) || !((OverlayDrag) drag).hasSaved()) {
+            if (drag == null || !drag.hasSaved()) {
                 Rect safe = UiViewport.bounds((ViewGroup) getParent());
                 setX(safe.left);
                 setY(Math.max(safe.top, Math.min(safe.top + dp(DEFAULT_TOP), safe.bottom - getHeight() * getScaleY())));
@@ -307,15 +315,15 @@ final class NearbyOverlay extends LinearLayout {
     }
     private boolean releaseAfterLayout;
 
-    private void releaseDrag() { if (!resizing && drag instanceof OverlayDrag) ((OverlayDrag) drag).release(); }
+    private void releaseDrag() { if (!resizing && drag != null) drag.release(); }
 
     @Override public boolean dispatchTouchEvent(MotionEvent e) {
         int action = e.getActionMasked();
-        if (action == MotionEvent.ACTION_DOWN && e.getX() >= getWidth() - dp(GRIP) && e.getY() >= getHeight() - dp(GRIP)) {
+        if (action == MotionEvent.ACTION_DOWN && e.getX() >= getWidth() - dp(GRIP) && e.getY() >= Math.max(dp(PAD + COG), getHeight() - dp(GRIP))) {
             resizing = true;
             resizeX = e.getRawX(); resizeY = e.getRawY(); resizeW = widthDp; resizeH = heightDp;
             resizeLeft = getX(); resizeTop = getY();
-            if (drag instanceof OverlayDrag) ((OverlayDrag) drag).hold();
+            if (drag != null) drag.hold();
             if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
             return true;
         }
@@ -338,40 +346,6 @@ final class NearbyOverlay extends LinearLayout {
             renderedAt = 0;
         }
         return true;
-    }
-
-    // ------------------------------------------------------------------ dragging over the items
-    // Items fill the overlay and consume their own taps, so a drag starting on one would never reach
-    // OverlayDrag (the view's touch listener). Past the touch slop the gesture is taken from the item and the
-    // listener gets the saved DOWN first; a plain tap never reaches the listener (touching its pressed state
-    // mid-tap would cancel the item's click).
-    private OnTouchListener drag;
-    private MotionEvent down;
-
-    @Override public void setOnTouchListener(OnTouchListener l) { drag = l; super.setOnTouchListener(l); }
-
-    @Override public boolean onInterceptTouchEvent(MotionEvent e) {
-        if (drag == null) return false;
-        switch (e.getActionMasked()) {
-            case MotionEvent.ACTION_DOWN:
-                if (down != null) down.recycle();
-                down = MotionEvent.obtain(e);
-                return false;
-            case MotionEvent.ACTION_MOVE:
-                if (down != null && Math.hypot(e.getRawX() - down.getRawX(), e.getRawY() - down.getRawY())
-                        > ViewConfiguration.get(getContext()).getScaledTouchSlop()) {
-                    drag.onTouch(this, down);  // the listener measures the drag from where the finger went down
-                    down.recycle(); down = null;
-                    return true;               // the item gets CANCEL; the rest of the gesture goes to the listener
-                }
-                return false;
-            case MotionEvent.ACTION_UP:
-            case MotionEvent.ACTION_CANCEL:
-                if (down != null) { down.recycle(); down = null; }
-                return false;
-            default:
-                return false;
-        }
     }
 
     void close() {
