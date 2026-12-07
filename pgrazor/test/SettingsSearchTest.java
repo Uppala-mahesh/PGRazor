@@ -91,6 +91,8 @@ public final class SettingsSearchTest {
         eq("Location spoofing", single(search.find("fake gps")));
         eq("Location spoofing", single(search.find("mock location")));
         eq("Dark theme", single(search.find("light mode")));
+        search.add("Rally checklist", "Event settings", "Events", 7);
+        eq("Rally checklist", single(search.find("stamp rally import")));
     }
 
     private static void localReviewTools() {
