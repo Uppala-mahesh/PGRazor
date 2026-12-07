@@ -49,7 +49,22 @@ public final class DefenderCoinLedgerTest {
             throw new AssertionError("missing entry accepted");
         } catch(IllegalArgumentException expected) {}
     }
+    private static void filterReturnedKeepsEstimates(){
+        DefenderCoinLedger ledger=new DefenderCoinLedger();
+        DefenderCoinLedger.Entry first=ledger.add("Library",START);
+        DefenderCoinLedger.Entry second=ledger.add("Park",START);
+        DefenderCoinLedger.Entry third=ledger.add("Hall",plus(500));
+        Instant now=plus(500);
+        ledger.markReturned(second.id,now,ZONE);
+        check(ledger.visibleEntries(false).equals(java.util.List.of(first,third)),"hide returned only, keep order");
+        check(ledger.today(now,ZONE)==50,"hidden return still counts");
+        check(ledger.visibleEntries(true).equals(java.util.List.of(first,second,third)),"show restores original order");
+        ledger.markReturned(first.id,now,ZONE);
+        ledger.markReturned(third.id,now,ZONE);
+        check(ledger.visibleEntries(false).isEmpty()&&ledger.visibleEntries(true).size()==3,"filtered empty is not no history");
+    }
     public static void main(String[] args) throws Exception {
+        filterReturnedKeepsEstimates();
         renameKeepsHistory();
         coins(0,0); coins(9,0); coins(10,1); coins(499,49); coins(500,50); coins(1200,50);
 

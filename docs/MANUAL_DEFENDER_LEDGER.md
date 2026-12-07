@@ -4,6 +4,9 @@
 each defender. Enter a gym label and, if needed, minutes already defended.
 Use **Record return** after an observed return; the optional minutes field
 lets the return be assigned to the correct day when recorded later.
+Uncheck **Show returned defenders** to focus on active notes. This only
+changes the current view; it never deletes history or changes the estimate.
+Returned notes are shown again the next time you open the ledger.
 
 The display estimates one coin per completed ten minutes up to 50 and uses
 the recorded return date for its per-profile daily total. It rolls over by
