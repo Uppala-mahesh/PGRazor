@@ -9,6 +9,17 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class DefenderCoinLedgerJavaTests(unittest.TestCase):
+    def test_dialog_uses_recorded_payouts_only(self):
+        dialog = (ROOT / 'src/dev/pgrazor/DefenderCoinLedgerDialog.java').read_text(encoding='utf-8')
+        for obsolete in ('ledger.summary(', 'row.estimateAt(', 'row.ripeAt(', 'row.state(',
+                         'resetToday(', 'Copy estimate', 'Clear today’s estimate'):
+            with self.subTest(obsolete=obsolete):
+                self.assertNotIn(obsolete, dialog)
+        for recorded in ('ledger.reportedToday(', 'ledger.payoutsToday(', 'row.payout()',
+                         'Record return', 'Show returned defenders'):
+            with self.subTest(recorded=recorded):
+                self.assertIn(recorded, dialog)
+
     def test_manual_ledger(self):
         java = shutil.which('java')
         if not java:

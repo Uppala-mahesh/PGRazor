@@ -2,8 +2,6 @@ package dev.pgrazor;
 
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.content.ClipData;
-import android.content.ClipboardManager;
 import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
@@ -62,18 +60,12 @@ final class DefenderCoinLedgerDialog {
         body=column();
         int p=MapTheme.dp(a,16);
         body.setPadding(p,p,p,p);
-        body.addView(text("Manual notes only. Estimates and the coins you enter are shown separately."));
+        body.addView(text("Manual notes only. Enter coins when you know what the game awarded."));
         day=text("");
         body.addView(day);
         Button add=button("Add defender");
         add.setOnClickListener(v->add());
         body.addView(add);
-        Button clear=button("Clear today’s estimate");
-        clear.setOnClickListener(v->new AlertDialog.Builder(ui).setTitle("Clear today’s estimate?")
-            .setMessage("This clears the local counter only. Entries and game rewards are unchanged.")
-            .setNegativeButton("Cancel",null)
-            .setPositiveButton("Clear",(d,w)->mutate(l->l.resetToday(Instant.now(),ZoneId.systemDefault()))).show());
-        body.addView(clear);
         showReturned=new CheckBox(ui);
         showReturned.setText("Show returned defenders");
         showReturned.setChecked(true);
@@ -158,37 +150,29 @@ final class DefenderCoinLedgerDialog {
         Instant now=Instant.now();
         ZoneId zone=ZoneId.systemDefault();
         int reported=ledger.payoutsToday(now,zone);
-        day.setText(ledger.summary(now,zone)+"\n"+(reported==0?"No payouts entered today.":
+        day.setText(reported==0?"No payouts entered today.":
             "Coins you recorded today: "+ledger.reportedToday(now,zone)+" from "+reported
-            +(reported==1?" return.":" returns.")));
+            +(reported==1?" return.":" returns."));
         rows.removeAllViews();
         List<DefenderCoinLedger.Entry> visible=ledger.visibleEntries(showReturned.isChecked());
         if(visible.isEmpty())rows.addView(text(ledger.entries().isEmpty()
             ?"No defenders recorded. Your local notes will appear here."
             :"No active defenders. Show returned defenders to see your history."));
         for(DefenderCoinLedger.Entry row:visible){
-            DefenderCoinLedger.State state=row.state(now);
-            String status=state==DefenderCoinLedger.State.RETURNED?"Returned (recorded)"
-                :state==DefenderCoinLedger.State.RIPE?"Ripe estimate":"Defending (recorded)";
-            rows.addView(text(row.name()+" · "+status+"\nRecorded deployment: "+DefenderCoinLedger.time(row.deployed,zone)
-                +"\nRipe estimate: "+DefenderCoinLedger.time(row.ripeAt(),zone)
-                +"\nEstimated coins before daily cap: "+row.estimateAt(now)));
-            if(row.returnedAt()!=null){
+            boolean returned=row.returnedAt()!=null;
+            String status=returned?"Returned (recorded)":"Defending (recorded)";
+            rows.addView(text(row.name()+" · "+status+"\nRecorded deployment: "+DefenderCoinLedger.time(row.deployed,zone)));
+            if(returned){
                 rows.addView(text("Recorded return: "+DefenderCoinLedger.time(row.returnedAt(),zone)
                     +"\nCoins you recorded: "+(row.payout()==null?"Not entered":row.payout())));
                 Button payout=rowButton(row.payout()==null?"Enter coins received":"Edit coins received",row);
                 payout.setOnClickListener(v->payout(row,false));
                 rows.addView(payout);
             }
-            if(state!=DefenderCoinLedger.State.RETURNED){
-                Button returned=rowButton("Record return",row);
-                returned.setOnClickListener(v->payout(row,true));
-                rows.addView(returned);
-            }
-            if(state==DefenderCoinLedger.State.RIPE){
-                Button copy=rowButton("Copy estimate",row);
-                copy.setOnClickListener(v->copy(row,Instant.now(),ZoneId.systemDefault()));
-                rows.addView(copy);
+            else{
+                Button recordReturn=rowButton("Record return",row);
+                recordReturn.setOnClickListener(v->payout(row,true));
+                rows.addView(recordReturn);
             }
             LinearLayout edits=new LinearLayout(ui);
             edits.setOrientation(LinearLayout.HORIZONTAL);
@@ -197,7 +181,7 @@ final class DefenderCoinLedgerDialog {
             edits.addView(rename,new LinearLayout.LayoutParams(0,-2,1));
             Button remove=rowButton("Remove entry",row);
             remove.setOnClickListener(v->new AlertDialog.Builder(ui).setTitle("Remove entry?")
-                .setMessage("Remove this local note and its contribution to the estimate?")
+                .setMessage("Remove this local note and any coins you recorded for it?")
                 .setNegativeButton("Cancel",null).setPositiveButton("Remove",(d,w)->mutate(l->l.remove(row.id))).show());
             edits.addView(remove,new LinearLayout.LayoutParams(0,-2,1));
             rows.addView(edits);
@@ -290,16 +274,5 @@ final class DefenderCoinLedgerDialog {
             });
         });
         edit.show();
-    }
-    private void copy(DefenderCoinLedger.Entry row,Instant now,ZoneId zone){
-        if(!sameProfile())return;
-        ClipboardManager clipboard=(ClipboardManager)activity.getSystemService(Context.CLIPBOARD_SERVICE);
-        if(clipboard==null){say("Clipboard unavailable.");return;}
-        ClipData clip=ClipData.newPlainText("Defender estimate",row.copySummary(now,zone));
-        android.os.PersistableBundle extras=new android.os.PersistableBundle();
-        extras.putBoolean("android.content.extra.IS_SENSITIVE",true);
-        clip.getDescription().setExtras(extras);
-        clipboard.setPrimaryClip(clip);
-        say("Estimate copied.");
     }
 }
