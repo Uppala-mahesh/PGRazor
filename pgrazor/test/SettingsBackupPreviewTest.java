@@ -43,7 +43,7 @@ public final class SettingsBackupPreviewTest {
             .put("preferences",new JSONObject()
                 .put("pgrazor-map",new JSONObject().put("Stops",true))
                 .put("pgrazor-saved-places-v1",new JSONObject().put("places",
-                    "[{\"id\":\"privateId\",\"name\":\""+LABEL+"\",\"latitude\":"+PRIVATE_COORD+",\"longitude\":12}]")));
+                    "[{\"id\":\"privateId\",\"name\":\""+LABEL+"\",\"latitude\":"+PRIVATE_COORD+",\"longitude\":12}]  \n")));
         return doc.toString().getBytes(StandardCharsets.UTF_8);
     }
     private static void choose(SettingsBackup flow,Application app,byte[] bytes){
@@ -95,6 +95,20 @@ public final class SettingsBackupPreviewTest {
         choose(flow,app,trailing.getBytes(StandardCharsets.UTF_8));
         await(()->hasText(app.body,"Cannot review this backup"));
         require(AlertDialog.latest==null&&Control.imports.get()==0,"Trailing malformed input reached review");
+
+        for(String key:new String[]{"places","filters_v1","filter_presets_v1"})for(String tail:new String[]{" "+FILE_META," {}", " /* note */",String.valueOf((char)0)}){
+            JSONObject doc=new JSONObject(new String(valid(VALUE),StandardCharsets.UTF_8));
+            JSONObject prefs=doc.getJSONObject("preferences");
+            if(key.equals("places")){
+                prefs.getJSONObject("pgrazor-saved-places-v1").put(key,"[]"+tail);
+            }else{
+                prefs.put("pgrazor-livefeed",new JSONObject().put(key,"{}"+tail));
+            }
+            choose(flow,app,doc.toString().getBytes(StandardCharsets.UTF_8));
+            await(()->AlertDialog.latest!=null||hasText(app.body,"Cannot review this backup"));
+            require(AlertDialog.latest==null&&Control.imports.get()==0&&AccountProfiles.edits.get()==0
+                &&!hasText(app.body,FILE_META),"Malformed embedded JSON reached review: "+key);
+        }
 
         choose(flow,app,valid(VALUE));
         shown=review();
