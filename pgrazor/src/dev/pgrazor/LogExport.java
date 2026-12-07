@@ -4,6 +4,9 @@ import android.content.Context;
 import android.net.Uri;
 import java.io.*;
 import java.security.*;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.Arrays;
 import java.util.Properties;
 import java.util.TreeSet;
@@ -123,35 +126,50 @@ public final class LogExport {
         if(dir==null) dir=new File(context.getFilesDir(),"pgrazor-logs/exports");
         if(!dir.isDirectory() && !dir.mkdirs()) throw new IOException("Cannot create export folder");
         String name=includeSettings?file.getName().replaceFirst("\\.txt$","")+".zip":file.getName();
-        File dest=new File(dir,name),temp=new File(dir,name+".tmp");
+        File dest=new File(dir,name);
         try {
             byte[] settings=includeSettings?settingsJson(Control.diagnosticSettings(),Control.engine.speedKmh,preferenceGroups(context)):null;
             MessageDigest written=MessageDigest.getInstance("SHA-256");
-            MessageDigest checked=MessageDigest.getInstance("SHA-256");
-            long count=0,verified=0;
             Control.event("export-start",dest.getAbsolutePath());
-            try(InputStream in=new FileInputStream(file); OutputStream out=new FileOutputStream(temp)) {
-                CountingOutputStream counted=new CountingOutputStream(new DigestOutputStream(out,written));
-                if(includeSettings)bundle(in,file.getName(),settings,counted);
-                else {
-                    byte[] buffer=new byte[8192]; int n;
-                    while((n=in.read(buffer))!=-1)counted.write(buffer,0,n);
+            Path staged=Files.createTempFile(dir.toPath(),"pgrazor-export-", ".tmp");
+            long count;
+            try {
+                try(InputStream in=new FileInputStream(file); OutputStream out=Files.newOutputStream(staged)) {
+                    CountingOutputStream counted=new CountingOutputStream(new DigestOutputStream(out,written));
+                    if(includeSettings)bundle(in,file.getName(),settings,counted);
+                    else {
+                        byte[] buffer=new byte[8192]; int n;
+                        while((n=in.read(buffer))!=-1)counted.write(buffer,0,n);
+                    }
+                    count=counted.count;
                 }
-                count=counted.count;
-                out.flush();
+                publishVerified(staged,dest.toPath(),count,written.digest());
+            } catch(IOException | RuntimeException failure) {
+                try { Files.deleteIfExists(staged); }
+                catch(IOException cleanup) { failure.addSuppressed(cleanup); }
+                throw failure;
             }
-            if(dest.exists() && !dest.delete()) throw new IOException("Could not replace the previous export");
-            if(!temp.renameTo(dest)) throw new IOException("Could not finish writing the export");
-            try(InputStream in=new FileInputStream(dest)) {
-                byte[] buffer=new byte[8192]; int n;
-                while((n=in.read(buffer))!=-1) { checked.update(buffer,0,n); verified+=n; }
-            }
-            if(count!=verified || !Arrays.equals(written.digest(),checked.digest())) throw new IOException("Saved copy verification failed");
             Control.event("export-complete","verifiedBytes="+count+" path="+dest.getAbsolutePath());
             return dest;
         } catch(NoSuchAlgorithmException impossible) { throw new IOException(impossible); }
-        catch(IOException error) { temp.delete(); Control.event("export-error",error.toString()); throw error; }
+        catch(IOException error) { Control.event("export-error",error.toString()); throw error; }
     }
+
+    static void publishVerified(Path staged,Path destination,long count,byte[] expected) throws IOException {
+        MessageDigest checked;
+        try { checked=MessageDigest.getInstance("SHA-256"); }
+        catch(NoSuchAlgorithmException impossible) { throw new IOException(impossible); }
+        long verified=0;
+        try(InputStream in=Files.newInputStream(staged)) {
+            byte[] buffer=new byte[8192];
+            int n;
+            while((n=in.read(buffer))!=-1) { checked.update(buffer,0,n); verified+=n; }
+        }
+        if(verified!=count || !Arrays.equals(expected,checked.digest()))throw new IOException("Saved copy verification failed");
+        // Fail if the filesystem cannot publish atomically. The previous export is still usable.
+        Files.move(staged,destination,StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
+    }
+
     private static final class CountingOutputStream extends FilterOutputStream {
         long count;
         CountingOutputStream(OutputStream out){super(out);}

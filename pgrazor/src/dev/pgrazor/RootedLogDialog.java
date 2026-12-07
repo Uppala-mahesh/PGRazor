@@ -59,10 +59,10 @@ final class RootedLogDialog {
         actions.setOrientation(LinearLayout.HORIZONTAL);
         body.addView(actions);
         Button refresh = new Button(ui);
-        refresh.setText("Refresh");
+        refresh.setText("Refresh log");
         actions.addView(refresh, new LinearLayout.LayoutParams(0, -2, 1));
         Button save = new Button(ui);
-        save.setText("Save .txt");
+        save.setText("Save log (.txt)");
         actions.addView(save, new LinearLayout.LayoutParams(0, -2, 1));
         Button bundle=new Button(ui);
         bundle.setText("Save log + settings (.zip)");
@@ -82,7 +82,7 @@ final class RootedLogDialog {
         Handler handler = new Handler(Looper.getMainLooper());
         View.OnClickListener export = v -> {
             File file = Control.currentLog();
-            if (file == null) { Toast.makeText(activity, "No log file to save", Toast.LENGTH_SHORT).show(); return; }
+            if (file == null) { Toast.makeText(activity, "No run log to save yet. Tap Refresh log to check again.", Toast.LENGTH_SHORT).show(); return; }
             save.setEnabled(false);
             bundle.setEnabled(false);
             boolean includeSettings=v==bundle;
@@ -96,7 +96,7 @@ final class RootedLogDialog {
                 } catch (IOException error) {
                     handler.post(() -> {
                         if (dialog.isShowing()) {save.setEnabled(true);bundle.setEnabled(true);}
-                        Toast.makeText(app, "Save failed: " + error.getMessage(), Toast.LENGTH_LONG).show();
+                        Toast.makeText(app, "Couldn’t save the export. Any previous copy is still available.", Toast.LENGTH_LONG).show();
                     });
                 }
             }, "pgrazor-log-export").start();
@@ -118,7 +118,7 @@ final class RootedLogDialog {
         File file = Control.currentLog();
         if (file == null) {
             hint.setText("");
-            text.setText("No log file is available yet. Android logcat may contain startup errors.");
+            text.setText("No run log is available yet. Tap Refresh log to check again. Android logcat may contain startup errors.");
             return;
         }
         try (RandomAccessFile input = new RandomAccessFile(file, "r")) {

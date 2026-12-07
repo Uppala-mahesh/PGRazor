@@ -93,6 +93,9 @@ public final class SettingsSearchTest {
         eq("Dark theme", single(search.find("light mode")));
         search.add("Rally checklist", "Event settings", "Events", 7);
         eq("Rally checklist", single(search.find("stamp rally import")));
+        search.add("Run log / export", "Data", "Settings", 9);
+        eq("Run log / export", single(search.find("support bundle")));
+        eq("Run log / export", single(search.find("zip")));
     }
 
     private static void localReviewTools() {

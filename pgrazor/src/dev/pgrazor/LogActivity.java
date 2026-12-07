@@ -53,7 +53,7 @@ public final class LogActivity extends Activity {
             Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/zip");
             intent.putExtra(Intent.EXTRA_TITLE,file.getName().replaceFirst("\\.txt$","")+".zip");startActivityForResult(intent,41);
         });
-        Button export = new Button(this); export.setText("Save .txt file"); layout.addView(export);
+        Button export = new Button(this); export.setText("Save log (.txt)"); layout.addView(export);
         export.setOnClickListener(v -> {
             File file = Control.currentLog(); if(file == null) return;
             exportFile=file;
@@ -65,7 +65,7 @@ public final class LogActivity extends Activity {
     }
     private void refresh() {
         File file = Control.currentLog();
-        if(file == null) { text.setText("No log file is available. Android logcat may contain startup errors."); return; }
+        if(file == null) { text.setText("No run log is available yet. Tap Refresh log to check again. Android logcat may contain startup errors."); return; }
         try (RandomAccessFile input = new RandomAccessFile(file,"r")) {
             long start = Math.max(0,input.length()-65536); input.seek(start);
             byte[] bytes = new byte[(int)(input.length()-start)]; input.readFully(bytes);
