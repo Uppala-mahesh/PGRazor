@@ -139,10 +139,8 @@ final class SettingsBackup {
                 out.write(buffer,0,n);
             }
             String data=StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(out.toByteArray())).toString();
-            if(data.indexOf('\0')>=0)throw new JSONException("Invalid backup");
-            JSONTokener tokens=new JSONTokener(data);
-            Object parsed=tokens.nextValue();
-            if(!(parsed instanceof JSONObject)||tokens.nextClean()!=0)throw new JSONException("Invalid backup");
+            Object parsed=SettingsBackupRules.parseBackupValue(data,"Invalid backup");
+            if(!(parsed instanceof JSONObject))throw new JSONException("Invalid backup");
             JSONObject document=(JSONObject)parsed;
             SettingsBackupRules.validate(document);
             JSONObject prefs=document.getJSONObject("preferences");

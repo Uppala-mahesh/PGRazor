@@ -58,10 +58,29 @@ public final class SettingsBackupPreviewTest {
         require("Review settings import".equals(shown.title),"Wrong confirmation dialog");
         return shown;
     }
+    private static void assertRejected(SettingsBackup flow,Application app,String input,String reason)throws Exception{
+        choose(flow,app,input.getBytes(StandardCharsets.UTF_8));
+        await(()->AlertDialog.latest!=null||hasText(app.body,"Cannot review this backup"));
+        require(AlertDialog.latest==null&&Control.imports.get()==0&&AccountProfiles.edits.get()==0
+            &&!hasText(app.body,FILE_META),reason+" reached review or changed settings");
+    }
+
+    private static void documentBoundaries(SettingsBackup flow,Application app)throws Exception{
+        String valid=new String(valid(VALUE),StandardCharsets.UTF_8);
+        assertRejected(flow,app,valid+" /* "+FILE_META+" */","Trailing comment");
+        String nesting="[".repeat(40)+"0"+"]".repeat(40);
+        assertRejected(flow,app,valid.substring(0,valid.length()-1)+",\"extra\":"+nesting+"}","Deep document");
+        JSONObject doc=new JSONObject(valid);
+        doc.getJSONObject("preferences").put("pgrazor-livefeed",
+            new JSONObject().put("filters_v1","{\"extra\":"+nesting+"}"));
+        assertRejected(flow,app,doc.toString(),"Deep embedded JSON");
+    }
+
     public static void main(String[] args)throws Exception{
         Application app=new Application();
         SettingsBackup flow=new SettingsBackup(app);flow.show();
-        choose(flow,app,valid(VALUE));
+        documentBoundaries(flow,app);
+        choose(flow,app,(new String(valid(VALUE),StandardCharsets.UTF_8)+" \t\r\n").getBytes(StandardCharsets.UTF_8));
         AlertDialog shown=review();
         require(shown.message.contains("Settings entries: 2")&&shown.message.contains("Map preferences: 1")
             &&shown.message.contains("Favorites: 1"),"Counts not shown");
