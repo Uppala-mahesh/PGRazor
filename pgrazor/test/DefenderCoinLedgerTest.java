@@ -63,7 +63,56 @@ public final class DefenderCoinLedgerTest {
         ledger.markReturned(third.id,now,ZONE);
         check(ledger.visibleEntries(false).isEmpty()&&ledger.visibleEntries(true).size()==3,"filtered empty is not no history");
     }
+    private static void reportedCoinsAreSeparate() throws Exception {
+        check(DefenderCoinLedger.parsePayout("  ")==null&&DefenderCoinLedger.parsePayout("0")==0,
+            "blank and zero differ");
+        check(DefenderCoinLedger.parsePayout("50")==50,"upper bound accepted");
+        for(String invalid:new String[]{"51","-1","7.5","99999999999999999999"}){
+            try{
+                DefenderCoinLedger.parsePayout(invalid);
+                throw new AssertionError("invalid amount accepted: "+invalid);
+            }catch(IllegalArgumentException expected){}
+        }
+        DefenderCoinLedger ledger=new DefenderCoinLedger();
+        var first=ledger.add("Library",START);
+        var second=ledger.add("Park",START);
+        var third=ledger.add("Hall",START);
+        Instant now=plus(500);
+        try{
+            ledger.recordPayout(first.id,3);
+            throw new AssertionError("cannot record payout before return");
+        }catch(IllegalArgumentException expected){}
+        try{
+            ledger.markReturned(first.id,now,ZONE,51);
+            throw new AssertionError("invalid payout accepted");
+        }catch(IllegalArgumentException expected){}
+        check(first.returnedAt()==null,"invalid payout must not partially record return");
+        ledger.markReturned(first.id,now,ZONE,7);
+        ledger.markReturned(second.id,now,ZONE,0);
+        ledger.markReturned(third.id,now,ZONE);
+        check(ledger.today(now,ZONE)==50,"estimated cap remains independent");
+        check(ledger.reportedToday(now,ZONE)==7&&ledger.payoutsToday(now,ZONE)==2,"zero is recorded, blank is not");
+        ledger.resetToday(now,ZONE);
+        check(ledger.today(now,ZONE)==0&&ledger.reportedToday(now,ZONE)==7,"clear estimate doesn't clear recorded payout");
+        ledger.recordPayout(first.id,9);
+        ledger.recordPayout(second.id,null);
+        ByteArrayOutputStream bytes=new ByteArrayOutputStream();
+        ledger.write(bytes);
+        DefenderCoinLedger restored=DefenderCoinLedger.read(new ByteArrayInputStream(bytes.toByteArray()));
+        check(restored.reportedToday(now,ZONE)==9&&restored.payoutsToday(now,ZONE)==1,"edited payout survives restart");
+        check(restored.reportedToday(now.plus(Duration.ofDays(1)),ZONE)==0,"recorded payout uses return day");
+        java.util.Properties invalid=new java.util.Properties();
+        invalid.load(new ByteArrayInputStream(bytes.toByteArray()));
+        invalid.setProperty("e.0.payout","-1");
+        ByteArrayOutputStream corrupt=new ByteArrayOutputStream();
+        invalid.store(corrupt,"synthetic test");
+        try{
+            DefenderCoinLedger.read(new ByteArrayInputStream(corrupt.toByteArray()));
+            throw new AssertionError("corrupt saved payout accepted");
+        }catch(IOException expected){}
+    }
     public static void main(String[] args) throws Exception {
+        reportedCoinsAreSeparate();
         filterReturnedKeepsEstimates();
         renameKeepsHistory();
         coins(0,0); coins(9,0); coins(10,1); coins(499,49); coins(500,50); coins(1200,50);

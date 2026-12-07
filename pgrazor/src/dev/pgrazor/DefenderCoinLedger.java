@@ -22,6 +22,7 @@ final class DefenderCoinLedger {
         private Instant returned;
         private LocalDate returnDay;
         private long returnSerial;
+        private Integer payout;
 
         Entry(UUID id,String name,Instant deployed){
             this.id=id;
@@ -31,6 +32,7 @@ final class DefenderCoinLedger {
         String name(){return name;}
         Instant ripeAt(){return deployed.plus(RIPE);}
         Instant returnedAt(){return returned;}
+        Integer payout(){return payout;}
         State state(Instant now){
             return returned!=null?State.RETURNED:now.isBefore(ripeAt())?State.DEFENDING:State.RIPE;
         }
@@ -89,7 +91,20 @@ final class DefenderCoinLedger {
         throw new IllegalArgumentException("This entry is no longer in the ledger.");
     }
     void remove(UUID id){entries.removeIf(e->e.id.equals(id));}
-    void markReturned(UUID id,Instant when,ZoneId zone){
+    static Integer parsePayout(String input){
+        String value=input.trim();
+        if(value.isEmpty())return null;
+        try{return checkedPayout(Integer.valueOf(value));}
+        catch(NumberFormatException error){throw new IllegalArgumentException("Enter a whole number from 0 to "+CAP+".");}
+    }
+    private static Integer checkedPayout(Integer amount){
+        if(amount!=null&&(amount<0||amount>CAP))
+            throw new IllegalArgumentException("Enter a whole number from 0 to "+CAP+".");
+        return amount;
+    }
+    void markReturned(UUID id,Instant when,ZoneId zone){markReturned(id,when,zone,null);}
+    void markReturned(UUID id,Instant when,ZoneId zone,Integer payout){
+        checkedPayout(payout);
         for(Entry entry:entries)if(entry.id.equals(id)){
             if(entry.returned!=null)return;
             checkedInstant(when);
@@ -97,8 +112,28 @@ final class DefenderCoinLedger {
             entry.returned=when;
             entry.returnDay=when.atZone(zone).toLocalDate();
             entry.returnSerial=++serial;
+            entry.payout=payout;
             return;
         }
+    }
+    void recordPayout(UUID id,Integer payout){
+        for(Entry entry:entries)if(entry.id.equals(id)&&entry.returned!=null){
+            entry.payout=checkedPayout(payout);
+            return;
+        }
+        throw new IllegalArgumentException("Record the return before entering coins received.");
+    }
+    int reportedToday(Instant now,ZoneId zone){
+        LocalDate date=day(now,zone);
+        int total=0;
+        for(Entry entry:entries)if(date.equals(entry.returnDay)&&entry.payout!=null)total+=entry.payout;
+        return total;
+    }
+    int payoutsToday(Instant now,ZoneId zone){
+        LocalDate date=day(now,zone);
+        int count=0;
+        for(Entry entry:entries)if(date.equals(entry.returnDay)&&entry.payout!=null)count++;
+        return count;
     }
     private static LocalDate day(Instant now,ZoneId zone){return now.atZone(zone).toLocalDate();}
     int today(Instant now,ZoneId zone){
@@ -151,6 +186,7 @@ final class DefenderCoinLedger {
                 p.setProperty(k+"returned",e.returned.toString());
                 p.setProperty(k+"day",e.returnDay.toString());
                 p.setProperty(k+"serial",Long.toString(e.returnSerial));
+                if(e.payout!=null)p.setProperty(k+"payout",Integer.toString(e.payout));
             }
         }
         p.store(out,"Manual defender estimates");
@@ -188,6 +224,10 @@ final class DefenderCoinLedger {
                     e.returnSerial=Long.parseLong(p.getProperty(k+"serial"));
                     if(e.returned.isBefore(e.deployed)||e.returnSerial<1||e.returnSerial>ledger.serial||!returns.add(e.returnSerial))
                         throw new IllegalArgumentException();
+                }
+                if(p.containsKey(k+"payout")){
+                    if(e.returned==null)throw new IllegalArgumentException();
+                    e.payout=checkedPayout(Integer.valueOf(p.getProperty(k+"payout")));
                 }
                 ledger.entries.add(e);
             }

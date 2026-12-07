@@ -4,6 +4,10 @@
 each defender. Enter a gym label and, if needed, minutes already defended.
 Use **Record return** after an observed return; the optional minutes field
 lets the return be assigned to the correct day when recorded later.
+Enter **Coins received** only if you know what the game showed. A blank
+field means unknown; zero is a recorded amount. Edit a returned row to
+correct or clear that amount. The entered total is separate from the
+estimate, and clearing the estimate does not change payouts you entered.
 Uncheck **Show returned defenders** to focus on active notes. This only
 changes the current view; it never deletes history or changes the estimate.
 Returned notes are shown again the next time you open the ledger.
