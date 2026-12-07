@@ -11,7 +11,34 @@ public final class DefenderCoinLedgerTest {
     private static void coins(long minutes,int expected){
         check(DefenderCoinLedger.estimate(START,plus(minutes))==expected,"minutes="+minutes);
     }
+    private static void renameKeepsHistory() throws Exception {
+        DefenderCoinLedger ledger=new DefenderCoinLedger();
+        DefenderCoinLedger.Entry first=ledger.add("Wrong label",START);
+        DefenderCoinLedger.Entry second=ledger.add("Park",START);
+        ledger.markReturned(first.id,plus(500),ZONE);
+        ledger.resetToday(plus(500),ZONE);
+        ledger.rename(first.id,"  Library  ");
+        ledger.rename(second.id,"West park");
+        try {
+            ledger.rename(first.id,"  ");
+            throw new AssertionError("blank label accepted");
+        } catch(IllegalArgumentException expected) {}
+        ByteArrayOutputStream bytes=new ByteArrayOutputStream();
+        ledger.write(bytes);
+        DefenderCoinLedger restored=DefenderCoinLedger.read(new ByteArrayInputStream(bytes.toByteArray()));
+        DefenderCoinLedger.Entry row=restored.entries().get(0);
+        check(row.id.equals(first.id)&&row.name().equals("Library")&&row.deployed.equals(START),"rename keeps ID and deployment");
+        check(row.returnedAt().equals(plus(500))&&restored.today(plus(500),ZONE)==0,"rename keeps return and reset");
+        check(restored.entries().get(1).id.equals(second.id)
+            &&restored.entries().get(1).copySummary(plus(500),ZONE).startsWith("Gym: West park\n"),"copy uses saved label");
+        restored.remove(first.id);
+        try {
+            restored.rename(first.id,"Ghost");
+            throw new AssertionError("missing entry accepted");
+        } catch(IllegalArgumentException expected) {}
+    }
     public static void main(String[] args) throws Exception {
+        renameKeepsHistory();
         coins(0,0); coins(9,0); coins(10,1); coins(499,49); coins(500,50); coins(1200,50);
 
         DefenderCoinLedger ledger=new DefenderCoinLedger();
@@ -54,7 +81,7 @@ public final class DefenderCoinLedgerTest {
         ledger.write(bytes);
         DefenderCoinLedger restored=DefenderCoinLedger.read(new ByteArrayInputStream(bytes.toByteArray()));
         check(restored.entries().size()==4 && restored.today(midnight,ZONE)==50,"restart round trip");
-        check(restored.entries().get(2).name.equals("Hall"),"order preserved");
+        check(restored.entries().get(2).name().equals("Hall"),"order preserved");
         try {
             DefenderCoinLedger.read(new ByteArrayInputStream("v=wrong".getBytes("UTF-8")));
             throw new AssertionError("invalid files must not load as empty");

@@ -122,8 +122,8 @@ final class DefenderCoinLedgerDialog {
     }
 
     private interface Edit {void apply(DefenderCoinLedger ledger);}
-    private void mutate(Edit edit){
-        if(!sameProfile()){say("Profile changed. Open the ledger again.");return;}
+    private boolean mutate(Edit edit){
+        if(!sameProfile()){say("Profile changed. Open the ledger again.");return false;}
         try{
             DefenderCoinLedger next=load();
             next.prune(Instant.now());
@@ -131,8 +131,10 @@ final class DefenderCoinLedgerDialog {
             save(next);
             ledger=next;
             render();
+            return true;
         }catch(IllegalArgumentException|IllegalStateException invalid){say(invalid.getMessage());}
         catch(IOException invalid){say("Could not verify the saved ledger. Reopen to check the result.");}
+        return false;
     }
     private LinearLayout column(){LinearLayout view=new LinearLayout(ui);view.setOrientation(LinearLayout.VERTICAL);return view;}
     private TextView text(String value){TextView view=new TextView(ui);view.setText(value);return view;}
@@ -144,12 +146,12 @@ final class DefenderCoinLedgerDialog {
         ZoneId zone=ZoneId.systemDefault();
         day.setText(ledger.summary(now,zone));
         rows.removeAllViews();
-        if(ledger.entries().isEmpty())rows.addView(text("No defenders recorded."));
+        if(ledger.entries().isEmpty())rows.addView(text("No defenders recorded. Use Add defender to start."));
         for(DefenderCoinLedger.Entry row:ledger.entries()){
             DefenderCoinLedger.State state=row.state(now);
             String status=state==DefenderCoinLedger.State.RETURNED?"Returned (recorded)"
                 :state==DefenderCoinLedger.State.RIPE?"Ripe estimate":"Defending (recorded)";
-            rows.addView(text(row.name+" · "+status+"\nRecorded deployment: "+DefenderCoinLedger.time(row.deployed,zone)
+            rows.addView(text(row.name()+" · "+status+"\nRecorded deployment: "+DefenderCoinLedger.time(row.deployed,zone)
                 +"\nRipe estimate: "+DefenderCoinLedger.time(row.ripeAt(),zone)
                 +"\nEstimated coins before daily cap: "+row.estimateAt(now)));
             if(row.returnedAt()!=null)rows.addView(text("Recorded return: "+DefenderCoinLedger.time(row.returnedAt(),zone)));
@@ -163,11 +165,17 @@ final class DefenderCoinLedgerDialog {
                 copy.setOnClickListener(v->copy(row,Instant.now(),ZoneId.systemDefault()));
                 rows.addView(copy);
             }
+            LinearLayout edits=new LinearLayout(ui);
+            edits.setOrientation(LinearLayout.HORIZONTAL);
+            Button rename=button("Edit label");
+            rename.setOnClickListener(v->rename(row));
+            edits.addView(rename,new LinearLayout.LayoutParams(0,-2,1));
             Button remove=button("Remove entry");
             remove.setOnClickListener(v->new AlertDialog.Builder(ui).setTitle("Remove entry?")
                 .setMessage("Remove this local note and its contribution to the estimate?")
                 .setNegativeButton("Cancel",null).setPositiveButton("Remove",(d,w)->mutate(l->l.remove(row.id))).show());
-            rows.addView(remove);
+            edits.addView(remove,new LinearLayout.LayoutParams(0,-2,1));
+            rows.addView(edits);
         }
         MapTheme.style(body);
     }
@@ -197,6 +205,26 @@ final class DefenderCoinLedgerDialog {
         new AlertDialog.Builder(ui).setTitle("Add defender").setView(fields)
             .setNegativeButton("Cancel",null)
             .setPositiveButton("Add",(d,w)->mutate(l->l.add(name.getText().toString(),timestamp(age)))).show();
+    }
+    private void rename(DefenderCoinLedger.Entry row){
+        LinearLayout fields=column();
+        int padding=MapTheme.dp(activity,16);
+        fields.setPadding(padding,0,padding,0);
+        EditText label=new EditText(ui);
+        label.setSingleLine(true);
+        label.setHint("Gym label");
+        label.setText(row.name());
+        label.setSelectAllOnFocus(true);
+        fields.addView(label);
+        AlertDialog edit=new AlertDialog.Builder(ui).setTitle("Edit gym label").setView(fields)
+            .setNegativeButton("Cancel",null).setPositiveButton("Save",null).create();
+        edit.setOnShowListener(d->{
+            MapTheme.styleButtons(edit);
+            edit.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+                if(mutate(l->l.rename(row.id,label.getText().toString())))edit.dismiss();
+            });
+        });
+        edit.show();
     }
     private void returned(DefenderCoinLedger.Entry row){
         EditText age=minutes("Minutes since it returned (optional)");

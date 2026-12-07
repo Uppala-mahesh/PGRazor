@@ -17,7 +17,7 @@ final class DefenderCoinLedger {
 
     static final class Entry {
         final UUID id;
-        final String name;
+        private String name;
         final Instant deployed;
         private Instant returned;
         private LocalDate returnDay;
@@ -28,6 +28,7 @@ final class DefenderCoinLedger {
             this.name=checkedName(name);
             this.deployed=checkedInstant(deployed);
         }
+        String name(){return name;}
         Instant ripeAt(){return deployed.plus(RIPE);}
         Instant returnedAt(){return returned;}
         State state(Instant now){
@@ -71,6 +72,13 @@ final class DefenderCoinLedger {
         Entry entry=new Entry(UUID.randomUUID(),name,deployed);
         entries.add(entry);
         return entry;
+    }
+    void rename(UUID id,String label){
+        for(Entry entry:entries)if(entry.id.equals(id)){
+            entry.name=checkedName(label);
+            return;
+        }
+        throw new IllegalArgumentException("This entry is no longer in the ledger.");
     }
     void remove(UUID id){entries.removeIf(e->e.id.equals(id));}
     void markReturned(UUID id,Instant when,ZoneId zone){
