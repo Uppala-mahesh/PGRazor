@@ -11,6 +11,17 @@ public final class DefenderCoinLedgerTest {
     private static void coins(long minutes,int expected){
         check(DefenderCoinLedger.estimate(START,plus(minutes))==expected,"minutes="+minutes);
     }
+    private static void rejectedLabel(DefenderCoinLedger ledger,DefenderCoinLedger.Entry entry,
+            String input,String message){
+        String previous=entry.name();
+        try {
+            ledger.rename(entry.id,input);
+            throw new AssertionError("invalid label accepted");
+        } catch(IllegalArgumentException error) {
+            check(message.equals(error.getMessage()),"expected field guidance: "+message);
+        }
+        check(previous.equals(entry.name()),"invalid edit changed saved label");
+    }
     private static void renameKeepsHistory() throws Exception {
         DefenderCoinLedger ledger=new DefenderCoinLedger();
         DefenderCoinLedger.Entry first=ledger.add("Wrong label",START);
@@ -18,11 +29,12 @@ public final class DefenderCoinLedgerTest {
         ledger.markReturned(first.id,plus(500),ZONE);
         ledger.resetToday(plus(500),ZONE);
         ledger.rename(first.id,"  Library  ");
+        rejectedLabel(ledger,first,"  ","Enter a gym label.");
+        rejectedLabel(ledger,first,"x".repeat(81),"Use 80 characters or fewer.");
+        rejectedLabel(ledger,first,"North\nPark","Keep the gym label on one line.");
+        ledger.rename(second.id,"x".repeat(80));
+        check(second.name().length()==80,"80-character label is accepted");
         ledger.rename(second.id,"West park");
-        try {
-            ledger.rename(first.id,"  ");
-            throw new AssertionError("blank label accepted");
-        } catch(IllegalArgumentException expected) {}
         ByteArrayOutputStream bytes=new ByteArrayOutputStream();
         ledger.write(bytes);
         DefenderCoinLedger restored=DefenderCoinLedger.read(new ByteArrayInputStream(bytes.toByteArray()));

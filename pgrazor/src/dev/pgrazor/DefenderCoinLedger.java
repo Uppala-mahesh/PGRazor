@@ -60,10 +60,12 @@ final class DefenderCoinLedger {
         catch(ArithmeticException error){throw new IllegalArgumentException("Ledger timestamp is outside device clock range.",error);}
         return timestamp;
     }
-    private static String checkedName(String raw){
+    static String checkedName(String raw){
         String name=Objects.requireNonNull(raw).trim();
-        if(name.isEmpty()||name.length()>80||name.codePoints().anyMatch(Character::isISOControl))
-            throw new IllegalArgumentException("Enter a gym label, up to 80 characters, on one line.");
+        if(name.isEmpty())throw new IllegalArgumentException("Enter a gym label.");
+        if(name.length()>80)throw new IllegalArgumentException("Use 80 characters or fewer.");
+        if(name.codePoints().anyMatch(Character::isISOControl))
+            throw new IllegalArgumentException("Keep the gym label on one line.");
         return name;
     }
     List<Entry> entries(){return Collections.unmodifiableList(new ArrayList<>(entries));}

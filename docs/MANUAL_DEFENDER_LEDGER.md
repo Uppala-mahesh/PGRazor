@@ -22,8 +22,9 @@ The ledger stores at most 128 rows in an app-private per-profile
 It is not part of the settings serialization. On open or edit, returned
 rows at least seven days old are dropped; active rows are never silently
 evicted. There is no scheduled worker. Use **Edit label** to correct a gym
-name without changing its recorded times or estimates. **Remove entry**
-deletes the note.
+name without changing its recorded times or estimates. Invalid labels show
+an error on the field without closing the dialog. Row actions include the
+gym label for screen readers. **Remove entry** deletes the note.
 The ledger neither calls the game nor changes the existing Gym Slotter
 or Berry Feeder. There are no deploy or feeding rules, network calls,
 automatic claims, or server payout reads.
