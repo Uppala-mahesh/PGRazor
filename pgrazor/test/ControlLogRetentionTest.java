@@ -14,6 +14,13 @@ public class ControlLogRetentionTest {
    Control.event("cutscene-skip","{\"phase\":\"skipped\",\"kind\":\"egg-inventory\",\"reason\":\"hatch-completed-without-inventory\"}");
    for(int i=0;i<50;i++)Control.event("cutscene-skip","{\"phase\":\"gui-open\",\"class\":\"trace-only-"+i+"\"}");
    File current=new File(dir,"20261031-120000-000.txt");set("logFile",current);set("log",new PrintWriter(new FileOutputStream(current),true));set("logBytes",1048576L);
+   String replacement="PrivateFixtureName";
+   set("concealUsername",true);set("concealUsernameText",replacement);
+   java.util.Properties exported=Control.diagnosticSettings();
+   if(exported.containsKey("concealUsernameText")||exported.containsValue(replacement))
+       throw new AssertionError("Diagnostic settings included the private display label");
+   if(!"true".equals(exported.getProperty("concealUsername"))||!replacement.equals(Control.concealUsernameText()))
+       throw new AssertionError("Redaction changed the live setting or suppressed its boolean status");
    String privateDetail="lat=17.384 lon=78.486 accountId=test-identity device_id=test-device";
    Control.event("export-error",privateDetail);
    File active=Control.currentLog();if(active.equals(current)||active.length()>1048576||!unrelated.exists())throw new AssertionError("rotation");

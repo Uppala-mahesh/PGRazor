@@ -1501,6 +1501,7 @@ public final class Control {
             result.remove("itemCatalog"); // Derived inventory catalog, not a user preference.
             result.remove("researchCatalog");
             result.remove("researchCatalogFormat");
+            result.remove("concealUsernameText"); // User-entered label may itself identify the user.
             return result;
         }
     }
