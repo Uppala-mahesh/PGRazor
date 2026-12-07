@@ -41,6 +41,10 @@ class VerifyConsumerReleaseTest(unittest.TestCase):
         verifier.verify(self.root, 'a' * 64, 'a' * 64, 'b' * 40, 'refs/heads/main')
 
     def test_valid_bundle_needs_no_receipts_and_attests_every_file(self):
+        # Exercise a different spelling of the same directory on every host.
+        alias = self.root / 'alias'
+        alias.mkdir()
+        self.root = alias / '..'
         self.bundle()
         signature = 'Signer #1 certificate SHA-256 digest: ' + 'a' * 64
         with patch.object(verifier.subprocess, 'run',
@@ -49,7 +53,7 @@ class VerifyConsumerReleaseTest(unittest.TestCase):
         commands = [c.args[0] for c in run.call_args_list]
         self.assertEqual(['apksigner', 'apksigner', 'gh', 'gh', 'gh'], [c[0] for c in commands])
         for name, cmd in zip(verifier.ARTIFACTS, commands[2:]):
-            self.assertIn(str(self.root / name), cmd)
+            self.assertTrue(Path(cmd[3]).samefile(self.root / name), cmd[3])
             self.assertIn(verifier.WORKFLOW, cmd)
             self.assertIn('b' * 40, cmd)
             self.assertIn('refs/heads/main', cmd)
@@ -169,7 +173,16 @@ class VerifyConsumerReleaseTest(unittest.TestCase):
     def test_deliberate_packaging_faults(self):
         for bad in ('../escaped', '/absolute', 'a/../escaped', 'a//b', 'a\\b', 'C:/bad'):
             with self.subTest(bad=bad):
-                zf = self.archive('z.zip', ('module.prop', 'ok'), (bad, 'bad'))
+                zf = self.root / 'z.zip'
+                with zipfile.ZipFile(zf, 'w') as archive:
+                    archive.writestr('module.prop', 'ok')
+                    # Set the stored name after construction; ZipInfo normalizes
+                    # backslashes on Windows when initialized from a string.
+                    entry = zipfile.ZipInfo()
+                    entry.filename = bad
+                    archive.writestr(entry, 'bad')
+                with zipfile.ZipFile(zf) as archive:
+                    self.assertEqual(archive.infolist()[-1].orig_filename, bad)
                 with self.assertRaisesRegex(ValueError, 'unsafe'):
                     verifier.inspect_zip(zf, 'module.prop')
         with warnings.catch_warnings():
