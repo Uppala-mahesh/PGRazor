@@ -839,6 +839,7 @@ final class SettingsPanel {
         LinearLayout page = page(MenuIcon.EVENTS, "Events");
         LinearLayout events = group(page, "Event settings");
         caption(events, "Settings for limited-time events.");
+        launch(events, "Rally checklist", () -> RallyChecklistDialog.show(activity));
         launch(events, "Halloween 2026", () -> dev.pgrazor.events.EventPanel.showHalloween(activity, Control.darkTheme()));
         launch(events, "Go Wild November 2026", () -> dev.pgrazor.events.EventPanel.showGoWild(activity, Control.darkTheme()));
     }

@@ -208,6 +208,7 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Heal threshold", "Choose how much HP missing starts healing.");
         put(DESCRIPTIONS, "Healing items", "Use smart potion choices or heal fully.");
         put(DESCRIPTIONS, "Revive fainted Pokémon", "Revive fainted Pokémon during Smart healing.");
+        put(DESCRIPTIONS, "Rally checklist", "Track stops by hand and back up your checklist to a file.");
         put(DESCRIPTIONS, "Gym Slotter & Berry Feeder", "Place defenders and feed gyms automatically.");
         put(DESCRIPTIONS, "Battle until defeated", "Repeat a gym battle until the gym is defeated.");
         put(DESCRIPTIONS, "Remote Gym Feeding", "Feed the gyms you defend once with surplus berries.");
@@ -263,6 +264,7 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Keep Dynamax Pokemon", "Never auto-transfer Dynamax Pokémon.");
         put(DESCRIPTIONS, "Keep Gigantamax Pokemon", "Never auto-transfer Gigantamax Pokémon.");
 
+        put(SYNONYMS, "Rally checklist", "stamp rally manual notes stops import export backup");
         put(SYNONYMS, "Location spoofing", "fake gps mock location teleport");
         put(SYNONYMS, "Coordinates & speed", "lat lon latitude longitude kmh walking speed");
         put(SYNONYMS, "World map", "map place search pin route");
