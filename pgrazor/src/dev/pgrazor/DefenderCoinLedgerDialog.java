@@ -62,7 +62,7 @@ final class DefenderCoinLedgerDialog {
         body=column();
         int p=MapTheme.dp(a,16);
         body.setPadding(p,p,p,p);
-        body.addView(text("Manual notes only. Coin totals, ripe times and returns are estimates, not confirmed rewards."));
+        body.addView(text("Manual notes only. Estimates and the coins you enter are shown separately."));
         day=text("");
         body.addView(day);
         Button add=button("Add defender");
@@ -157,7 +157,10 @@ final class DefenderCoinLedgerDialog {
     private void render(){
         Instant now=Instant.now();
         ZoneId zone=ZoneId.systemDefault();
-        day.setText(ledger.summary(now,zone));
+        int reported=ledger.payoutsToday(now,zone);
+        day.setText(ledger.summary(now,zone)+"\n"+(reported==0?"No payouts entered today.":
+            "Coins you recorded today: "+ledger.reportedToday(now,zone)+" from "+reported
+            +(reported==1?" return.":" returns.")));
         rows.removeAllViews();
         List<DefenderCoinLedger.Entry> visible=ledger.visibleEntries(showReturned.isChecked());
         if(visible.isEmpty())rows.addView(text(ledger.entries().isEmpty()
@@ -170,10 +173,16 @@ final class DefenderCoinLedgerDialog {
             rows.addView(text(row.name()+" · "+status+"\nRecorded deployment: "+DefenderCoinLedger.time(row.deployed,zone)
                 +"\nRipe estimate: "+DefenderCoinLedger.time(row.ripeAt(),zone)
                 +"\nEstimated coins before daily cap: "+row.estimateAt(now)));
-            if(row.returnedAt()!=null)rows.addView(text("Recorded return: "+DefenderCoinLedger.time(row.returnedAt(),zone)));
+            if(row.returnedAt()!=null){
+                rows.addView(text("Recorded return: "+DefenderCoinLedger.time(row.returnedAt(),zone)
+                    +"\nCoins you recorded: "+(row.payout()==null?"Not entered":row.payout())));
+                Button payout=rowButton(row.payout()==null?"Enter coins received":"Edit coins received",row);
+                payout.setOnClickListener(v->payout(row,false));
+                rows.addView(payout);
+            }
             if(state!=DefenderCoinLedger.State.RETURNED){
                 Button returned=rowButton("Record return",row);
-                returned.setOnClickListener(v->returned(row));
+                returned.setOnClickListener(v->payout(row,true));
                 rows.addView(returned);
             }
             if(state==DefenderCoinLedger.State.RIPE){
@@ -251,11 +260,36 @@ final class DefenderCoinLedgerDialog {
         });
         edit.show();
     }
-    private void returned(DefenderCoinLedger.Entry row){
+    private void payout(DefenderCoinLedger.Entry row,boolean recordReturn){
+        LinearLayout fields=column();
+        int padding=MapTheme.dp(activity,16);
+        fields.setPadding(padding,0,padding,0);
         EditText age=minutes("Minutes since it returned (optional)");
-        new AlertDialog.Builder(ui).setTitle("Record return").setView(age)
-            .setNegativeButton("Cancel",null)
-            .setPositiveButton("Record",(d,w)->mutate(l->l.markReturned(row.id,timestamp(age),ZoneId.systemDefault()))).show();
+        if(recordReturn)fields.addView(age);
+        EditText coins=minutes("Coins received (optional)");
+        if(row.payout()!=null)coins.setText(row.payout().toString());
+        fields.addView(coins);
+        fields.addView(text("Enter what the game showed. Leave blank if you don’t know."));
+        AlertDialog edit=new AlertDialog.Builder(ui).setTitle(recordReturn?"Record return":"Coins received")
+            .setView(fields).setNegativeButton("Cancel",null)
+            .setPositiveButton(recordReturn?"Record":"Save",null).create();
+        edit.setOnShowListener(d->{
+            MapTheme.styleButtons(edit);
+            edit.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+                final Integer amount;
+                try{amount=DefenderCoinLedger.parsePayout(coins.getText().toString());}
+                catch(IllegalArgumentException invalid){coins.requestFocus();coins.setError(invalid.getMessage());return;}
+                coins.setError(null);
+                if(recordReturn){
+                    final Instant when;
+                    try{when=timestamp(age);}
+                    catch(IllegalArgumentException invalid){age.requestFocus();age.setError(invalid.getMessage());return;}
+                    age.setError(null);
+                    if(mutate(l->l.markReturned(row.id,when,ZoneId.systemDefault(),amount)))edit.dismiss();
+                }else if(mutate(l->l.recordPayout(row.id,amount)))edit.dismiss();
+            });
+        });
+        edit.show();
     }
     private void copy(DefenderCoinLedger.Entry row,Instant now,ZoneId zone){
         if(!sameProfile())return;
