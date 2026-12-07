@@ -703,6 +703,7 @@ final class SettingsPanel {
 
         LinearLayout gymC = group(battleC, "Gyms");
         launch(gymC, "Gym Slotter & Berry Feeder", () -> GymAutomationSettings.show(activity));
+        launch(gymC, "Defender coin ledger", () -> DefenderCoinLedgerDialog.show(activity));
         battleChoice(gymC,2,"Auto quick attack");
         battleChoice(gymC,3,"Auto charged attack");
         battleChoice(gymC,8,"Auto dodge");

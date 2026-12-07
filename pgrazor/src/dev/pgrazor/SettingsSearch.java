@@ -208,6 +208,7 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Heal threshold", "Choose how much HP missing starts healing.");
         put(DESCRIPTIONS, "Healing items", "Use smart potion choices or heal fully.");
         put(DESCRIPTIONS, "Revive fainted Pokémon", "Revive fainted Pokémon during Smart healing.");
+        put(DESCRIPTIONS, "Defender coin ledger", "Log defenders and returns manually to estimate coins on this device.");
         put(DESCRIPTIONS, "Gym Slotter & Berry Feeder", "Place defenders and feed gyms automatically.");
         put(DESCRIPTIONS, "Battle until defeated", "Repeat a gym battle until the gym is defeated.");
         put(DESCRIPTIONS, "Remote Gym Feeding", "Feed the gyms you defend once with surplus berries.");
@@ -291,6 +292,7 @@ final class SettingsSearch {
         put(SYNONYMS, "Dark theme", "light mode appearance");
         put(SYNONYMS, "Conceal username", "hide trainer player name streamer incognito mask");
         put(SYNONYMS, "Replacement name", "conceal username custom alphanumeric trainer name");
+        put(SYNONYMS, "Defender coin ledger", "pokecoins gym payout daily cap return manual estimate");
         put(SYNONYMS, "UI scale", "size resize scale overlays");
         put(SYNONYMS, "Limit to 20 FPS", "fps frames battery performance");
         put(SYNONYMS, "Lower resolution", "resolution battery performance graphics");
