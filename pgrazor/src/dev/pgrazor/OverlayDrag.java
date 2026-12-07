@@ -9,7 +9,7 @@ import android.view.ViewGroup;
 /**
  * Makes an in-activity overlay draggable without losing its tap action.
  *
- * <p>The handle view is also the dragged target. A short movement threshold keeps a
+ * <p>The handle can be the dragged view or a separate child. A short movement threshold keeps a
  * tap from registering as a drag, so the handle's existing click listener still fires.
  * The resting place is stored as a fraction of the free track (parent size minus view
  * size) in an app-private {@code SharedPreferences}; fractions survive restarts and
@@ -20,7 +20,7 @@ import android.view.ViewGroup;
 public final class OverlayDrag implements View.OnTouchListener {
     private static final String PREFS = "pgrazor-overlays";
     private final ViewGroup parent;
-    private final View view;
+    private final View view, handle;
     private final View follower;
     private final SharedPreferences prefs;
     private final String key;
@@ -29,15 +29,19 @@ public final class OverlayDrag implements View.OnTouchListener {
     private float downX, downY, originX, originY;
     private boolean moved, dragging;
 
-    static OverlayDrag attach(ViewGroup parent, View view, String key) { return new OverlayDrag(parent, view, null, key); }
-    static OverlayDrag attach(ViewGroup parent, View view, View follower, String key) { return new OverlayDrag(parent, view, follower, key); }
+    static OverlayDrag attach(ViewGroup parent, View view, String key) { return new OverlayDrag(parent, view, view, null, key); }
+    static OverlayDrag attach(ViewGroup parent, View view, View follower, String key) { return new OverlayDrag(parent, view, view, follower, key); }
 
-    private OverlayDrag(ViewGroup parent, View view, View follower, String key) {
-        this.parent = parent; this.view = view; this.follower = follower; this.key = key;
+    static OverlayDrag attachHandle(ViewGroup parent, View view, View handle, String key) {
+        return new OverlayDrag(parent, view, handle, null, key);
+    }
+
+    private OverlayDrag(ViewGroup parent, View view, View handle, View follower, String key) {
+        this.parent = parent; this.view = view; this.handle = handle; this.follower = follower; this.key = key;
         prefs = AccountProfiles.preferences(view.getContext().getApplicationContext(),PREFS);
         float density = view.getResources().getDisplayMetrics().density;
         threshold = android.view.ViewConfiguration.get(view.getContext()).getScaledTouchSlop(); gap = Math.round(6 * density);
-        view.setOnTouchListener(this);
+        handle.setOnTouchListener(this);
         view.setEnabled(true);
         view.setElevation(8 * density);
         view.post(() -> { int[] xy = new int[2]; view.getLocationOnScreen(xy); Control.event("overlay-layout", key + " x=" + xy[0] + " y=" + xy[1] + " w=" + view.getWidth() + " h=" + view.getHeight() + " enabled=" + view.isEnabled()); });
@@ -55,21 +59,21 @@ public final class OverlayDrag implements View.OnTouchListener {
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 Control.event("overlay-touch", key + " down " + e.getRawX() + "," + e.getRawY());
-                downX = e.getRawX(); downY = e.getRawY(); originX = view.getX(); originY = view.getY(); moved = false; dragging = true; view.setPressed(true); return true;
+                downX = e.getRawX(); downY = e.getRawY(); originX = view.getX(); originY = view.getY(); moved = false; dragging = true; handle.setPressed(true); return true;
             case MotionEvent.ACTION_POINTER_DOWN:
-                moved = true; view.setPressed(false); return true;
+                moved = true; handle.setPressed(false); return true;
             case MotionEvent.ACTION_MOVE:
                 float dx = e.getRawX() - downX, dy = e.getRawY() - downY;
                 if (!moved && Math.hypot(dx, dy) > threshold) moved = true;
-                if (moved) { view.setPressed(false); view.setX(clampX(originX + dx)); view.setY(clampY(originY + dy)); positionFollower(); }
+                if (moved) { handle.setPressed(false); view.setX(clampX(originX + dx)); view.setY(clampY(originY + dy)); positionFollower(); }
                 return true;
             case MotionEvent.ACTION_UP:
                 Control.event("overlay-touch", key + " up moved=" + moved + " x=" + view.getX() + " y=" + view.getY());
-                dragging = false; view.setPressed(false);
+                dragging = false; handle.setPressed(false);
                 if (moved) save(); else v.performClick(); // tap below the threshold still opens history / toggles VGP
                 return true;
             case MotionEvent.ACTION_CANCEL:
-                dragging = false; view.setPressed(false); if (moved) save(); return true;
+                dragging = false; handle.setPressed(false); if (moved) save(); return true;
         }
         return true;
     }
@@ -116,7 +120,7 @@ public final class OverlayDrag implements View.OnTouchListener {
     /** A resize is in progress: keep the view where it is (saved positions are not re-applied) until release(). */
     /** True once the user has dragged this view somewhere (a saved spot exists). */
     boolean hasSaved(){return prefs.contains(key+".fx");}
-    void hold(){dragging=true;view.setPressed(false);}
+    void hold(){dragging=true;handle.setPressed(false);}
     /** The resize ended: remember the spot it ends at, relative to the new size. */
     void release(){dragging=false;view.setX(clampX(view.getX()));view.setY(clampY(view.getY()));save();positionFollower();}
     static int visualWidth(View view){return Math.round(view.getWidth()*view.getScaleX());}
@@ -128,7 +132,7 @@ public final class OverlayDrag implements View.OnTouchListener {
     void detach() {
         parent.removeOnLayoutChangeListener(parentLayout);
         view.removeOnLayoutChangeListener(viewLayout);
-        view.setOnTouchListener(null);
+        handle.setOnTouchListener(null);
         if (follower != null) follower.removeOnLayoutChangeListener(followerLayout);
     }
 }
