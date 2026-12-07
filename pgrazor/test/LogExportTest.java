@@ -39,12 +39,44 @@ public final class LogExportTest {
         }
     }
 
+    private static final String STAMP="2026-12-07T10:00:00.000+05:30 ";
+    private static final String EVENT=STAMP+"[conceal-username] ";
+    private static final String SAFE="Conceal username unsupported: no text setter hooks available";
+
+    private static void legacyExport(byte[] settings) throws Exception {
+        String other=STAMP+"[test] literal [conceal-username-text] is not a label ☃\r\n";
+        String safe="[retained-context] "+EVENT+SAFE+"\r\n";
+        String padding="x".repeat(8192-STAMP.length()-12)+"\r\n";
+        String raw=padding+safe+EVENT+SAFE+" PrivateSuffix"+"x".repeat(512)+"\r\n"
+                +EVENT+"ON (PrivateLabel)\n"+STAMP+"[conceal-username-text] OtherPrivateLabel\r\n"
+                +other+EVENT+"OFF";
+        String expected=padding+safe+EVENT+"changed\r\n"+EVENT+"ON\n"
+                +STAMP+"[conceal-username-text] changed\r\n"+other+EVENT+"OFF";
+        ByteArrayOutputStream plain=new ByteArrayOutputStream();
+        LogExport.writeExport(new ByteArrayInputStream(raw.getBytes(StandardCharsets.UTF_8)),
+                "session.txt",null,plain);
+        if(!expected.equals(plain.toString(StandardCharsets.UTF_8)))
+            throw new AssertionError("Plain export did not preserve exactly the safe records");
+        ByteArrayOutputStream archive=new ByteArrayOutputStream();
+        LogExport.bundle(new ByteArrayInputStream(raw.getBytes(StandardCharsets.UTF_8)),
+                "session.txt",settings,archive);
+        try(ZipInputStream zip=new ZipInputStream(new ByteArrayInputStream(archive.toByteArray()))) {
+            if(!"session.txt".equals(zip.getNextEntry().getName()))throw new AssertionError("Missing log entry");
+            String result=new String(zip.readAllBytes(),StandardCharsets.UTF_8);
+            if(!result.contains(safe))throw new AssertionError("Safe diagnostic was hidden");
+            if(!expected.equals(result))throw new AssertionError("Legacy labels or unknown diagnostics survived export");
+            if(!"settings.json".equals(zip.getNextEntry().getName())||!Arrays.equals(settings,zip.readAllBytes()))
+                throw new AssertionError("Settings entry changed");
+        }
+    }
+
     public static void main(String[] args)throws Exception {
         verifiedReplacement();
         Properties settings=new Properties();
         settings.setProperty("smartCatchEnabled","true");
         settings.setProperty("escaped","quotes\" and newline\nUnicode \u2603");
         byte[] json=LogExport.settingsJson(settings,9.5);
+        legacyExport(json);
         String line=new String(json,StandardCharsets.UTF_8);
         if(line.contains("\n")||line.contains("\r"))throw new AssertionError("Not single line");
         JSONObject parsed=new JSONObject(line);
