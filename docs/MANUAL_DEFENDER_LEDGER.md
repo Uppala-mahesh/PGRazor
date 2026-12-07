@@ -21,7 +21,9 @@ The ledger stores at most 128 rows in an app-private per-profile
 `manual-defender-estimates-v1.properties` file using Android `AtomicFile`.
 It is not part of the settings serialization. On open or edit, returned
 rows at least seven days old are dropped; active rows are never silently
-evicted. There is no scheduled worker. Remove an entry to correct it.
+evicted. There is no scheduled worker. Use **Edit label** to correct a gym
+name without changing its recorded times or estimates. **Remove entry**
+deletes the note.
 The ledger neither calls the game nor changes the existing Gym Slotter
 or Berry Feeder. There are no deploy or feeding rules, network calls,
 automatic claims, or server payout reads.
@@ -32,5 +34,5 @@ python -B -m unittest discover -s pgrazor/test -p test_defender_coin_ledger_java
 ```
 
 This covers time boundaries, same-day cap and estimates, return dates, manual
-reset, history retention, copy output, bounded records, and round-trip
+reset, history retention, copy output, label edits, bounded records, and round-trip
 serialization. It does not simulate game state or Android process death.
