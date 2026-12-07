@@ -139,6 +139,11 @@ final class DefenderCoinLedgerDialog {
     private LinearLayout column(){LinearLayout view=new LinearLayout(ui);view.setOrientation(LinearLayout.VERTICAL);return view;}
     private TextView text(String value){TextView view=new TextView(ui);view.setText(value);return view;}
     private Button button(String title){Button b=new Button(ui);b.setAllCaps(false);b.setText(title);return b;}
+    private Button rowButton(String title,DefenderCoinLedger.Entry row){
+        Button action=button(title);
+        action.setContentDescription(title+" for "+row.name());
+        return action;
+    }
     private void say(String message){Toast.makeText(activity,message,Toast.LENGTH_SHORT).show();}
 
     private void render(){
@@ -146,7 +151,7 @@ final class DefenderCoinLedgerDialog {
         ZoneId zone=ZoneId.systemDefault();
         day.setText(ledger.summary(now,zone));
         rows.removeAllViews();
-        if(ledger.entries().isEmpty())rows.addView(text("No defenders recorded. Use Add defender to start."));
+        if(ledger.entries().isEmpty())rows.addView(text("No defenders recorded. Your local notes will appear here."));
         for(DefenderCoinLedger.Entry row:ledger.entries()){
             DefenderCoinLedger.State state=row.state(now);
             String status=state==DefenderCoinLedger.State.RETURNED?"Returned (recorded)"
@@ -156,21 +161,21 @@ final class DefenderCoinLedgerDialog {
                 +"\nEstimated coins before daily cap: "+row.estimateAt(now)));
             if(row.returnedAt()!=null)rows.addView(text("Recorded return: "+DefenderCoinLedger.time(row.returnedAt(),zone)));
             if(state!=DefenderCoinLedger.State.RETURNED){
-                Button returned=button("Record return");
+                Button returned=rowButton("Record return",row);
                 returned.setOnClickListener(v->returned(row));
                 rows.addView(returned);
             }
             if(state==DefenderCoinLedger.State.RIPE){
-                Button copy=button("Copy estimate");
+                Button copy=rowButton("Copy estimate",row);
                 copy.setOnClickListener(v->copy(row,Instant.now(),ZoneId.systemDefault()));
                 rows.addView(copy);
             }
             LinearLayout edits=new LinearLayout(ui);
             edits.setOrientation(LinearLayout.HORIZONTAL);
-            Button rename=button("Edit label");
+            Button rename=rowButton("Edit label",row);
             rename.setOnClickListener(v->rename(row));
             edits.addView(rename,new LinearLayout.LayoutParams(0,-2,1));
-            Button remove=button("Remove entry");
+            Button remove=rowButton("Remove entry",row);
             remove.setOnClickListener(v->new AlertDialog.Builder(ui).setTitle("Remove entry?")
                 .setMessage("Remove this local note and its contribution to the estimate?")
                 .setNegativeButton("Cancel",null).setPositiveButton("Remove",(d,w)->mutate(l->l.remove(row.id))).show());
@@ -221,7 +226,16 @@ final class DefenderCoinLedgerDialog {
         edit.setOnShowListener(d->{
             MapTheme.styleButtons(edit);
             edit.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
-                if(mutate(l->l.rename(row.id,label.getText().toString())))edit.dismiss();
+                final String name;
+                try{
+                    name=DefenderCoinLedger.checkedName(label.getText().toString());
+                }catch(IllegalArgumentException invalid){
+                    label.requestFocus();
+                    label.setError(invalid.getMessage());
+                    return;
+                }
+                label.setError(null);
+                if(mutate(l->l.rename(row.id,name)))edit.dismiss();
             });
         });
         edit.show();
