@@ -36,7 +36,7 @@ public final class SettingsBackupRules {
             if(key.equals("shinyScanSpecies")){try{AutoRaidPreferences.normalizeBosses(value);}catch(IllegalArgumentException invalid){throw new JSONException("Invalid Shiny Scanner species");}continue;}
             if(key.equals("autoMaxBosses")){try{AutoRaidPreferences.normalizeBosses(value);}catch(IllegalArgumentException invalid){throw new JSONException(invalid.getMessage());}continue;}
             if(key.equals("autoRaidBosses")){try{AutoRaidPreferences.normalizeBosses(value);}catch(IllegalArgumentException invalid){throw new JSONException(invalid.getMessage());}continue;}
-            if(key.equals("shundoGap")){require(value.equals("0")||value.equals("30")||value.equals("60")||value.equals("90"),"Invalid Shundo Sniper teleport gap");continue;}
+            if(key.equals("shundoGap")){require(value.equals("0")||value.equals("10")||value.equals("30")||value.equals("60")||value.equals("90"),"Invalid Shundo Sniper teleport gap");continue;}
             if(key.equals("shundoLiveInterval")){require(value.equals("30")||value.equals("60")||value.equals("180")||value.equals("300")||value.equals("600"),"Invalid Shundo Sniper LivePokeMap refresh");continue;}
             if(key.equals("shundoSpecies")){keepSpecies(value);require(value.isEmpty()||value.split(",").length<=500,"Too many Shundo Sniper species");continue;}
             if(key.equals("smartCatchCandySpecies")){keepSpecies(value);require(value.isEmpty()||value.split(",").length<=200,"Too many candy species");continue;}
@@ -44,6 +44,8 @@ public final class SettingsBackupRules {
             if(key.equals("quickMenuOrder")){quickMenuOrder(value);continue;}
             if(key.equals("berryPriority")){try{BerryPriority.parse(value);}catch(IllegalArgumentException invalid){throw new JSONException("Invalid berry priorities");}continue;}
             if(key.equals("concealUsernameText")){require(!value.isEmpty()&&value.length()<=24,"Invalid replacement name");for(int i=0;i<value.length();i++){char c=value.charAt(i);require((c>='0'&&c<='9')||(c>='A'&&c<='Z')||(c>='a'&&c<='z'),"Invalid replacement name");}continue;}
+            // "0" is the off value of backups made before VGP+ took an ordered berry list.
+            if(key.equals("smartCatchBerry")){if(value.equals("0"))continue;try{BerryPriority.parse(value,BerryPriority::validVgpId);}catch(IllegalArgumentException invalid){throw new JSONException("Invalid smart catch berry");}continue;}
             int n;try{n=Integer.parseInt(value);}catch(NumberFormatException e){throw new JSONException("Invalid "+key);}
             if(key.equals("shinyScanSpeed")){require(n>=0&&n<=2,"Invalid Shiny Scanner speed");continue;}
             if(key.equals("shinyScanDailyLimit")){require(n==0||n==2000||n==5000||n==8000,"Invalid Shiny Scanner daily limit");continue;}
@@ -63,7 +65,6 @@ public final class SettingsBackupRules {
             if(key.equals("quickMenuHidden")){require(n>=0&&n<=131071,"Invalid quick menu visibility");continue;}
             if(key.equals("uiScalePercent")){require(n==25||n==50||n==75||n==100,"Invalid UI scale");continue;}
             if(key.equals("buddyBerry")||key.equals("autoBerry")){require(n==0||n==701||n==703||n==705||n==706||n==707,"Invalid berry");continue;}
-            if(key.equals("smartCatchBerry")){require(n==0||n==701||n==703||n==705||n==706||n==708,"Invalid smart catch berry");continue;}
             if(key.equals("buddyEmotionBerry")){require(n==0||n==701||n==703||n==705,"Invalid buddy emotion berry");continue;}
             if(key.equals("buddyEmotionReserve")){require(n>=0&&n<=1000,"Invalid buddy emotion reserve");continue;}
             if(key.equals("gymAutomationNanabReserve")||key.equals("gymAutomationRazzReserve")){require(n>=0&&n<=1000,"Invalid gym berry reserve");continue;}

@@ -295,21 +295,24 @@ public final class Control {
     private static volatile long encounterBerrySeen;
     public static void setEncounterBerry(boolean active,boolean busy){encounterBerryActive=active;encounterBerryBusy=busy;encounterBerrySeen=SystemClock.elapsedRealtime();}
     public static boolean catchScreenVisible(){long age=SystemClock.elapsedRealtime()-encounterBerrySeen;return encounterBerryActive&&age>=0&&age<2000&&foreground&&quickSummaryReady();}
-    // Wrap SmartCatchPreferences' version-4 line as version 6: append the Go Wild November 2026
+    // Wrap SmartCatchPreferences' version-5 line (ordered berry list) as version 10: append the Go Wild November 2026
     // "Use Safari Balls in VGP+" flag (0/1). The flag applies only to Mighty Pokemon and is validated
     // independently by the native smart-catch owner, which falls back to the normal VGP+ ball rules
     // when a permitted Safari Ball is unavailable. Null host application => flag off. Then append the
-    // VGP+ catch speed (0 normal, 1 fast, 2 fastest), then the catch-only-shinies flag (0/1), then the
-    // catch-only-backgrounds flag (0/1), then independent high-IV premium catching. Version 9 is emitted.
+    // VGP+ catch speed (0 normal, 1 fast, 2 fastest, 3 slow, 4 slowest), then the catch-only-shinies flag (0/1), then the
+    // catch-only-backgrounds flag (0/1), then independent high-IV premium catching. Version 10 is emitted.
     public static String smartCatchConfig(){
         String base=SmartCatchSettings.config();
-        if(base.startsWith("4;"))base="9;"+base.substring(2);
+        if(base.startsWith("5;"))base="10;"+base.substring(2);
         Application app=hostApplication;
         return base+";"+(app!=null&&dev.pgrazor.events.EventSettings.wildVgpSafari(app)?1:0)+";"+SmartCatchSettings.speed()+";"+(SmartCatchSettings.shinyOnly()?1:0)+";"+(SmartCatchSettings.backgroundOnly()?1:0)+";"+(SmartCatchSettings.premiumIv()?1:0);
     }
     public static String gymAutomationConfig(){return GymAutomationSettings.config();}
     public static String buddyEmotionConfig(){return BuddyEmotionSettings.config();}
     public static boolean automationReady(){return hostLive()&&active()&&itemAccessAllowed();}
+    /** For automations that walk or teleport: they need Location spoofing. */
+    public static boolean travelReady(){return desiredEnabled&&automationReady();}
+    public static final String NEEDS_SPOOFING="Turn on Location spoofing to use this.";
     public static boolean automationPlanning(){return autoWalkPlanning||gameRoutesPlanning;}
     public static String oneShotAutomationConfig(){String raid=AutoRaid.config();if(raid!=null)return raid;String rocket=AutoRocket.config();if(rocket!=null)return rocket;String max=AutoMax.config();if(max!=null)return max;String stamp=StampRally.config();if(stamp!=null)return stamp;String dailies=EzDailies.config();if(dailies!=null)return dailies;String gift=GiftBatchSettings.config();return gift!=null?gift:OneShotAutomation.config();}
     public static String batchEvolutionConfig(){return BatchEvolutionSettings.config();}
@@ -415,7 +418,7 @@ public final class Control {
     private static volatile long itemCatalogUntil,berryCatalogUntil;
     public static void requestItemCatalog(){itemCatalogUntil=SystemClock.elapsedRealtime()+5000;}
     public static void requestBerryCatalog(){berryCatalogUntil=SystemClock.elapsedRealtime()+5000;}
-    /** 0: idle, 1: five berry counts only, 2: explicit inventory settings catalog. */
+    /** 0: idle, 1: six berry counts only, 2: explicit inventory settings catalog. */
     public static int itemCatalogMode(){
         if(!hostLive())return 0;
         long now=SystemClock.elapsedRealtime();
@@ -1318,7 +1321,7 @@ public final class Control {
     /** Preserve the preference across menus; transient map frames must not reveal the overlay. */
     private static final JoystickVisibilityState joystickMapState=new JoystickVisibilityState();
     static boolean joystickOnMap(){
-        return joystickVisible&&(preview||(hostLive()&&joystickMapState.visible(SystemClock.elapsedRealtime())));
+        return joystickVisible&&desiredEnabled&&(preview||(hostLive()&&joystickMapState.visible(SystemClock.elapsedRealtime())));
     }
     public static void setDarkTheme(boolean value){darkTheme=value;saveSettings();}
     public static void setJoystickVisible(boolean value){joystickVisible=value;saveSettings();}
@@ -1841,7 +1844,10 @@ public final class Control {
     }
     public static File currentLog() { return logFile; }
     // The staged profile's stationary fix is needed before login/map identity is available.
-    public static boolean active() { return desiredEnabled && foreground && backendReady && connected() && engine.enabled; }
+    /** PGRazor is supplying the player location. */
+    public static boolean spoofing() { return desiredEnabled && foreground && backendReady && connected() && engine.enabled; }
+    /** The game is in front with a known player position: the spoofed one, or the device fix when spoofing is off. */
+    public static boolean active() { return desiredEnabled ? spoofing() : foreground && backendReady && connected() && realLocation != null; }
     public static double latitude() { latitudeReads++; return currentLatitude(); }
     public static double longitude() { longitudeReads++; return currentLongitude(); }
     public static float speed() { return (float)engine.metersPerSecond(); }

@@ -2,6 +2,29 @@
 
 ## Unreleased
 
+### Improvements & fixes
+
+- **Shundo Sniper:** A spawn listed with its encounter ID is now checked about 2 seconds after the teleport instead of about 30, and one that already despawned is skipped at once. Spawns with an ID go first. Spawns listed without one still wait for the map. The time between teleports has a new 10 seconds choice, which is the default on a new install.
+- **Shundo Sniper access:** Shundo Sniper is now for members of the PGRazor Discord server. Sign in with Discord from its dialog..
+- **Game map tap catch:** Throws and berries from catching a Pokémon on the map are now added to the cooldown history.
+
+## v0.3.14
+
+[Full release notes](docs/releases/v0.3.14.md)
+
+### Improvements & fixes
+
+- **Location spoofing off:** VGP+ now works on your real location, and the catching, battle, healing and gym features are no longer switched off with it.
+- **Accounts:** With global settings on, every account now uses the main account's Favorites.
+- **EZ Button Dailies:** Team Leader training waits longer for the battle to load on slower phones, and the Daily Route waits for the map before it starts walking.
+- **Battle until defeated:** Better logging and minor improvements.
+- **Send & Open Gifts:** Doesn't fail if you've reach the max sent/received gifts.
+- **VGP+ standard berry:** Choose up to 3 berries in order, as in Berry priority. VGP+ uses the first one you have in stock. Premium and Candy rules still pick their own berry.
+
+### Contributors
+
+- Thanks to [@luisleineweber](https://github.com/luisleineweber) for the three-berry VGP+ standard berry list ([#27](https://github.com/jpitty03/PGRazor/pull/27)).
+
 ## v0.3.13
 
 [Full release notes](docs/releases/v0.3.13.md)
