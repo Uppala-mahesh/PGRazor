@@ -446,29 +446,42 @@ Signature: `CN=PGRazor Local Development`
 `build-info.json`: `device_tested: false`; `game_acceptance: UNTESTED`.
 No device or emulator run was performed.
 
-## Local sync to Uppala-mahesh/PGRazor 8ba0c87 (2026-12-07)
+## All-features test APK (2026-12-07)
 
-The test APK was built from a separate clone of the fork. This step brings the
-same fork tree into the local repository while keeping the analysis corpus.
+Branch `test/all-local-tools` imported from `review/consolidated-local-tools` @ `fcc01ad` (local commit `1286c42`). Includes all six local tools: Defender coin ledger, Rally checklist, Card format preview, Account search, Two feed panes, Notification preview.
 
-Source: `uppala/main` = `8ba0c877737d407098bac0c483cb0a0004689ce9`.
-Local before sync: `b47f8f3`; rollback branch: `backup/pre-uppala-sync`.
-
-| Completed step | Exit |
-|---|---:|
-| `git remote add uppala https://github.com/Uppala-mahesh/PGRazor.git`; `git fetch uppala main` | 0 |
-| `git branch -f backup/pre-uppala-sync b47f8f3` | 0 |
-| `git read-tree --reset -u uppala/main` | 0 |
-| Restore `pgrazor/research`, `work`, `AGENTS.md`, `.gitignore` from `b47f8f3` | 0 |
-| Restore eight analysis-only `docs/` files from `b47f8f3` | 0 |
-| `git checkout uppala/main -- docs` | 0 |
-| `git commit -m "import: Uppala-mahesh/PGRazor 8ba0c87 (v0.3.14 + 3)"` | 0 (`18af380`) |
-| `git diff --name-status uppala/main` | 64 files, all analysis + `.gitignore` + `AGENTS.md`; no code |
+| Step | Exit |
+|------|------|
+| `py -3.12 -B -m unittest discover -s pgrazor/test -p test_accounts_dialog_java.py` | 0 |
+| `py -3.12 -B -m unittest discover -s pgrazor/test -p test_feed_panes_java.py` | 0 |
+| `py -3.12 -B -m unittest discover -s pgrazor/test -p test_defender_coin_ledger_java.py` | 0 |
+| `py -3.12 -B -m unittest discover -s pgrazor/test -p test_rally_checklist_java.py` | 0 |
+| `py -3.12 -B -m unittest discover -s pgrazor/test -p test_iv_card_preview_java.py` | 0 |
+| `py -3.12 -B -m unittest discover -s pgrazor/test -p test_settings_search_java.py` | 0 |
+| `py -3.12 -B -m unittest discover -s pgrazor/test -p test_overlay_drag_handle_java.py` | 0 |
 | `py -3.12 -B work/check_contracts.py` | 0 (`OK fields=18 types=50 screens=10 tests=10`) |
-| `py -3.12 -B tools/game_update.py verify-input pgrazor/input/game.apkm` | 0 (`identity_verified: true`) |
+| `py -3.12 -B pgrazor/nonroot.py --apk pgrazor/input/game.apkm --download-runtime` | 0 (run `20261207-181928-0a363b3e`) |
+| `py -3.12 -B pgrazor/release_apk.py --run 'pgrazor\build\nonroot\20261207-181928-0a363b3e' --output 'pgrazor\build\release-all-tools'` | 0 |
+| `apksigner verify --print-certs` | 0 |
+| DEX feature-string check (`DefenderCoinLedger`, `RallyChecklist`, `IvCardPreview`, `LocalNotificationPreview`, `FeedPaneSnapshot`, `Search accounts`, `Two-pane preview`, `Compare loaded`) | all true |
+| `adb devices -l` | `ZD222962WV` offline, then absent; install not possible |
 
-The 0.441.0 APKM was copied to `pgrazor/input/game.apkm` (172,348,639 bytes,
-SHA-256 `b96f5ea...`) so the local tree is build-ready. The APK built earlier
-from the same fork commit remains valid at
-`pgrazor/build/release/PGRazor.apk` (188,063,007 bytes, SHA-256
-`873a184a7297d85cdcd8828f413a14ec773ef9e0e7bf81f5ae5853e30bada0c3`).
+APK: `PGRazor-all-tools.apk`, 188,099,871 bytes, SHA-256 `1304eb8f231e353593527a655762e8145368c6533c7238eae80ba700cc81ae71`. Package `com.nianticlabs.pokemongo`, version `0.441.0` / code `2026120302`, signer `CN=PGRazor Local Development` (cert SHA-256 `b0ca7214a4905f7081a769b9452a4e5455040b2aad745f4adea0332e798b770e`). Device-tested: false; game acceptance: UNTESTED.
+
+### Device install (2026-12-07)
+
+| Step | Exit |
+|------|------|
+| `adb devices -l` | 0 (`ZD222962WV device product:sabahl_gin model:moto_e13`) |
+| `adb -s ZD222962WV uninstall com.nianticlabs.pokemongo` | 1 (`DELETE_FAILED_INTERNAL_ERROR`; package was not installed) |
+| `adb -s ZD222962WV install PGRazor-all-tools.apk` | 0 (`Success`) |
+| `adb -s ZD222962WV shell am start -n com.nianticlabs.pokemongo/com.nianticproject.holoholo.libholoholo.unity.UnityMainActivity` | 0 |
+| `adb -s ZD222962WV shell pidof com.nianticlabs.pokemongo` | `7266` |
+| `adb -s ZD222962WV logcat -d -t 500` | `PGRazorBuddyEP: Off EP=-1 excited=0`; `PGRazor`; no crash |
+
+Installed and launched on the Moto E13. The only launchable activity is
+`com.nianticproject.holoholo.libholoholo.unity.UnityMainActivity`;
+`com.unity3d.player.UnityPlayerActivity` is not exported and returns a
+`SecurityException`. The app reached the Google account chooser and stayed
+running. The earlier `monkey` run reported old tombstones from Nov 26-Dec 1,
+not a crash from this build.

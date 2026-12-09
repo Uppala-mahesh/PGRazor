@@ -17,9 +17,11 @@ STUBS = {
     "dev/pgrazor/LiveShare.java": "package dev.pgrazor; final class LiveShare { static void tick(){} static void recordCatchJson(String json){} static void recordEncounterJson(String json){} static void noteThrow(String encounterClass){} }",
     "dev/pgrazor/AutoRaid.java": "package dev.pgrazor; public class AutoRaid { public static void travel(long s,long t,double a,double b){} public static void reset(){} public static void read(java.util.Properties p){} public static void write(java.util.Properties p){} public static String config(){return null;} public static void tick(boolean b){} public static boolean running(){return false;} public static void publish(String s){} }",
     "dev/pgrazor/AutoRocket.java": "package dev.pgrazor; public class AutoRocket { public static void travel(long s,long t,double a,double b){} public static void reset(){} public static void read(java.util.Properties p){} public static void write(java.util.Properties p){} public static String config(){return null;} public static void tick(boolean b){} public static boolean running(){return false;} public static boolean pausesVgp(){return false;} public static void publish(String s){} }",
+    "dev/pgrazor/AutoGym.java": "package dev.pgrazor; public class AutoGym { public static final int BATTLE_OPTIONS=268; public static void travel(long s,long t,double a,double b){} public static void reset(){} public static void read(java.util.Properties p){} public static void write(java.util.Properties p){} public static String config(){return null;} public static void tick(boolean b){} public static boolean running(){return false;} public static boolean deploys(){return false;} public static boolean pausesVgp(){return false;} public static void publish(String s){} }",
     "dev/pgrazor/AutoMax.java": "package dev.pgrazor; public class AutoMax { public static final int BATTLE_OPTIONS=112; public static void travel(long s,long t,double a,double b){} public static void reset(){} public static void read(java.util.Properties p){} public static void write(java.util.Properties p){} public static String config(){return null;} public static void tick(boolean b){} public static boolean running(){return false;} public static boolean pausesVgp(){return false;} public static void publish(String s){} }",
     "dev/pgrazor/EzDailies.java": "package dev.pgrazor; public class EzDailies { public static boolean routeActive; public static void reset(){} public static void accountChanged(){} public static void read(java.util.Properties p){} public static void write(java.util.Properties p){} public static String config(){return null;} public static void tick(boolean b){} public static boolean running(){return false;} public static boolean trainingRunning(){return false;} public static boolean routeRunning(){return routeActive;} public static void publish(String s){} }",
     "dev/pgrazor/StampRally.java": "package dev.pgrazor; public class StampRally { public static void travel(long s,long t,double a,double b){} public static void reset(){} public static String config(){return null;} public static void tick(boolean manual){} public static boolean running(){return false;} public static boolean pausesVgp(){return false;} public static boolean catchesRewards(){return false;} public static boolean runsFromRewards(){return false;} public static void publish(String detail){} }",
+    "dev/pgrazor/Friends.java": "package dev.pgrazor; public class Friends {public static void reset(){} public static String config(){return null;} public static void publish(String s){} public static boolean running(){return false;}}",
     "dev/pgrazor/GiftBatchSettings.java": "package dev.pgrazor; public class GiftBatchSettings {public static boolean pinDefault; public static void reset(){} public static void read(java.util.Properties p){} public static void write(java.util.Properties p){} public static boolean pinPostcardsDefault(){return pinDefault;} public static String config(){return null;} public static void publish(String s){} public static boolean running(){return false;}}",
     "dev/pgrazor/ControlMateoConfigTest.java": """package dev.pgrazor;
 public final class ControlMateoConfigTest {
@@ -138,6 +140,7 @@ public class AccountProfiles {
  public static final String LOCATION_FILE="pgrazor-location-state-v1.txt";
  public static void init(android.app.Application app){}
  public static boolean allowed(){return true;}
+ public static void level(int value){}
  public static java.io.File file(android.app.Application app,String name){return new java.io.File(app.getFilesDir(),name);}
  public static String command(){return "";}
  public static String[] commandSnapshot(){return new String[]{"", "0"};}
@@ -170,6 +173,7 @@ public final class BuddyEmotionSettings {
 public final class GymAutomationSettings {
  private static final GymAutomationPreferences prefs=new GymAutomationPreferences();
  public static String config(){return prefs.config();}
+ public static String deployConfig(){return prefs.deployOnlyConfig(false);}
  public static boolean enabled(){return prefs.deploy()||prefs.feed();}
  public static void publish(String detail){}
  public static void read(java.util.Properties p){prefs.read(p);}
@@ -199,6 +203,10 @@ public final class ShinyScanner {
  public static void read(java.util.Properties p){}
  public static void write(java.util.Properties p){}
 }''',
+    'dev/pgrazor/ShinyGate.java': '''package dev.pgrazor;
+public final class ShinyGate {
+ static void marks(String detail){}
+}''',
     'dev/pgrazor/ShundoSniper.java': '''package dev.pgrazor;
 public final class ShundoSniper {
  public static boolean active(){return false;}
@@ -211,16 +219,19 @@ public final class ShundoSniper {
     'dev/pgrazor/SmartCatchSettings.java': '''package dev.pgrazor;
 public final class SmartCatchSettings {
  private static final SmartCatchPreferences prefs=new SmartCatchPreferences();
+ private static final VgpTriggerPreferences triggers=new VgpTriggerPreferences();
  public static boolean gymSpinActive(){return prefs.enabled()&&prefs.spinGyms()&&Control.vgpEnabled();}
  public static String config(){return prefs.config();}
  static int speed(){return prefs.speed();}
  static boolean shinyOnly(){return prefs.shinyOnly();}
  static boolean backgroundOnly(){return prefs.backgroundOnly();}
- static boolean premiumIv(){return prefs.premiumIv();}
+ static boolean premiumIv(){return prefs.premiumIv();} static boolean premiumRare(){return prefs.premiumRare();}
  static boolean vgpHeld(){return false;}
  static String vgpHeldStatus(){return "";}
- public static void read(java.util.Properties p){prefs.read(p);}
- public static void write(java.util.Properties p){prefs.write(p);}
+ static String vgpHeldStatus(int wanted){return "";}
+ static int vgpHeldLanes(){return 0;}
+ public static void read(java.util.Properties p){prefs.read(p);triggers.read(p);}
+ public static void write(java.util.Properties p){prefs.write(p);triggers.write(p);}
 }''',
     # Shells for collaborators whose real sources pull in Android UI/network far beyond Control's
     # narrow use of them. Control only references the members shelled here; policy is never exercised
@@ -277,7 +288,7 @@ class ControlJavaTests(unittest.TestCase):
                 'Control.java', 'MapCatchStatus.java', 'MotionEngine.java', 'LocationState.java', 'GameRoutesController.java',
                 'CameraHeadingState.java', 'CameraSteering.java', 'JoystickVisibilityState.java',
                 'BerryPriority.java', 'MapTapSequence.java', 'CooldownState.java',
-                'VgpController.java', 'CatchOutcomeController.java', 'SettingsWriter.java', 'SmartCatchPreferences.java', 'GymAutomationPreferences.java', 'BuddyEmotionPreferences.java', 'ResearchPreferences.java',
+                'VgpController.java', 'CatchOutcomeController.java', 'SettingsWriter.java', 'SmartCatchPreferences.java', 'VgpTriggerPreferences.java', 'SessionStatsHistory.java', 'GymAutomationPreferences.java', 'BuddyEmotionPreferences.java', 'ResearchPreferences.java',
                 'NearbyController.java', 'NearbyData.java', 'NearbyMerger.java', 'NearbyItem.java', 'NearbyCombiner.java'))
             sources.extend([ROOT / 'test/ControlWildEventTest.java', ROOT / 'test/ControlEggInventoryTest.java', ROOT / 'test/ControlAdventureSyncTest.java', ROOT / 'test/ControlLogRetentionTest.java', ROOT / 'test/ControlQuickSummaryTest.java',ROOT / 'test/ControlQuickBallTest.java',
                             ROOT / 'test/ControlQuickBallOutcomeTest.java',ROOT / 'test/ControlSettingsTest.java',

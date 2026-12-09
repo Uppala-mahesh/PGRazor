@@ -1,13 +1,5 @@
 # Local builds, game inputs, keys, logs, and investigation material never belong in Git.
 .artifacts/
-.slim/deepwork/
-# Local reference packages and screenshot corpora stay out of Git.
-/pgrazor/research/*.zip
-/pgrazor/research/Original_app/
-/pgrazor/research/pg_delta/
-/pgrazor/research/Pg_razor/
-/pgrazor/research/PG_Sharp/
-/pgrazor/research/rasiel/
 .local/
 hermes-swarm/
 frida-monitor/
@@ -48,7 +40,15 @@ Thumbs.db
 /website/playwright-report/
 *.txt
 !**/CMakeLists.txt
-!/work/INVENTORY/FILE_TREE.txt
 *.gpx
 !/pgrazor/research/README.txt
 /user-reports
+# Local analysis corpora and process notes stay out of Git.
+.slim/deepwork/
+/pgrazor/research/*.zip
+/pgrazor/research/Original_app/
+/pgrazor/research/pg_delta/
+/pgrazor/research/Pg_razor/
+/pgrazor/research/PG_Sharp/
+/pgrazor/research/rasiel/
+!/work/INVENTORY/FILE_TREE.txt
