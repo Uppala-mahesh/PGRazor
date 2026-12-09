@@ -485,3 +485,46 @@ Installed and launched on the Moto E13. The only launchable activity is
 `SecurityException`. The app reached the Google account chooser and stayed
 running. The earlier `monkey` run reported old tombstones from Nov 26-Dec 1,
 not a crash from this build.
+
+## Upstream v0.3.16 import; local feature removal (2026-12-09)
+
+Upstream `jpitty03/PGRazor` v0.3.16 = commit `51cc497`. The six local feature
+commits (`b7c58a4`, `997c017`, `9bbde24`, `2ffa3cc`, `cc4fd90`, `8f64fb1`)
+are not ancestors of v0.3.16. Local tree was reset to v0.3.16, with only our
+analysis/knowledge restored.
+
+| Step | Exit |
+|------|------|
+| `git fetch --all --prune` | 0 |
+| Backup analysis: `robocopy` research/docs/work/.slim to `C:\Windows\Temp\opencode\pgrazor-analysis-backup-20261209` | 1/1/1/1 (success) |
+| `git branch backup/pre-v0.3.16`; `git tag backup-pre-v0.3.16` | 0 |
+| `git switch main` | 0 |
+| `git read-tree --reset -u 51cc497` | 0 |
+| Restore analysis: `robocopy` backup -> `pgrazor\research`, `docs`, `work`, `.slim`; copy `AGENTS.md` | 1/1/1/0 (success) |
+| Merge analysis ignores into `.gitignore` | 0 |
+| `git add -A; git add -f AGENTS.md; git commit -m "import: upstream v0.3.16 (51cc497); remove local tools"` | 0 (`18b26c9`, 136 files, +7651/-1149) |
+| `git diff --name-status 51cc497` | 0 (only analysis + `.gitignore` + `AGENTS.md`; no product code differs) |
+| `git branch -D test/all-local-tools test/account-search-feed-panes backup/pre-uppala-sync backup/pre-v0.3.16` | 0 |
+| `Remove-Item PGRazor-all-tools.apk`; `Remove-Item PGRazor-features.apk` | 0 (files removed) |
+| Remove `pgrazor\build\release-all-tools`, `release-features`, `release` | 0 |
+| Remove `pgrazor\build\nonroot` run directories (file-by-file, then directories) | 0 |
+
+`AGENTS.md` updated: upstream baseline v0.3.16, supported game input
+0.441.0 / 2026120302, root product needs matching input for profile
+verification. The two feature APKs and feature branches are gone; the only
+recovery copy is tag `backup-pre-v0.3.16`.
+
+## Post-import checks and dependency cleanup (2026-12-09)
+
+| Step | Exit |
+|------|------|
+| `py -3.12 -B work/check_contracts.py` | 0 (`OK fields=18 types=50 screens=10 tests=10`) |
+| `py -3.12 -B tools/prepare_native.py` | 2 (NDK 27.3.13750724 not found; `D:\Android\Sdk` missing) |
+| `py -3.12 -B pgrazor/art_build.py --check` | 1 (NDK 29.0.14206865 not found) |
+| `py -3.12 -B tools/check.py` | 1 (196 tests, 1 failure / 11 skips; `test_log_export_java` needs Android SDK JSON sources) |
+| `cmd /c "rd /s /q pgrazor\build"` | 0 (1.12 GiB of native/DEX build dependencies removed) |
+
+The SDK/NDK toolchain disappeared after the server restart, so full native
+acceptance is blocked until it is reinstalled. The contract check passes and
+the code tree is v0.3.16 with no local feature code. `pgrazor/build` is now
+gone; the game APKM and analysis/knowledge remain.
