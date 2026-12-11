@@ -162,7 +162,7 @@ public final class PogoFeedDialog {
 
         Controller(Activity activity, Context ui, AlertDialog dialog, LinearLayout root) {
             this.activity = activity; this.ui = ui; this.dialog = dialog; this.root = root;
-            prefs = AccountProfiles.preferences(activity,"pgrazor-pogofeed");
+            prefs = AccountProfiles.preferences(activity,PogoFeedFilters.PREFS);
             mode = PogoFeedModes.Mode.byName(prefs.getString("feedMode", "POKEMON"));
             if (prefs.contains("radiusKm")) {
                 radiusKm = Math.max(0, prefs.getFloat("radiusKm", 0f));
@@ -185,6 +185,15 @@ public final class PogoFeedDialog {
             client = new PogoFeedClient(LiveFeedSession.pogoCoordinates(activity));
             icons = new PogoFeedIcons(activity);
             showingLogin = !client.signedIn();
+            // Warm the PoGoAPI caches off the main thread so detail rows can read them instantly.
+            net.execute(() -> {
+                try {
+                    PogoApiStats.install(new java.io.File(activity.getCacheDir(), "pgrazor-pogoapi"));
+                    PogoApiStats.stats(); PogoApiStats.moves(); PogoApiStats.maxCp();
+                    PogoApiNesting.install(new java.io.File(activity.getCacheDir(), "pgrazor-nesting"));
+                    PogoApiNesting.nestingDex();
+                } catch (Exception ignored) { }
+            });
             net.execute(() -> {
                 try (java.io.InputStream in = PgAssets.open(activity, "pgrazor/map-icons/pokemon-names.json")) {
                     java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
@@ -815,7 +824,7 @@ public final class PogoFeedDialog {
             if (mode != PogoFeedModes.Mode.POKEMON) { openModeFilters(mode); return; }
             org.json.JSONObject working;
             try {
-                working = filters.toViewportJson(); // a fresh, mutable copy the modal edits in place
+                working = filters.toStoredJson(); // a fresh, mutable copy the modal edits in place
             } catch (org.json.JSONException e) { toast("Couldn't open the filters."); return; }
             PogoFeedFilterDialog.show(activity, ui, false, working, speciesNames, prefs,
                 this::trackOwn, this::applyFilters);
@@ -872,7 +881,7 @@ public final class PogoFeedDialog {
 
         private PogoFeedFilters loadFilters() {
             try {
-                String stored = prefs.getString("filters_v1", null);
+                String stored = prefs.getString(PogoFeedFilters.STORED_KEY, null);
                 if (stored != null) return PogoFeedFilters.fromJson(new org.json.JSONObject(stored));
                 int legacy = clamp(prefs.getInt("minIv", 0), 0, 3);
                 org.json.JSONObject initial = new PogoFeedFilters().toViewportJson();
@@ -884,7 +893,7 @@ public final class PogoFeedDialog {
 
         private void saveFilters() {
             try {
-                prefs.edit().putString("filters_v1", filters.toViewportJson().toString()).apply();
+                prefs.edit().putString(PogoFeedFilters.STORED_KEY, filters.toStoredJson().toString()).apply();
             } catch (org.json.JSONException ignored) { }
         }
 
@@ -1491,6 +1500,17 @@ public final class PogoFeedDialog {
             if (e.expiresAt > 0) {
                 long remaining = e.expiresAt - now;
                 sb.append(remaining > 0 ? "Expires in " + countdown(remaining) : "Expired").append('\n');
+            }
+            if (e.kind == PogoFeedData.Kind.POKEMON && e.dexId > 0) {
+                int form = e.attrs != null && e.attrs.form > 0 ? e.attrs.form : 0;
+                PogoApiStats.Stats st = PogoApiStats.cachedStatsFor(e.dexId, form);
+                if (st != null) sb.append("Base stats: ").append(st.attack).append('/')
+                    .append(st.defense).append('/').append(st.stamina).append('\n');
+                int maxCp = PogoApiStats.cachedMaxCpFor(e.dexId, form);
+                if (maxCp > 0) sb.append("Max CP: ").append(maxCp).append('\n');
+                int[] knownMoves = PogoApiStats.cachedMovesFor(e.dexId, form);
+                if (knownMoves != null && knownMoves.length > 0)
+                    sb.append("Current moves: ").append(knownMoves.length).append(" known\n");
             }
             return sb.toString().trim();
         }

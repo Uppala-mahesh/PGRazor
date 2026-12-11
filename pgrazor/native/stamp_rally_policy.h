@@ -70,4 +70,43 @@ inline double distance_m(double lat1, double lon1, double lat2, double lon2) {
     return 2 * r * std::asin(std::sqrt(a < 1 ? a : 1));
 }
 
+// --- Event-map rally stops ------------------------------------------------------------------
+// A fort is only treated as a rally stop when the protobuf gives an explicit rally identifier.
+// PGRazor binds PokemonFortProto.FortId/Latitude/Longitude (and incident displays for Team GO
+// Rocket); it has no verified campaign, partner, image or "rally" field. Guessing one of those
+// names at runtime would either fail the whole scan or, worse, mark ordinary PokéStops as rally
+// stops, so the policy stays conservative: type/name/image/partner/campaign are optional hints
+// that never replace the identifier. If a future binding exposes a real marker, fill rally_id and
+// the other fields here; no other change is needed.
+enum class FortKind { Unknown, Pokestop, Gym, Other };
+
+struct FortAttributes {
+    bool has_rally_id = false;
+    uint64_t rally_id = 0;        // explicit event/rally identifier from the server
+    bool has_kind = false;
+    FortKind kind = FortKind::Unknown;
+    bool has_name = false;
+    bool has_image = false;
+    bool has_partner = false;
+    uint64_t partner_id = 0;      // event partner, when the proto carries one
+    bool has_campaign = false;
+    uint64_t campaign_id = 0;     // event campaign, when the proto carries one
+    bool has_coordinates = false;
+    double lat = 0, lon = 0;
+};
+
+inline bool valid_position(double lat, double lon) {
+    return std::isfinite(lat) && std::isfinite(lon) && std::fabs(lat) <= 90.0 && std::fabs(lon) <= 180.0 &&
+           !(lat == 0.0 && lon == 0.0);
+}
+
+inline bool is_potential_rally_stop(const FortAttributes& fort) {
+    // The explicit identifier is the only reliable marker available; without it, no.
+    if (!fort.has_rally_id || fort.rally_id == 0) return false;
+    if (!fort.has_coordinates || !valid_position(fort.lat, fort.lon)) return false;
+    // Gyms never carry rally stops; an unknown kind is not enough to reject a marked stop.
+    if (fort.has_kind && fort.kind == FortKind::Gym) return false;
+    return true;
+}
+
 }  // namespace pgr_stamp_rally

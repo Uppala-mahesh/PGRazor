@@ -115,6 +115,9 @@ public final class WorldMapDialog {
         layout.addView(attribution);
         TextView status = label(ui, "Loading map…", 12);
         MapView map = new MapView(activity, latitude, longitude, selected, status);
+        SharedPreferences reactMapPreferences=AccountProfiles.preferences(activity,ReactMapClient.SCOPE);
+        map.setReactMapConfig(reactMapPreferences.getString(ReactMapClient.PREF_URL,""),
+            reactMapPreferences.getString(ReactMapClient.PREF_TOKEN,""));
         final AlertDialog[] hotspotsDialog = {null}, cooldownDialog = {null}, reactMapDialog = {null};
         hotspots.setOnClickListener(v -> {
             if(hotspotsDialog[0]!=null && hotspotsDialog[0].isShowing())return;
@@ -130,9 +133,6 @@ public final class WorldMapDialog {
         });
         LinearLayout layers=new LinearLayout(ui);
         SharedPreferences preferences=AccountProfiles.preferences(activity,"pgrazor-map");
-        SharedPreferences reactMapPreferences=AccountProfiles.preferences(activity,ReactMapClient.SCOPE);
-        map.setReactMapConfig(reactMapPreferences.getString(ReactMapClient.PREF_URL,""),
-            reactMapPreferences.getString(ReactMapClient.PREF_TOKEN,""));
         String[] names={"Stops","Gyms","Raids"};
         for(int i=0;i<names.length;i++){
             final int bit=1<<i;CheckBox toggle=new CheckBox(ui);toggle.setText(names[i]);toggle.setTextSize(13);
@@ -142,12 +142,13 @@ public final class WorldMapDialog {
         }
         layout.addView(layers);
         LinearLayout mapLayers=new LinearLayout(ui);
-        String[] overlayNames={"ReactMap"};
-        String[] overlayKeys={"reactmap"};
+        String[] overlayNames={"S2 L14","S2 L17","Parks","ReactMap"};
+        String[] overlayKeys={"s2l14","s2l17","parks","reactmap"};
         for(int i=0;i<overlayNames.length;i++){
-            final String overlayKey=overlayKeys[i];CheckBox toggle=new CheckBox(ui);toggle.setText(overlayNames[i]);toggle.setTextSize(13);
-            boolean enabled=preferences.getBoolean(overlayNames[i],false);applyOverlay(map,overlayKey,enabled);toggle.setChecked(enabled);
+            CheckBox toggle=new CheckBox(ui);toggle.setText(overlayNames[i]);toggle.setTextSize(13);
+            boolean enabled=preferences.getBoolean(overlayNames[i],false);applyOverlay(map,overlayKeys[i],enabled);toggle.setChecked(enabled);
             final String key=overlayNames[i];
+            final String overlayKey=overlayKeys[i];
             toggle.setOnCheckedChangeListener((b,on)->{
                 if(on&&"reactmap".equals(overlayKey)&&ReactMapClient.normalizeUrl(reactMapPreferences.getString(ReactMapClient.PREF_URL,""))==null){
                     Toast.makeText(activity,"Set a ReactMap URL in ReactMap settings.",Toast.LENGTH_LONG).show();
@@ -248,9 +249,16 @@ public final class WorldMapDialog {
     private static TextView label(Context c, String text, int size) { TextView v = new TextView(c); v.setText(text); v.setTextSize(size); return v; }
     private static Button button(Context c, String text) { Button b = new Button(c); b.setText(text); b.setAllCaps(false); b.setTextSize(13); b.setPadding(0, 0, 0, 0); return b; }
 
-    /** The opt-in ReactMap overlay shares the persisted quick-toggle row but not the game POI bitmask. */
+    /** The three opt-in overlays share the persisted quick-toggle row but not the game POI bitmask. */
     private static void applyOverlay(MapView map, String key, boolean on) {
-        if ("reactmap".equals(key)) map.setReactMapLayer(on);
+        if (key == null) return;
+        switch (key) {
+            case "s2l14": map.setS2Layer(14, on); break;
+            case "s2l17": map.setS2Layer(17, on); break;
+            case "parks": map.setParksLayer(on); break;
+            case "reactmap": map.setReactMapLayer(on); break;
+            default: break;
+        }
     }
 
     /** ReactMap URL/token entry with validation and an off-thread connection test. */
@@ -635,7 +643,11 @@ public final class WorldMapDialog {
         private final int tileSize, slop;
         private final MapTileSource tiles;
         private final MapPoiLayer poiLayer;
+        private final OverpassParkOverlay parks;
         private final ReactMapClient reactMap;
+        private volatile List<Long> s2Level14 = Collections.emptyList();
+        private volatile List<Long> s2Level17 = Collections.emptyList();
+        private boolean s2Layer14, s2Layer17;
         private List<double[]> route = Collections.emptyList();
         /** For a route being walked: stops before this index are done; -1 for a draft. Labels: shown stop numbers. */
         private int routeVisited = -1;
@@ -674,6 +686,8 @@ public final class WorldMapDialog {
                 public void setOpen(boolean open) { Control.setMapPoiOpen(open); }
                 public String read() { return Control.mapPoiSnapshot(); }
             }, this::invalidate);
+            parks = new OverpassParkOverlay(new File(activity.getCacheDir(), "pgrazor-parks-v1"),
+                this::post, this::invalidate);
             reactMap = new ReactMapClient(this::post, this::invalidate);
             setContentDescription("World map. Blue dot is your current location; red pin is the destination. Drag to pan, pinch to zoom, tap to select destination.");
             // Use the activity hardware renderer; tile I/O stays on the worker.
@@ -697,7 +711,21 @@ public final class WorldMapDialog {
         void setPoiStatus(TextView view) { poiLayer.setStatusView(view); }
         void refreshPois() { poiLayer.refresh(); }
 
+        void setS2Layer(int level, boolean on) {
+            if (level == 14) s2Layer14 = on; else if (level == 17) s2Layer17 = on; else return;
+            if (!on) {
+                if (level == 14) s2Level14 = Collections.emptyList();
+                else s2Level17 = Collections.emptyList();
+                invalidate();
+            } else {
+                refreshS2(bounds());
+            }
+        }
 
+        void setParksLayer(boolean on) {
+            parks.setEnabled(on);
+            if (on) { double[] b = bounds(); if (b != null) parks.setViewport(b[0], b[1], b[2], b[3]); }
+        }
 
         void setReactMapLayer(boolean on) {
             reactMap.setEnabled(on);
@@ -710,6 +738,21 @@ public final class WorldMapDialog {
             if (b != null) reactMap.setViewport(b[0], b[1], b[2], b[3]);
         }
 
+        /** S2 cells for the viewport, cached until the next pan/zoom rather than rebuilt per frame. */
+        private void refreshS2(double[] bounds) {
+            List<Long> level14 = Collections.emptyList(), level17 = Collections.emptyList();
+            if (!closed && bounds != null) {
+                try {
+                    if (s2Layer14) level14 = S2CellGrid.cells(14, bounds[0], bounds[1], bounds[2], bounds[3]);
+                    if (s2Layer17) level17 = S2CellGrid.cells(17, bounds[0], bounds[1], bounds[2], bounds[3]);
+                } catch (RuntimeException ignored) {
+                    // Bad projection bounds: draw no grid rather than fail the map.
+                }
+            }
+            s2Level14 = level14;
+            s2Level17 = level17;
+            invalidate();
+        }
 
         /** Viewport in {south, west, north, east}; west/east may cross the antimeridian. */
         private double[] bounds() {
@@ -774,8 +817,10 @@ public final class WorldMapDialog {
             tiles.setViewport(placed);
             double[] bounds = bounds();
             if (bounds != null) {
+                parks.setViewport(bounds[0], bounds[1], bounds[2], bounds[3]);
                 reactMap.setViewport(bounds[0], bounds[1], bounds[2], bounds[3]);
             }
+            if (s2Layer14 || s2Layer17) refreshS2(bounds);
             invalidate();
         }
 
@@ -791,8 +836,11 @@ public final class WorldMapDialog {
                     paint.setColor(Color.rgb(202, 211, 216)); paint.setStyle(Paint.Style.STROKE); canvas.drawRect(bounds, paint); paint.setStyle(Paint.Style.FILL);
                 }
             }
-            poiLayer.draw(canvas);
+            drawParks(canvas);
+            drawS2(canvas, s2Level14, true);
+            drawS2(canvas, s2Level17, false);
             drawReactMap(canvas);
+            poiLayer.draw(canvas);
             drawRoute(canvas,false);
             float markerX = (float)(getWidth() / 2.0 + MapProjection.deltaX(MapProjection.x(longitude), centerX) * world());
             float markerY = (float)(getHeight() / 2.0 + (MapProjection.y(latitude) - centerY) * world());
@@ -804,7 +852,39 @@ public final class WorldMapDialog {
             drawCurrentLocation(canvas);
         }
 
+        /** Optional OpenStreetMap park/grass polygons, below the game markers. */
+        private void drawParks(Canvas canvas) {
+            List<double[][]> areas = parks.polygons();
+            if (areas.isEmpty() || getWidth() <= 0 || getHeight() <= 0) return;
+            int saved = canvas.save();
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(0x3340a85a);
+            for (double[][] ring : areas) {
+                Path path = mapPath(ring, true);
+                if (path != null) canvas.drawPath(path, paint);
+            }
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(Math.max(1f, tileSize / 220f));
+            paint.setColor(0x7740a85a);
+            for (double[][] ring : areas) {
+                Path path = mapPath(ring, true);
+                if (path != null) canvas.drawPath(path, paint);
+            }
+            canvas.restoreToCount(saved);
+        }
 
+        private void drawS2(Canvas canvas, List<Long> cells, boolean level14) {
+            if (cells.isEmpty() || getWidth() <= 0 || getHeight() <= 0) return;
+            int saved = canvas.save();
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(level14 ? Math.max(1.5f, tileSize / 150f) : Math.max(1f, tileSize / 260f));
+            paint.setColor(level14 ? 0x884a90d9 : 0x554a90d9);
+            for (Long id : cells) {
+                Path path = mapPath(S2CellGrid.polygon(id), true);
+                if (path != null) canvas.drawPath(path, paint);
+            }
+            canvas.restoreToCount(saved);
+        }
 
         /** ReactMap points of interest and route polylines, above the ordinary tiles and POIs. */
         private void drawReactMap(Canvas canvas) {
@@ -957,6 +1037,7 @@ public final class WorldMapDialog {
             if (closed) return;
             closed = true;
             poiLayer.close();
+            parks.close();
             reactMap.close();
             tiles.close();
         }

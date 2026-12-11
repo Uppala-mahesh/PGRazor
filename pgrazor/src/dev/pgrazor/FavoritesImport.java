@@ -218,6 +218,8 @@ final class FavoritesImport {
     private static final Pattern KML_TAG = Pattern.compile("<(/?)(Folder|Placemark)\\b[^>]*>", Pattern.CASE_INSENSITIVE);
     private static final Pattern COORDINATES = Pattern.compile("<coordinates>(.*?)</coordinates>", Pattern.DOTALL | Pattern.CASE_INSENSITIVE);
     private static final Pattern PLACEMARK_END = Pattern.compile("</placemark\\s*>", Pattern.CASE_INSENSITIVE);
+    // A placemark may hold one point or several (MultiGeometry); each Point is a place.
+    private static final Pattern POINT_BLOCK = Pattern.compile("<Point\\b[^>]*>(.*?)</Point\\s*>", Pattern.DOTALL | Pattern.CASE_INSENSITIVE);
 
     private static Result kml(String text) {
         List<Row> rows = new ArrayList<>();
@@ -240,15 +242,22 @@ final class FavoritesImport {
             // Searched in the text itself: a lowercased copy can differ in length (e.g. "İ") and costs a copy per place.
             if (!placemarkEnd.find(m.end())) break;
             String body = text.substring(m.end(), placemarkEnd.start());
-            Matcher c = COORDINATES.matcher(body);
-            // KML writes longitude first: "lng,lat[,alt]". Only a single point is a place.
-            String[] parts = c.find() ? c.group(1).trim().split("\\s+")[0].split(",") : new String[0];
-            Double longitude = parts.length >= 2 ? number(parts[0], ';') : null, latitude = parts.length >= 2 ? number(parts[1], ';') : null;
-            if (latitude == null || longitude == null || !valid(latitude, longitude) || !body.toLowerCase(Locale.ROOT).contains("<point")) { skipped++; continue; }
             Matcher n = NAME.matcher(body);
+            String pointName = n.find() ? xml(n.group(1)) : "";
             String folderName = "";
             for (int i = folders.size() - 1; i >= 0 && folderName.isEmpty(); i--) folderName = folders.get(i);
-            rows.add(new Row(name(n.find() ? xml(n.group(1)) : "", rows.size() + 1), text(folderName), latitude, longitude));
+            Matcher points = POINT_BLOCK.matcher(body);
+            boolean any = false;
+            while (points.find() && rows.size() < MAX_ROWS) {
+                any = true;
+                Matcher c = COORDINATES.matcher(points.group(1));
+                // KML writes longitude first: "lng,lat[,alt]".
+                String[] parts = c.find() ? c.group(1).trim().split("\\s+")[0].split(",") : new String[0];
+                Double longitude = parts.length >= 2 ? number(parts[0], ';') : null, latitude = parts.length >= 2 ? number(parts[1], ';') : null;
+                if (latitude == null || longitude == null || !valid(latitude, longitude)) { skipped++; continue; }
+                rows.add(new Row(name(pointName, rows.size() + 1), text(folderName), latitude, longitude));
+            }
+            if (!any) skipped++;
         }
         return new Result(rows, skipped);
     }
