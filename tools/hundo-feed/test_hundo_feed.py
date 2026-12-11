@@ -438,8 +438,9 @@ class FeedTests(unittest.TestCase):
                 urllib.request.urlopen(bad, timeout=5)
             self.assertEqual(caught.exception.code, 401)
         finally:
-            source.server.shutdown()
-            source.server.server_close()
+            source.close()
+        # close() is idempotent: a second call must not raise or hang.
+        source.close()
 
     @patch.object(feed.time, 'time', return_value=NOW / 1000)
     def test_merged_file_restores_exact_cache(self, clock):

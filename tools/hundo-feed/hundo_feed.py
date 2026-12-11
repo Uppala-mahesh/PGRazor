@@ -33,6 +33,7 @@ are kept; everything else in LivePokeMap's response (forts, stations, other fiel
 import json
 import argparse
 import hashlib
+import hmac
 import http.server
 import math
 import os
@@ -639,6 +640,7 @@ class WebhookSource:
         self.token = token
         self.rows = {}
         self.lock = threading.Lock()
+        self._closed = False
         outer = self
 
         class Handler(http.server.BaseHTTPRequestHandler):
@@ -664,7 +666,12 @@ class WebhookSource:
                     return
                 if outer.token:
                     auth = self.headers.get("Authorization", "")
-                    if auth != "Bearer " + outer.token and self.headers.get("X-Webhook-Token", "") != outer.token:
+                    header_ok = hmac.compare_digest(
+                        auth.encode("utf-8"), ("Bearer " + outer.token).encode("utf-8"))
+                    token_ok = hmac.compare_digest(
+                        self.headers.get("X-Webhook-Token", "").encode("utf-8"),
+                        outer.token.encode("utf-8"))
+                    if not header_ok and not token_ok:
                         self.reply(401, {"error": "unauthorized"})
                         return
                 try:
@@ -706,6 +713,14 @@ class WebhookSource:
 
     def poll(self, known=None):
         return self.snapshot(), None
+
+    def close(self):
+        """Stop the listener thread and release the socket. Safe to call more than once."""
+        if self._closed:
+            return
+        self._closed = True
+        self.server.shutdown()
+        self.server.server_close()
 
 
 def spot_key(dex, lat, lon, despawn_ms):

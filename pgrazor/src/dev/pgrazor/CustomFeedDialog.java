@@ -11,14 +11,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import org.json.JSONArray;
-import org.json.JSONObject;
 
-import java.io.ByteArrayOutputStream;
-import java.io.InputStream;
-import java.net.HttpURLConnection;
-import java.net.URI;
-import java.net.URL;
 
 /**
  * Opt-in configuration for a self-hosted PGRazor-compatible /v1/hundos feed.
@@ -28,10 +21,9 @@ import java.net.URL;
  * hundo schema. Nothing is enabled until the user saves a valid URL here.</p>
  */
 final class CustomFeedDialog {
-    private static final String PREFS = "pgrazor-custom-feed";
-    private static final String KEY_URL = "url";
-    private static final String KEY_TOKEN = "token";
-    private static final int MAX_BODY = 1024 * 1024;
+    private static final String PREFS = CustomFeedClient.PREFS;
+    private static final String KEY_URL = CustomFeedClient.KEY_URL;
+    private static final String KEY_TOKEN = CustomFeedClient.KEY_TOKEN;
 
     private CustomFeedDialog() {}
 
@@ -132,57 +124,12 @@ final class CustomFeedDialog {
     }
 
     private static String validate(String raw) {
-        if (raw.isEmpty()) return "Enter an endpoint URL";
-        try {
-            URI uri = URI.create(raw);
-            String scheme = uri.getScheme();
-            String host = uri.getHost();
-            if (scheme == null || host == null) return "Enter a complete URL";
-            boolean local = "127.0.0.1".equals(host) || "localhost".equalsIgnoreCase(host);
-            if (!"https".equalsIgnoreCase(scheme) && !("http".equalsIgnoreCase(scheme) && local)) {
-                return "Use https:// (http:// is allowed only for localhost)";
-            }
-            return null;
-        } catch (IllegalArgumentException error) {
-            return "Enter a valid URL";
-        }
+        return CustomFeedClient.validationProblem(raw);
     }
 
     private static String probe(String endpoint, String token) throws Exception {
-        HttpURLConnection connection = (HttpURLConnection) new URL(endpoint).openConnection();
-        connection.setConnectTimeout(8000);
-        connection.setReadTimeout(8000);
-        connection.setInstanceFollowRedirects(false);
-        connection.setRequestMethod("GET");
-        connection.setRequestProperty("Accept", "application/json");
-        if (!token.isEmpty()) {
-            connection.setRequestProperty("Authorization",
-                token.regionMatches(true, 0, "Bearer ", 0, 7) ? token : "Bearer " + token);
-        }
-        int code = connection.getResponseCode();
-        if (code != HttpURLConnection.HTTP_OK) {
-            throw new IllegalStateException("HTTP " + code);
-        }
-        String body;
-        try (InputStream input = connection.getInputStream()) {
-            ByteArrayOutputStream output = new ByteArrayOutputStream();
-            byte[] buffer = new byte[8192];
-            int total = 0;
-            int read;
-            while ((read = input.read(buffer)) != -1) {
-                total += read;
-                if (total > MAX_BODY) throw new IllegalStateException("response is too large");
-                output.write(buffer, 0, read);
-            }
-            body = output.toString("UTF-8");
-        } finally {
-            connection.disconnect();
-        }
-        JSONObject root = new JSONObject(body);
-        JSONArray rows = root.optJSONArray("hundos");
-        if (rows == null) rows = root.optJSONArray("spots");
-        if (rows == null) throw new IllegalStateException("missing hundos array");
-        return "Connected: " + rows.length() + " entries";
+        String body = CustomFeedClient.download(endpoint, token);
+        return "Connected: " + CustomFeedClient.countEntries(body) + " entries";
     }
 
     private static String friendly(Exception error) {
