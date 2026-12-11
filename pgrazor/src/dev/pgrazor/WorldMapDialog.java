@@ -6,6 +6,7 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.Rect;
 import android.content.Context;
@@ -137,6 +138,18 @@ public final class WorldMapDialog {
             layers.addView(toggle,new LinearLayout.LayoutParams(0,-2,1));
         }
         layout.addView(layers);
+        LinearLayout mapLayers=new LinearLayout(ui);
+        String[] overlayNames={"S2 L14","S2 L17","Parks"};
+        for(int i=0;i<overlayNames.length;i++){
+            final int overlay=i;CheckBox toggle=new CheckBox(ui);toggle.setText(overlayNames[i]);toggle.setTextSize(13);
+            boolean enabled=preferences.getBoolean(overlayNames[i],false);applyOverlay(map,overlay,enabled);toggle.setChecked(enabled);
+            final String key=overlayNames[i];
+            toggle.setOnCheckedChangeListener((b,on)->{
+                preferences.edit().putBoolean(key,on).apply();applyOverlay(map,overlay,on);
+            });
+            mapLayers.addView(toggle,new LinearLayout.LayoutParams(0,-2,1));
+        }
+        layout.addView(mapLayers);
         TextView coverage=label(ui,"Nearby locations loaded by the game",12);layout.addView(coverage);map.setPoiStatus(coverage);
         map.refreshPois();
         PlaceUi places = new PlaceUi(activity, ui, map, saved);
@@ -220,6 +233,15 @@ public final class WorldMapDialog {
     private static int dp(Context c, float value) { return Math.round(value * c.getResources().getDisplayMetrics().density); }
     private static TextView label(Context c, String text, int size) { TextView v = new TextView(c); v.setText(text); v.setTextSize(size); return v; }
     private static Button button(Context c, String text) { Button b = new Button(c); b.setText(text); b.setAllCaps(false); b.setTextSize(13); b.setPadding(0, 0, 0, 0); return b; }
+
+    /** The three opt-in overlays share the persisted quick-toggle row but not the game POI bitmask. */
+    private static void applyOverlay(MapView map, int overlay, boolean on) {
+        switch (overlay) {
+            case 0: map.setS2Layer(14, on); break;
+            case 1: map.setS2Layer(17, on); break;
+            case 2: map.setParksLayer(on); break;
+        }
+    }
 
     /** Route mode reuses the map toolbar and dialog action rather than consuming another row. */
     private static final class RouteUi {
@@ -527,6 +549,10 @@ public final class WorldMapDialog {
         private final int tileSize, slop;
         private final MapTileSource tiles;
         private final MapPoiLayer poiLayer;
+        private final OverpassParkOverlay parks;
+        private volatile List<Long> s2Level14 = Collections.emptyList();
+        private volatile List<Long> s2Level17 = Collections.emptyList();
+        private boolean s2Layer14, s2Layer17;
         private List<double[]> route = Collections.emptyList();
         /** For a route being walked: stops before this index are done; -1 for a draft. Labels: shown stop numbers. */
         private int routeVisited = -1;
@@ -565,6 +591,8 @@ public final class WorldMapDialog {
                 public void setOpen(boolean open) { Control.setMapPoiOpen(open); }
                 public String read() { return Control.mapPoiSnapshot(); }
             }, this::invalidate);
+            parks = new OverpassParkOverlay(new File(activity.getCacheDir(), "pgrazor-parks-v1"),
+                this::post, this::invalidate);
             setContentDescription("World map. Blue dot is your current location; red pin is the destination. Drag to pan, pinch to zoom, tap to select destination.");
             // Use the activity hardware renderer; tile I/O stays on the worker.
             pinch=new ScaleGestureDetector(activity,new ScaleGestureDetector.SimpleOnScaleGestureListener(){
@@ -586,6 +614,50 @@ public final class WorldMapDialog {
         void setPoiLayer(int bit, boolean on) { poiLayer.setLayer(bit, on); }
         void setPoiStatus(TextView view) { poiLayer.setStatusView(view); }
         void refreshPois() { poiLayer.refresh(); }
+
+        void setS2Layer(int level, boolean on) {
+            if (level == 14) s2Layer14 = on; else if (level == 17) s2Layer17 = on; else return;
+            if (!on) {
+                if (level == 14) s2Level14 = Collections.emptyList();
+                else s2Level17 = Collections.emptyList();
+                invalidate();
+            } else {
+                refreshS2(bounds());
+            }
+        }
+
+        void setParksLayer(boolean on) {
+            parks.setEnabled(on);
+            if (on) { double[] b = bounds(); if (b != null) parks.setViewport(b[0], b[1], b[2], b[3]); }
+        }
+
+        /** S2 cells for the viewport, cached until the next pan/zoom rather than rebuilt per frame. */
+        private void refreshS2(double[] bounds) {
+            List<Long> level14 = Collections.emptyList(), level17 = Collections.emptyList();
+            if (!closed && bounds != null) {
+                try {
+                    if (s2Layer14) level14 = S2CellGrid.cells(14, bounds[0], bounds[1], bounds[2], bounds[3]);
+                    if (s2Layer17) level17 = S2CellGrid.cells(17, bounds[0], bounds[1], bounds[2], bounds[3]);
+                } catch (RuntimeException ignored) {
+                    // Bad projection bounds: draw no grid rather than fail the map.
+                }
+            }
+            s2Level14 = level14;
+            s2Level17 = level17;
+            invalidate();
+        }
+
+        /** Viewport in {south, west, north, east}; west/east may cross the antimeridian. */
+        private double[] bounds() {
+            if (getWidth() <= 0 || getHeight() <= 0) return null;
+            double pixels = world();
+            double west = MapProjection.longitude(MapProjection.offsetX(centerX, -getWidth() / 2.0, pixels));
+            double east = MapProjection.longitude(MapProjection.offsetX(centerX, getWidth() / 2.0, pixels));
+            double north = MapProjection.latitude(MapProjection.offsetY(centerY, -getHeight() / 2.0, pixels));
+            double south = MapProjection.latitude(MapProjection.offsetY(centerY, getHeight() / 2.0, pixels));
+            if (!(south < north)) return null;
+            return new double[] {south, west, north, east};
+        }
 
         private void updateSelection() {
             selectionLabel.setText(String.format(Locale.US, "Selected: %.6f, %.6f", latitude, longitude));
@@ -636,6 +708,11 @@ public final class WorldMapDialog {
                 }
             }
             tiles.setViewport(placed);
+            double[] bounds = bounds();
+            if (bounds != null) {
+                parks.setViewport(bounds[0], bounds[1], bounds[2], bounds[3]);
+            }
+            if (s2Layer14 || s2Layer17) refreshS2(bounds);
             invalidate();
         }
 
@@ -651,6 +728,9 @@ public final class WorldMapDialog {
                     paint.setColor(Color.rgb(202, 211, 216)); paint.setStyle(Paint.Style.STROKE); canvas.drawRect(bounds, paint); paint.setStyle(Paint.Style.FILL);
                 }
             }
+            drawParks(canvas);
+            drawS2(canvas, s2Level14, true);
+            drawS2(canvas, s2Level17, false);
             poiLayer.draw(canvas);
             drawRoute(canvas,false);
             float markerX = (float)(getWidth() / 2.0 + MapProjection.deltaX(MapProjection.x(longitude), centerX) * world());
@@ -661,6 +741,50 @@ public final class WorldMapDialog {
             paint.setColor(Color.WHITE); canvas.drawCircle(markerX, markerY, radius / 3, paint);
             drawRoute(canvas,true);
             drawCurrentLocation(canvas);
+        }
+
+        /** Optional OpenStreetMap park/grass polygons, below the game markers. */
+        private void drawParks(Canvas canvas) {
+            List<double[][]> areas = parks.polygons();
+            if (areas.isEmpty() || getWidth() <= 0 || getHeight() <= 0) return;
+            int saved = canvas.save();
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(0x3340a85a);
+            for (double[][] ring : areas) {
+                Path path = mapPath(ring, true);
+                if (path != null) canvas.drawPath(path, paint);
+            }
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(Math.max(1f, tileSize / 220f));
+            paint.setColor(0x7740a85a);
+            for (double[][] ring : areas) {
+                Path path = mapPath(ring, true);
+                if (path != null) canvas.drawPath(path, paint);
+            }
+            canvas.restoreToCount(saved);
+        }
+
+        private void drawS2(Canvas canvas, List<Long> cells, boolean level14) {
+            if (cells.isEmpty() || getWidth() <= 0 || getHeight() <= 0) return;
+            int saved = canvas.save();
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(level14 ? Math.max(1.5f, tileSize / 150f) : Math.max(1f, tileSize / 260f));
+            paint.setColor(level14 ? 0x884a90d9 : 0x554a90d9);
+            for (Long id : cells) {
+                Path path = mapPath(S2CellGrid.polygon(id), true);
+                if (path != null) canvas.drawPath(path, paint);
+            }
+            canvas.restoreToCount(saved);
+        }
+
+        /** Projected ring; closes the polygon when requested. */
+        private Path mapPath(double[][] ring, boolean close) {
+            if (ring == null || ring.length == 0) return null;
+            Path path = new Path();
+            path.moveTo(projectX(ring[0][1]), projectY(ring[0][0]));
+            for (int i = 1; i < ring.length; i++) path.lineTo(projectX(ring[i][1]), projectY(ring[i][0]));
+            if (close) path.close();
+            return path;
         }
 
         /** Independent of the destination: selecting or searching never changes this position. */
@@ -769,6 +893,7 @@ public final class WorldMapDialog {
             if (closed) return;
             closed = true;
             poiLayer.close();
+            parks.close();
             tiles.close();
         }
         protected void onDetachedFromWindow() { close(); super.onDetachedFromWindow(); }
