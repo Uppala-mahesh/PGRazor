@@ -124,7 +124,10 @@ public final class WorldMapDialog {
         SharedPreferences feedPreferences=AccountProfiles.preferences(activity,PogoFeedFilters.PREFS);
         PogoApiNesting.install(new File(activity.getCacheDir(),"pgrazor-nesting"));
         MapView map = new MapView(activity, latitude, longitude, selected, status);
-        final AlertDialog[] hotspotsDialog = {null}, cooldownDialog = {null};
+        SharedPreferences reactMapPreferences=AccountProfiles.preferences(activity,ReactMapClient.SCOPE);
+        map.setReactMapConfig(reactMapPreferences.getString(ReactMapClient.PREF_URL,""),
+            reactMapPreferences.getString(ReactMapClient.PREF_TOKEN,""));
+        final AlertDialog[] hotspotsDialog = {null}, cooldownDialog = {null}, reactMapDialog = {null};
         hotspots.setOnClickListener(v -> {
             if(hotspotsDialog[0]!=null && hotspotsDialog[0].isShowing())return;
             hotspotsDialog[0]=HotspotsDialog.show(activity,spot->{map.select(spot.latitude,spot.longitude);});
@@ -162,6 +165,30 @@ public final class WorldMapDialog {
         map.setNestStatus(nestStatus);
         applyOverlay(map,"nests",nestsEnabled);
         nestSource.setOnClickListener(v -> FletchlingSettings.show(activity,ui,map,nestPreferences,map::refreshNests));
+        LinearLayout mapLayers=new LinearLayout(ui);
+        String[] overlayNames={"S2 L14","S2 L17","Parks","ReactMap"};
+        String[] overlayKeys={"s2l14","s2l17","parks","reactmap"};
+        for(int i=0;i<overlayNames.length;i++){
+            CheckBox toggle=new CheckBox(ui);toggle.setText(overlayNames[i]);toggle.setTextSize(13);
+            boolean enabled=preferences.getBoolean(overlayNames[i],false);applyOverlay(map,overlayKeys[i],enabled);toggle.setChecked(enabled);
+            final String key=overlayNames[i];
+            final String overlayKey=overlayKeys[i];
+            toggle.setOnCheckedChangeListener((b,on)->{
+                if(on&&"reactmap".equals(overlayKey)&&ReactMapClient.normalizeUrl(reactMapPreferences.getString(ReactMapClient.PREF_URL,""))==null){
+                    Toast.makeText(activity,"Set a ReactMap URL in ReactMap settings.",Toast.LENGTH_LONG).show();
+                }
+                preferences.edit().putBoolean(key,on).apply();applyOverlay(map,overlayKey,on);
+            });
+            mapLayers.addView(toggle,new LinearLayout.LayoutParams(0,-2,1));
+        }
+        layout.addView(mapLayers);
+        Button reactMapSettings=button(ui,"ReactMap settings");
+        reactMapSettings.setContentDescription("Configure the ReactMap URL and token");
+        reactMapSettings.setOnClickListener(v -> {
+            if(reactMapDialog[0]!=null&&reactMapDialog[0].isShowing())return;
+            reactMapDialog[0]=showReactMapSettings(activity,ui,map);
+        });
+        layout.addView(reactMapSettings,new LinearLayout.LayoutParams(-1,dp(activity,44)));
         TextView coverage=label(ui,"Nearby locations loaded by the game",12);layout.addView(coverage);map.setPoiStatus(coverage);
         map.refreshPois();
         PlaceUi places = new PlaceUi(activity, ui, map, saved);
@@ -222,7 +249,7 @@ public final class WorldMapDialog {
             });
             return false; // Keep details visible if the cooldown confirmation is cancelled.
         });
-        DialogLifecycle.bind(activity, dialog, () -> { if(hotspotsDialog[0]!=null)hotspotsDialog[0].dismiss(); if(cooldownDialog[0]!=null)cooldownDialog[0].dismiss(); if(searchDialog[0]!=null)searchDialog[0].dismiss(); if(routes!=null)routes.close(); places.close(); map.close(); });
+        DialogLifecycle.bind(activity, dialog, () -> { if(hotspotsDialog[0]!=null)hotspotsDialog[0].dismiss(); if(cooldownDialog[0]!=null)cooldownDialog[0].dismiss(); if(searchDialog[0]!=null)searchDialog[0].dismiss(); if(reactMapDialog[0]!=null)reactMapDialog[0].dismiss(); if(routes!=null)routes.close(); places.close(); map.close(); });
         dialog.setOnShowListener(d -> {
             MapTheme.fullScreen(dialog); MapTheme.style(layout); MapTheme.styleButtons(dialog);
             if(routes!=null)routes.attach(dialog);
@@ -245,6 +272,95 @@ public final class WorldMapDialog {
     private static int dp(Context c, float value) { return Math.round(value * c.getResources().getDisplayMetrics().density); }
     private static TextView label(Context c, String text, int size) { TextView v = new TextView(c); v.setText(text); v.setTextSize(size); return v; }
     private static Button button(Context c, String text) { Button b = new Button(c); b.setText(text); b.setAllCaps(false); b.setTextSize(13); b.setPadding(0, 0, 0, 0); return b; }
+
+    /** The opt-in overlays share the persisted quick-toggle row but not the game POI bitmask. */
+    private static void applyOverlay(MapView map, String key, boolean on) {
+        if (key == null) return;
+        switch (key) {
+            case "s2l14": map.setS2Layer(14, on); break;
+            case "s2l17": map.setS2Layer(17, on); break;
+            case "parks": map.setParksLayer(on); break;
+            case "reactmap": map.setReactMapLayer(on); break;
+            case "nests": map.setNestsEnabled(on); break;
+            default: break;
+        }
+    }
+
+    /** ReactMap URL/token entry with validation and an off-thread connection test. */
+    private static AlertDialog showReactMapSettings(Activity activity, Context ui, MapView map) {
+        SharedPreferences preferences = AccountProfiles.preferences(activity, ReactMapClient.SCOPE);
+        LinearLayout form = new LinearLayout(ui);
+        form.setOrientation(LinearLayout.VERTICAL);
+        int pad = dp(activity, 12);
+        form.setPadding(pad, pad, pad, pad);
+        TextView help = label(ui, "ReactMap base URL. HTTPS is required except on this device (localhost)."
+            + " The map reads PokéStops, Gyms, spawnpoints, routes and Power Spots from /graphql.", 12);
+        form.addView(help, new LinearLayout.LayoutParams(-1, -2));
+        EditText urlField = new EditText(ui);
+        urlField.setHint("https://map.example.com");
+        urlField.setSingleLine(true);
+        urlField.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        urlField.setFilters(new InputFilter[] {new InputFilter.LengthFilter(2048)});
+        urlField.setText(preferences.getString(ReactMapClient.PREF_URL, ""));
+        form.addView(urlField, new LinearLayout.LayoutParams(-1, -2));
+        EditText tokenField = new EditText(ui);
+        tokenField.setHint("Bearer token (optional)");
+        tokenField.setSingleLine(true);
+        tokenField.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        tokenField.setFilters(new InputFilter[] {new InputFilter.LengthFilter(4096)});
+        tokenField.setText(preferences.getString(ReactMapClient.PREF_TOKEN, ""));
+        form.addView(tokenField, new LinearLayout.LayoutParams(-1, -2));
+        final AlertDialog dialog = new AlertDialog.Builder(ui).setTitle("ReactMap")
+            .setView(form).setNegativeButton("Cancel", null)
+            .setPositiveButton("Save", null).setNeutralButton("Test connection", null).create();
+        dialog.setOnShowListener(d -> {
+            MapTheme.fullScreen(dialog);
+            MapTheme.style(form);
+            MapTheme.styleButtons(dialog);
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+                String url = ReactMapClient.normalizeUrl(urlField.getText().toString());
+                if (url == null) {
+                    Toast.makeText(activity, "Enter a valid HTTPS URL (HTTP is allowed only for localhost).", Toast.LENGTH_LONG).show();
+                    return;
+                }
+                String token = ReactMapClient.normalizeToken(tokenField.getText().toString());
+                if (token == null) {
+                    Toast.makeText(activity, "The token contains invalid characters.", Toast.LENGTH_LONG).show();
+                    return;
+                }
+                preferences.edit().putString(ReactMapClient.PREF_URL, url)
+                    .putString(ReactMapClient.PREF_TOKEN, token).apply();
+                map.setReactMapConfig(url, token);
+                dialog.dismiss();
+            });
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {
+                final String url = ReactMapClient.normalizeUrl(urlField.getText().toString());
+                if (url == null) {
+                    Toast.makeText(activity, "Enter a valid HTTPS URL (HTTP is allowed only for localhost).", Toast.LENGTH_LONG).show();
+                    return;
+                }
+                final String token = ReactMapClient.normalizeToken(tokenField.getText().toString());
+                if (token == null) {
+                    Toast.makeText(activity, "The token contains invalid characters.", Toast.LENGTH_LONG).show();
+                    return;
+                }
+                final Button test = dialog.getButton(AlertDialog.BUTTON_NEUTRAL);
+                test.setEnabled(false);
+                test.setText("Testing…");
+                new Thread(() -> {
+                    final String message = ReactMapClient.testConnection(url, token);
+                    activity.runOnUiThread(() -> {
+                        if (activity.isFinishing() || activity.isDestroyed()) return;
+                        test.setEnabled(true);
+                        test.setText("Test connection");
+                        Toast.makeText(activity, message, Toast.LENGTH_LONG).show();
+                    });
+                }, "pgrazor-reactmap-test").start();
+            });
+        });
+        dialog.show();
+        return dialog;
+    }
 
     /** Route mode reuses the map toolbar and dialog action rather than consuming another row. */
     private static final class RouteUi {
@@ -546,11 +662,6 @@ public final class WorldMapDialog {
         }
     }
 
-    /** Key-based overlay routing, shared in shape with the S2/Parks and ReactMap branches. */
-    private static void applyOverlay(MapView map, String key, boolean on) {
-        if ("nests".equals(key)) map.setNestsEnabled(on);
-    }
-
     private static final class MapView extends View {
         private final TextView selectionLabel;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
@@ -558,6 +669,11 @@ public final class WorldMapDialog {
         private final MapTileSource tiles;
         private final MapPoiLayer poiLayer;
         private final NestLayer nestLayer;
+        private final OverpassParkOverlay parks;
+        private final ReactMapClient reactMap;
+        private volatile List<Long> s2Level14 = Collections.emptyList();
+        private volatile List<Long> s2Level17 = Collections.emptyList();
+        private boolean s2Layer14, s2Layer17;
         private List<double[]> route = Collections.emptyList();
         /** For a route being walked: stops before this index are done; -1 for a draft. Labels: shown stop numbers. */
         private int routeVisited = -1;
@@ -604,6 +720,9 @@ public final class WorldMapDialog {
                 public int width() { return getWidth(); }
                 public int height() { return getHeight(); }
             }, nestPreferences, feedPreferences, this::invalidate);
+            parks = new OverpassParkOverlay(new File(activity.getCacheDir(), "pgrazor-parks-v1"),
+                this::post, this::invalidate);
+            reactMap = new ReactMapClient(this::post, this::invalidate);
             setContentDescription("World map. Blue dot is your current location; red pin is the destination. Drag to pan, pinch to zoom, tap to select destination.");
             // Use the activity hardware renderer; tile I/O stays on the worker.
             pinch=new ScaleGestureDetector(activity,new ScaleGestureDetector.SimpleOnScaleGestureListener(){
@@ -651,6 +770,61 @@ public final class WorldMapDialog {
             double north = MapProjection.latitude(MapProjection.clampY(top));
             double south = MapProjection.latitude(MapProjection.clampY(bottom));
             return new double[]{south, west, north, east};
+        }
+
+        void setS2Layer(int level, boolean on) {
+            if (level == 14) s2Layer14 = on; else if (level == 17) s2Layer17 = on; else return;
+            if (!on) {
+                if (level == 14) s2Level14 = Collections.emptyList();
+                else s2Level17 = Collections.emptyList();
+                invalidate();
+            } else {
+                refreshS2(bounds());
+            }
+        }
+
+        void setParksLayer(boolean on) {
+            parks.setEnabled(on);
+            if (on) { double[] b = bounds(); if (b != null) parks.setViewport(b[0], b[1], b[2], b[3]); }
+        }
+
+        void setReactMapLayer(boolean on) {
+            reactMap.setEnabled(on);
+            if (on) { double[] b = bounds(); if (b != null) reactMap.setViewport(b[0], b[1], b[2], b[3]); }
+        }
+
+        void setReactMapConfig(String url, String token) {
+            reactMap.configure(url, token);
+            double[] b = bounds();
+            if (b != null) reactMap.setViewport(b[0], b[1], b[2], b[3]);
+        }
+
+        /** S2 cells for the viewport, cached until the next pan/zoom rather than rebuilt per frame. */
+        private void refreshS2(double[] bounds) {
+            List<Long> level14 = Collections.emptyList(), level17 = Collections.emptyList();
+            if (!closed && bounds != null) {
+                try {
+                    if (s2Layer14) level14 = S2CellGrid.cells(14, bounds[0], bounds[1], bounds[2], bounds[3]);
+                    if (s2Layer17) level17 = S2CellGrid.cells(17, bounds[0], bounds[1], bounds[2], bounds[3]);
+                } catch (RuntimeException ignored) {
+                    // Bad projection bounds: draw no grid rather than fail the map.
+                }
+            }
+            s2Level14 = level14;
+            s2Level17 = level17;
+            invalidate();
+        }
+
+        /** Viewport in {south, west, north, east}; west/east may cross the antimeridian. */
+        private double[] bounds() {
+            if (getWidth() <= 0 || getHeight() <= 0) return null;
+            double pixels = world();
+            double west = MapProjection.longitude(MapProjection.offsetX(centerX, -getWidth() / 2.0, pixels));
+            double east = MapProjection.longitude(MapProjection.offsetX(centerX, getWidth() / 2.0, pixels));
+            double north = MapProjection.latitude(MapProjection.offsetY(centerY, -getHeight() / 2.0, pixels));
+            double south = MapProjection.latitude(MapProjection.offsetY(centerY, getHeight() / 2.0, pixels));
+            if (!(south < north)) return null;
+            return new double[] {south, west, north, east};
         }
 
         private void updateSelection() {
@@ -703,6 +877,12 @@ public final class WorldMapDialog {
             }
             tiles.setViewport(placed);
             nestLayer.viewportChanged(visibleBounds());
+            double[] bounds = bounds();
+            if (bounds != null) {
+                parks.setViewport(bounds[0], bounds[1], bounds[2], bounds[3]);
+                reactMap.setViewport(bounds[0], bounds[1], bounds[2], bounds[3]);
+            }
+            if (s2Layer14 || s2Layer17) refreshS2(bounds);
             invalidate();
         }
 
@@ -718,6 +898,10 @@ public final class WorldMapDialog {
                     paint.setColor(Color.rgb(202, 211, 216)); paint.setStyle(Paint.Style.STROKE); canvas.drawRect(bounds, paint); paint.setStyle(Paint.Style.FILL);
                 }
             }
+            drawParks(canvas);
+            drawS2(canvas, s2Level14, true);
+            drawS2(canvas, s2Level17, false);
+            drawReactMap(canvas);
             poiLayer.draw(canvas);
             nestLayer.draw(canvas);
             drawRoute(canvas,false);
@@ -729,6 +913,85 @@ public final class WorldMapDialog {
             paint.setColor(Color.WHITE); canvas.drawCircle(markerX, markerY, radius / 3, paint);
             drawRoute(canvas,true);
             drawCurrentLocation(canvas);
+        }
+
+        /** Optional OpenStreetMap park/grass polygons, below the game markers. */
+        private void drawParks(Canvas canvas) {
+            List<double[][]> areas = parks.polygons();
+            if (areas.isEmpty() || getWidth() <= 0 || getHeight() <= 0) return;
+            int saved = canvas.save();
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(0x3340a85a);
+            for (double[][] ring : areas) {
+                Path path = mapPath(ring, true);
+                if (path != null) canvas.drawPath(path, paint);
+            }
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(Math.max(1f, tileSize / 220f));
+            paint.setColor(0x7740a85a);
+            for (double[][] ring : areas) {
+                Path path = mapPath(ring, true);
+                if (path != null) canvas.drawPath(path, paint);
+            }
+            canvas.restoreToCount(saved);
+        }
+
+        private void drawS2(Canvas canvas, List<Long> cells, boolean level14) {
+            if (cells.isEmpty() || getWidth() <= 0 || getHeight() <= 0) return;
+            int saved = canvas.save();
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(level14 ? Math.max(1.5f, tileSize / 150f) : Math.max(1f, tileSize / 260f));
+            paint.setColor(level14 ? 0x884a90d9 : 0x554a90d9);
+            for (Long id : cells) {
+                Path path = mapPath(S2CellGrid.polygon(id), true);
+                if (path != null) canvas.drawPath(path, paint);
+            }
+            canvas.restoreToCount(saved);
+        }
+
+        /** ReactMap points of interest and route polylines, above the ordinary tiles and POIs. */
+        private void drawReactMap(Canvas canvas) {
+            List<ReactMapClient.Poi> pois = reactMap.pois();
+            if (pois.isEmpty() || getWidth() <= 0 || getHeight() <= 0) return;
+            int saved = canvas.save();
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(Math.max(2f, tileSize / 100f));
+            paint.setColor(0xbbee8b2d);
+            for (ReactMapClient.Poi poi : pois) {
+                if (poi.path != null) {
+                    Path path = mapPath(poi.path, false);
+                    if (path != null) canvas.drawPath(path, paint);
+                }
+            }
+            paint.setStyle(Paint.Style.FILL);
+            float radius = Math.max(3f, tileSize / 64f);
+            for (ReactMapClient.Poi poi : pois) {
+                float x = projectX(poi.longitude), y = projectY(poi.latitude);
+                if (x < -radius * 2 || x > getWidth() + radius * 2 || y < -radius * 2 || y > getHeight() + radius * 2) continue;
+                int color;
+                switch (poi.kind) {
+                    case "gym": color = 0xffc53030; break;
+                    case "spawnpoint": color = 0xff718096; break;
+                    case "route": color = 0xffee8b2d; break;
+                    case "station": color = 0xffd69e2e; break;
+                    default: color = 0xff2f80ed; break;
+                }
+                paint.setColor(Color.WHITE);
+                canvas.drawCircle(x, y, radius + 1.5f, paint);
+                paint.setColor(color);
+                canvas.drawCircle(x, y, radius, paint);
+            }
+            canvas.restoreToCount(saved);
+        }
+
+        /** Projected ring; closes the polygon when requested. */
+        private Path mapPath(double[][] ring, boolean close) {
+            if (ring == null || ring.length == 0) return null;
+            Path path = new Path();
+            path.moveTo(projectX(ring[0][1]), projectY(ring[0][0]));
+            for (int i = 1; i < ring.length; i++) path.lineTo(projectX(ring[i][1]), projectY(ring[i][0]));
+            if (close) path.close();
+            return path;
         }
 
         /** Independent of the destination: selecting or searching never changes this position. */
@@ -838,6 +1101,8 @@ public final class WorldMapDialog {
             closed = true;
             poiLayer.close();
             nestLayer.close();
+            parks.close();
+            reactMap.close();
             tiles.close();
         }
         protected void onDetachedFromWindow() { close(); super.onDetachedFromWindow(); }

@@ -18,6 +18,7 @@ final class FeedChooser {
                            "LivePokeMap\nNearby Pokémon, stops, gyms, raids and power spots",
                            "PoGoCoordinates\nPokémon search by IV, PvP rank and more; sign in with Discord",
                            "Hot raids\nBusy raids worldwide, with PGRazor users' reports; Discord sign-in",
+                           "Custom / self-hosted feed\nGolbat, PoracleJS or any /v1/hundos endpoint; optional Bearer token",
                            "Nests\nPark nests: " + (nestingPoolOnly ? "current nesting pool only" : "all species; tap to use the nesting pool")};
         AlertDialog choose = ChoiceList.attach(new AlertDialog.Builder(MapTheme.wrap(activity)).setTitle("Feeds")
             .setNegativeButton("Cancel", null).create(), labels, which -> {
@@ -25,7 +26,8 @@ final class FeedChooser {
                 else if (which == 1) LiveFeedDialog.show(activity);
                 else if (which == 2) PogoFeedDialog.show(activity);
                 else if (which == 3) HotRaidsDialog.show(activity);
-                else if (which == 4) toggleNests(activity);
+                else if (which == 4) CustomFeedDialog.show(activity);
+                else if (which == 5) toggleNests(activity);
             });
         DialogLifecycle.bind(activity, choose, null);
         choose.setOnShowListener(d -> MapTheme.styleButtons(choose));
