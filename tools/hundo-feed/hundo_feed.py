@@ -43,6 +43,7 @@ are kept; everything else in LivePokeMap's response (forts, stations, other fiel
 """
 import json
 import argparse
+import hashlib
 import hmac
 import http.server
 import math
@@ -54,6 +55,7 @@ import time
 import urllib.error
 import urllib.request
 import urllib.parse
+from datetime import datetime, timezone
 
 BASE = "https://play.livepokemap.com"
 POGO_API = "https://coordinates-api.pokemongopro.com"
@@ -562,6 +564,179 @@ def valid_spot(row, now_ms):
             is not None and valid_row([str(1)] + row[1:], now_ms))
 
 
+def _webhook_message(payload):
+    """The event object from a Golbat/Poracle webhook, or None for an unrelated event."""
+    if not isinstance(payload, dict):
+        raise ValueError("payload must be a JSON object")
+    kind = str(payload.get("type") or "").strip().lower()
+    if kind and kind not in ("pokemon", "pokemon_iv"):
+        return None
+    message = payload.get("message")
+    return message if isinstance(message, dict) else payload
+
+
+def _number(value, default=0.0):
+    if isinstance(value, bool) or value is None:
+        return default
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def _iv(message, *names):
+    for name in names:
+        if name in message and message[name] is not None:
+            try:
+                return int(float(message[name]))
+            except (TypeError, ValueError):
+                return None
+    return None
+
+
+def _timestamp_ms(value, now_ms):
+    if value is None:
+        return 0
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        number = float(value)
+    else:
+        text = str(value).strip()
+        try:
+            number = float(text)
+        except ValueError:
+            try:
+                parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+            except ValueError:
+                return 0
+            if parsed.tzinfo is None:
+                parsed = parsed.replace(tzinfo=timezone.utc)
+            return int(parsed.timestamp() * 1000)
+    if not math.isfinite(number) or number <= 0:
+        return 0
+    return int(number * 1000) if number < 10_000_000_000 else int(number)
+
+
+def normalize_webhook(source, payload, now_ms):
+    """Normalize one Golbat/Poracle webhook event into zero or one compact hundo row."""
+    message = _webhook_message(payload)
+    if message is None:
+        return []
+    dex = int(_number(message.get("pokemon_id", message.get("dex", message.get("pokemon"))), 0))
+    lat = _number(message.get("latitude", message.get("lat")), 999)
+    lon = _number(message.get("longitude", message.get("lon", message.get("lng"))), 999)
+    atk = _iv(message, "individual_attack", "atk_iv", "attack_iv")
+    defense = _iv(message, "individual_defense", "def_iv", "defense_iv")
+    stamina = _iv(message, "individual_stamina", "sta_iv", "stamina_iv")
+    if atk is None and defense is None and stamina is None and _number(message.get("iv"), 0) >= 100:
+        atk = defense = stamina = 15
+    if (atk, defense, stamina) != (15, 15, 15):
+        return []
+    despawn = _timestamp_ms(message.get("disappear_time", message.get("despawn_time",
+        message.get("disappearTime", message.get("despawnTime")))), now_ms)
+    if despawn <= 0:
+        return []
+    encounter = unsigned_id(message.get("encounter_id", message.get("encounterId")))
+    if encounter is None:
+        raw = json.dumps(message, sort_keys=True, separators=(",", ":"), default=str)
+        encounter = str(int(hashlib.sha1((source + raw).encode("utf-8")).hexdigest()[:15], 16))
+    row = [encounter, dex, int(_number(message.get("form", message.get("pokemon_form")), 0)),
+           round(lat, 6), round(lon, 6), despawn, int(_number(message.get("cp"), 0)),
+           int(_number(message.get("level"), 0))]
+    return [row] if valid_row(row, now_ms) else []
+
+
+class WebhookSource:
+    """A small threaded HTTP listener that keeps the newest normalized hundo events in memory."""
+
+    def __init__(self, source, listen="127.0.0.1", port=8080, path="/webhook", token=""):
+        self.source = source
+        self.path = path
+        self.token = token
+        self.rows = {}
+        self.lock = threading.Lock()
+        self._closed = False
+        outer = self
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def log_message(self, fmt, *args):
+                pass
+
+            def reply(self, status, body=None):
+                self.send_response(status)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                if body is not None:
+                    self.wfile.write(json.dumps(body, separators=(",", ":")).encode("utf-8"))
+
+            def do_GET(self):
+                if urllib.parse.urlsplit(self.path).path == "/health":
+                    self.reply(200, {"ok": True, "source": outer.source, "active": len(outer.snapshot())})
+                else:
+                    self.reply(404, {"error": "not found"})
+
+            def do_POST(self):
+                if urllib.parse.urlsplit(self.path).path != outer.path:
+                    self.reply(404, {"error": "not found"})
+                    return
+                if outer.token:
+                    auth = self.headers.get("Authorization", "")
+                    header_ok = hmac.compare_digest(
+                        auth.encode("utf-8"), ("Bearer " + outer.token).encode("utf-8"))
+                    token_ok = hmac.compare_digest(
+                        self.headers.get("X-Webhook-Token", "").encode("utf-8"),
+                        outer.token.encode("utf-8"))
+                    if not header_ok and not token_ok:
+                        self.reply(401, {"error": "unauthorized"})
+                        return
+                try:
+                    length = int(self.headers.get("Content-Length", "0") or 0)
+                except ValueError:
+                    self.reply(400, {"error": "bad content length"})
+                    return
+                if length <= 0 or length > 1_048_576:
+                    self.reply(413, {"error": "payload must be 1 byte to 1 MiB"})
+                    return
+                try:
+                    payload = json.loads(self.rfile.read(length).decode("utf-8"))
+                    rows = normalize_webhook(outer.source, payload, int(time.time() * 1000))
+                except (ValueError, UnicodeDecodeError, TypeError):
+                    self.reply(400, {"error": "invalid webhook JSON"})
+                    return
+                outer.add(rows)
+                self.reply(204)
+
+        self.server = http.server.ThreadingHTTPServer((listen, port), Handler)
+        self.server.daemon_threads = True
+        self.thread = threading.Thread(target=self.server.serve_forever, name="hundo-" + source, daemon=True)
+        self.thread.start()
+        log("webhook %s listening on http://%s:%d%s" % (source, listen, self.server.server_address[1], path))
+
+    def add(self, rows):
+        if not rows:
+            return
+        with self.lock:
+            for row in rows:
+                self.rows[row[0]] = row
+
+    def snapshot(self):
+        now_ms = int(time.time() * 1000)
+        with self.lock:
+            rows = [row for row in self.rows.values() if valid_row(row, now_ms)]
+            self.rows = {row[0]: row for row in rows}
+        return rows
+
+    def poll(self, known=None):
+        return self.snapshot(), None
+
+    def close(self):
+        """Stop the listener thread and release the socket. Safe to call more than once."""
+        if self._closed:
+            return
+        self._closed = True
+        self.server.shutdown()
+        self.server.server_close()
+
+
 def spot_key(dex, lat, lon, despawn_ms):
     """A stable key for an id-less spawn: species, spawn point (about 1 m) and despawn minute."""
     import hashlib
@@ -881,6 +1056,17 @@ def build_sources(names, interval):
                 sys.exit("CITYMAP_HOSTS must be a comma-separated list of host names")
             for host in hosts:
                 sources.append(Scheduled(host.split(".")[0], CityMapSource(host), env_seconds("CITYMAP_INTERVAL", 60, 30)))
+        elif name in ("golbat", "poracle"):
+            listen = os.environ.get("PGRAZOR_WEBHOOK_LISTEN", "127.0.0.1").strip()
+            path = os.environ.get("PGRAZOR_WEBHOOK_PATH", "/webhook").strip()
+            try:
+                port = int(os.environ.get("PGRAZOR_WEBHOOK_PORT", "8080"))
+            except ValueError:
+                sys.exit("PGRAZOR_WEBHOOK_PORT must be a whole number")
+            if not path.startswith("/") or not 1 <= port <= 65535:
+                sys.exit("PGRAZOR_WEBHOOK_PATH must start with / and PGRAZOR_WEBHOOK_PORT must be 1-65535")
+            token = os.environ.get("PGRAZOR_WEBHOOK_TOKEN", "").strip()
+            sources.append(Scheduled(name, WebhookSource(name, listen, port, path, token), 1))
         else:
             sys.exit("unknown source in HUNDO_SOURCES: %s" % name)
     if not sources:
@@ -1325,21 +1511,56 @@ def run_pogo(out, interval, once):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--once", action="store_true", help="publish one poll and exit (for validation)")
-    parser.add_argument("--source", choices=(GOLBAT_SOURCE,),
-                        help="standalone webhook listener mode (golbat-raid); ignores the hundo settings")
-    parser.add_argument("--listen", help="webhook host:port (default 127.0.0.1:8080)")
+    parser.add_argument("--source", choices=("golbat", "poracle", GOLBAT_SOURCE),
+                        help="standalone webhook listener mode (golbat/poracle spawn feed or golbat-raid); "
+                             "ignores the hundo settings")
+    parser.add_argument("--listen", help="webhook listen address: host for golbat/poracle, host:port for "
+                                         "golbat-raid (defaults 127.0.0.1 and 127.0.0.1:8080)")
+    parser.add_argument("--port", type=int,
+                        help="spawn webhook port (default PGRAZOR_WEBHOOK_PORT or 8080)")
+    parser.add_argument("--path", help="spawn webhook POST path (default PGRAZOR_WEBHOOK_PATH or /webhook)")
     parser.add_argument("--out", help="published JSON path (default HUNDO_OUT or GOLBAT_RAID_OUT)")
     parser.add_argument("--token", help="optional Bearer token for POST requests")
-    parser.add_argument("--interval", type=int, help="published interval_s (default 60)")
+    parser.add_argument("--interval", type=int, help="published interval_s for golbat-raid (default 60)")
     args = parser.parse_args()
     if args.source == GOLBAT_SOURCE:
         out = (args.out or os.environ.get("GOLBAT_RAID_OUT") or os.environ.get("HUNDO_OUT") or "").strip()
         if not out:
             sys.exit("Set --out, GOLBAT_RAID_OUT or HUNDO_OUT to the published JSON file path")
         listen = args.listen or os.environ.get("GOLBAT_RAID_LISTEN", "127.0.0.1:8080")
+        if args.port is not None and ":" not in listen:
+            listen = "%s:%d" % (listen, args.port)
         token = args.token if args.token is not None else os.environ.get("GOLBAT_RAID_TOKEN", "")
         interval = args.interval if args.interval is not None else env_seconds("GOLBAT_RAID_INTERVAL", 60, 10)
         return run_golbat_raid(out, listen, token.strip(), max(10, interval))
+    if args.source:
+        out = (args.out or os.environ.get("HUNDO_OUT") or "").strip()
+        if not out:
+            sys.exit("Set HUNDO_OUT to the published JSON file path")
+        if args.once:
+            sys.exit("--once is not supported with --source; start the listener and post an event")
+        listen_host = (args.listen or os.environ.get("PGRAZOR_WEBHOOK_LISTEN", "127.0.0.1")).strip()
+        port_env = os.environ.get("PGRAZOR_WEBHOOK_PORT", "").strip()
+        port = args.port
+        if port is None and port_env.isdigit():
+            port = int(port_env)
+        if ":" in listen_host:
+            host_part, _, port_part = listen_host.rpartition(":")
+            if host_part and port_part.isdigit():
+                listen_host = host_part
+                if port is None:
+                    port = int(port_part)
+        if port is None:
+            port = 8080
+        path = (args.path or os.environ.get("PGRAZOR_WEBHOOK_PATH", "/webhook")).strip()
+        if not path.startswith("/") or not 1 <= port <= 65535:
+            sys.exit("--path must start with / and --port must be 1-65535")
+        token = args.token if args.token is not None else os.environ.get("PGRAZOR_WEBHOOK_TOKEN", "")
+        try:
+            collector = WebhookSource(args.source, listen_host, port, path, token.strip())
+        except OSError as error:
+            sys.exit("webhook listen failed: %s" % error)
+        return run_sources(out, [Scheduled(args.source, collector, 1)], False)
     names = [n.strip().lower() for n in os.environ.get("HUNDO_SOURCES", "").split(",") if n.strip()]
     if names:
         out = os.environ.get("HUNDO_OUT", "").strip()

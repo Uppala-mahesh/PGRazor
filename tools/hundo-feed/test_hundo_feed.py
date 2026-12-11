@@ -1,4 +1,6 @@
 import json
+import os
+import sys
 import tempfile
 import io
 import http.server
@@ -511,6 +513,53 @@ class FeedTests(unittest.TestCase):
             self.assertEqual(json.loads(Path(out).read_text())['fetched_ms'], NOW + 2000)
             self.assertEqual(state.sweep(NOW + 3_600_000), 0)
             self.assertEqual(json.loads(Path(out).read_text())['raids'], [])
+
+    def test_source_modes_all_accepted(self):
+        # golbat, poracle (spawn) and golbat-raid must all parse and dispatch.
+        with tempfile.TemporaryDirectory() as directory:
+            out = str(Path(directory) / 'out.json')
+            env = {'HUNDO_OUT': out, 'GOLBAT_RAID_OUT': out}
+            for source in ('golbat', 'poracle'):
+                with patch.object(feed.sys, 'argv', ['hundo_feed.py', '--source', source]), \
+                        patch.dict(os.environ, env, clear=False), \
+                        patch.object(feed, 'WebhookSource') as webhook, \
+                        patch.object(feed, 'run_sources', return_value=7) as run_sources:
+                    webhook.return_value = object()
+                    self.assertEqual(feed.main(), 7)
+                    self.assertEqual(webhook.call_args[0][0], source)
+                    scheduled = run_sources.call_args[0][1]
+                    self.assertEqual(scheduled[0].name, source)
+            with patch.object(feed.sys, 'argv', ['hundo_feed.py', '--source', 'golbat-raid',
+                                                 '--listen', '127.0.0.1:9999']), \
+                    patch.dict(os.environ, env, clear=False), \
+                    patch.object(feed, 'run_golbat_raid', return_value=9) as run_raid:
+                self.assertEqual(feed.main(), 9)
+                self.assertEqual(run_raid.call_args[0][1], '127.0.0.1:9999')
+
+    def test_spawn_webhook_normalizes_and_close_is_idempotent(self):
+        payload = {'type': 'pokemon_iv', 'message': {
+            'encounter_id': '321', 'pokemon_id': 25, 'latitude': 40.0, 'longitude': -74.0,
+            'disappear_time': (NOW + 600_000) / 1000, 'individual_attack': 15,
+            'individual_defense': 15, 'individual_stamina': 15, 'cp': 500, 'level': 20}}
+        self.assertEqual(feed.normalize_webhook('golbat', payload, NOW),
+                         [['321', 25, 0, 40.0, -74.0, NOW + 600_000, 500, 20]])
+        with patch.object(feed.time, 'time', return_value=NOW / 1000):
+            source = feed.WebhookSource('golbat', '127.0.0.1', 0, '/webhook', 'secret')
+            try:
+                port = source.server.server_address[1]
+                body = json.dumps(payload).encode('utf-8')
+                request = urllib.request.Request(
+                    'http://127.0.0.1:%d/webhook' % port, data=body,
+                    headers={'Authorization': 'Bearer secret',
+                             'Content-Type': 'application/json'}, method='POST')
+                with urllib.request.urlopen(request, timeout=5) as response:
+                    self.assertEqual(response.status, 204)
+                rows, error = source.poll()
+                self.assertIsNone(error)
+                self.assertEqual([row[0] for row in rows], ['321'])
+            finally:
+                source.close()
+                source.close()  # idempotent: a second close must not raise
 
 
 if __name__ == '__main__':
