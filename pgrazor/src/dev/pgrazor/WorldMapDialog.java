@@ -140,12 +140,14 @@ public final class WorldMapDialog {
         layout.addView(layers);
         LinearLayout mapLayers=new LinearLayout(ui);
         String[] overlayNames={"S2 L14","S2 L17","Parks"};
+        String[] overlayKeys={"s2l14","s2l17","parks"};
         for(int i=0;i<overlayNames.length;i++){
-            final int overlay=i;CheckBox toggle=new CheckBox(ui);toggle.setText(overlayNames[i]);toggle.setTextSize(13);
-            boolean enabled=preferences.getBoolean(overlayNames[i],false);applyOverlay(map,overlay,enabled);toggle.setChecked(enabled);
+            CheckBox toggle=new CheckBox(ui);toggle.setText(overlayNames[i]);toggle.setTextSize(13);
+            boolean enabled=preferences.getBoolean(overlayNames[i],false);applyOverlay(map,overlayKeys[i],enabled);toggle.setChecked(enabled);
             final String key=overlayNames[i];
+            final String overlayKey=overlayKeys[i];
             toggle.setOnCheckedChangeListener((b,on)->{
-                preferences.edit().putBoolean(key,on).apply();applyOverlay(map,overlay,on);
+                preferences.edit().putBoolean(key,on).apply();applyOverlay(map,overlayKey,on);
             });
             mapLayers.addView(toggle,new LinearLayout.LayoutParams(0,-2,1));
         }
@@ -235,11 +237,13 @@ public final class WorldMapDialog {
     private static Button button(Context c, String text) { Button b = new Button(c); b.setText(text); b.setAllCaps(false); b.setTextSize(13); b.setPadding(0, 0, 0, 0); return b; }
 
     /** The three opt-in overlays share the persisted quick-toggle row but not the game POI bitmask. */
-    private static void applyOverlay(MapView map, int overlay, boolean on) {
-        switch (overlay) {
-            case 0: map.setS2Layer(14, on); break;
-            case 1: map.setS2Layer(17, on); break;
-            case 2: map.setParksLayer(on); break;
+    private static void applyOverlay(MapView map, String key, boolean on) {
+        if (key == null) return;
+        switch (key) {
+            case "s2l14": map.setS2Layer(14, on); break;
+            case "s2l17": map.setS2Layer(17, on); break;
+            case "parks": map.setParksLayer(on); break;
+            default: break;
         }
     }
 
