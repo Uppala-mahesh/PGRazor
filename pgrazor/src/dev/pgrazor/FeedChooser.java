@@ -5,6 +5,7 @@ import android.app.AlertDialog;
 import android.content.SharedPreferences;
 import android.widget.Toast;
 
+import org.json.JSONException;
 import org.json.JSONObject;
 
 /** The quick menu's Feeds entry: Nearby (the game's own map combined with every feed) a live feed service (each keeps its own sign-in) or Hot raids. */
@@ -24,7 +25,7 @@ final class FeedChooser {
                 else if (which == 1) LiveFeedDialog.show(activity);
                 else if (which == 2) PogoFeedDialog.show(activity);
                 else if (which == 3) HotRaidsDialog.show(activity);
-                else toggleNests(activity);
+                else if (which == 4) toggleNests(activity);
             });
         DialogLifecycle.bind(activity, choose, null);
         choose.setOnShowListener(d -> MapTheme.styleButtons(choose));
@@ -37,7 +38,7 @@ final class FeedChooser {
             SharedPreferences prefs = AccountProfiles.preferences(activity, PogoFeedFilters.PREFS);
             String stored = prefs.getString(PogoFeedFilters.STORED_KEY, null);
             if (stored != null) return PogoFeedFilters.fromJson(new JSONObject(stored)).isNestEligibleOnly();
-        } catch (Exception ignored) {
+        } catch (JSONException ignored) {
             // A missing or corrupt local filter set means the broad default.
         }
         return false;
@@ -50,14 +51,14 @@ final class FeedChooser {
         try {
             String stored = prefs.getString(PogoFeedFilters.STORED_KEY, null);
             current = stored == null ? new PogoFeedFilters() : PogoFeedFilters.fromJson(new JSONObject(stored));
-        } catch (Exception ignored) {
+        } catch (JSONException ignored) {
             current = new PogoFeedFilters();
         }
         boolean next = !current.isNestEligibleOnly();
         try {
             prefs.edit().putString(PogoFeedFilters.STORED_KEY,
                 current.withNestEligibleOnly(next).toStoredJson().toString()).apply();
-        } catch (Exception ignored) {
+        } catch (JSONException ignored) {
             Toast.makeText(activity, "The nest filter could not be saved.", Toast.LENGTH_SHORT).show();
             return;
         }

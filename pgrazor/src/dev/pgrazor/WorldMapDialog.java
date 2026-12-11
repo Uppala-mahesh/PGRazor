@@ -123,7 +123,7 @@ public final class WorldMapDialog {
         SharedPreferences nestPreferences=AccountProfiles.preferences(activity,FletchlingClient.PREFS);
         SharedPreferences feedPreferences=AccountProfiles.preferences(activity,PogoFeedFilters.PREFS);
         PogoApiNesting.install(new File(activity.getCacheDir(),"pgrazor-nesting"));
-        MapView map = new MapView(activity, nestPreferences, feedPreferences, latitude, longitude, selected, status);
+        MapView map = new MapView(activity, latitude, longitude, selected, status);
         final AlertDialog[] hotspotsDialog = {null}, cooldownDialog = {null};
         hotspots.setOnClickListener(v -> {
             if(hotspotsDialog[0]!=null && hotspotsDialog[0].isShowing())return;
@@ -149,7 +149,7 @@ public final class WorldMapDialog {
         CheckBox nests=new CheckBox(ui);nests.setText("Nests");nests.setTextSize(13);
         nests.setContentDescription("Show park nest polygons from the Fletchling service");
         boolean nestsEnabled=preferences.getBoolean("Nests",false);nests.setChecked(nestsEnabled);
-        nests.setOnCheckedChangeListener((b,on)->{preferences.edit().putBoolean("Nests",on).apply();map.setNestsEnabled(on);});
+        nests.setOnCheckedChangeListener((b,on)->{preferences.edit().putBoolean("Nests",on).apply();applyOverlay(map,"nests",on);});
         layers.addView(nests,new LinearLayout.LayoutParams(0,-2,1));
         layout.addView(layers);
         LinearLayout nestTools=new LinearLayout(ui);nestTools.setGravity(Gravity.CENTER_VERTICAL);
@@ -160,7 +160,7 @@ public final class WorldMapDialog {
         nestTools.addView(nestStatus,new LinearLayout.LayoutParams(0,-2,1));
         layout.addView(nestTools);
         map.setNestStatus(nestStatus);
-        map.setNestsEnabled(nestsEnabled);
+        applyOverlay(map,"nests",nestsEnabled);
         nestSource.setOnClickListener(v -> FletchlingSettings.show(activity,ui,map,nestPreferences,map::refreshNests));
         TextView coverage=label(ui,"Nearby locations loaded by the game",12);layout.addView(coverage);map.setPoiStatus(coverage);
         map.refreshPois();
@@ -546,6 +546,11 @@ public final class WorldMapDialog {
         }
     }
 
+    /** Key-based overlay routing, shared in shape with the S2/Parks and ReactMap branches. */
+    private static void applyOverlay(MapView map, String key, boolean on) {
+        if ("nests".equals(key)) map.setNestsEnabled(on);
+    }
+
     private static final class MapView extends View {
         private final TextView selectionLabel;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
@@ -572,10 +577,10 @@ public final class WorldMapDialog {
             }
         };
 
-        MapView(Activity activity, SharedPreferences nestPreferences, SharedPreferences feedPreferences,
-                double latitude, double longitude, TextView selection, TextView status) {
+        MapView(Activity activity, double latitude, double longitude, TextView selection, TextView status) {
             super(activity);
-            this.nestPreferences = nestPreferences; this.feedPreferences = feedPreferences;
+            SharedPreferences nestPreferences=AccountProfiles.preferences(activity,FletchlingClient.PREFS);
+            SharedPreferences feedPreferences=AccountProfiles.preferences(activity,PogoFeedFilters.PREFS);
             this.latitude = latitude; this.longitude = longitude;
             centerX = MapProjection.x(longitude); centerY = MapProjection.y(latitude);
             selectionLabel = selection;
