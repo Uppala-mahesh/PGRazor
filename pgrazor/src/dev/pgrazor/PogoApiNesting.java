@@ -50,24 +50,34 @@ public final class PogoApiNesting {
     }
 
     private static final Clock SYSTEM_CLOCK = System::currentTimeMillis;
+
+    /** Injectable transport so tests can simulate a slow fetch without any network. */
+    interface Fetcher {
+        Fetched fetch(String knownEtag);
+    }
+
+    static volatile Fetcher fetcher = PogoApiNesting::fetchHttp;
+
+    /** Held only while a genuine miss downloads; fresh memory/disk hits never take it. */
+    private static final Object FETCH_LOCK = new Object();
     private static final Set<Integer> EMPTY = Collections.emptySet();
 
-    private static File directory;
-    private static long ttl = TTL_MS;
-    private static Clock clock = SYSTEM_CLOCK;
-    private static Set<Integer> memory = EMPTY;
-    private static long memoryAt;
-    private static boolean hasMemory;
+    private static volatile File directory;
+    private static volatile long ttl = TTL_MS;
+    private static volatile Clock clock = SYSTEM_CLOCK;
+    private static volatile Set<Integer> memory = EMPTY;
+    private static volatile long memoryAt;
+    private static volatile boolean hasMemory;
 
     private PogoApiNesting() {}
 
     /** Points the disk cache at the app's private cache directory. Safe to call repeatedly. */
-    public static synchronized void install(File cacheDirectory) {
+    public static void install(File cacheDirectory) {
         install(cacheDirectory, TTL_MS, SYSTEM_CLOCK);
     }
 
     /** Test seam: also controls the TTL and the clock. */
-    static synchronized void install(File cacheDirectory, long ttlMillis, Clock time) {
+    static void install(File cacheDirectory, long ttlMillis, Clock time) {
         directory = cacheDirectory;
         ttl = ttlMillis > 0 ? ttlMillis : TTL_MS;
         clock = time != null ? time : SYSTEM_CLOCK;
@@ -78,37 +88,39 @@ public final class PogoApiNesting {
 
     /** The nesting species dex numbers, sorted and unmodifiable; empty when unavailable. */
     public static Set<Integer> nestingDex() {
-        synchronized (PogoApiNesting.class) {
-            long now = clock.now();
-            if (hasMemory && fresh(memoryAt, now, ttl)) return memory;
-            File folder = directory;
-            if (folder == null) return EMPTY;
+        long now = clock.now();
+        if (hasMemory && fresh(memoryAt, now, ttl)) return memory;
+        File folder = directory;
+        if (folder == null) return EMPTY;
 
-            Cached cached = readCache(folder);
-            if (cached != null && fresh(cached.fetchedAt, now, ttl)) {
-                memory = cached.dex;
-                memoryAt = cached.fetchedAt;
-                hasMemory = true;
-                return memory;
-            }
+        Cached cached = readCache(folder);
+        if (cached != null && fresh(cached.fetchedAt, now, ttl)) {
+            memory = cached.dex;
+            memoryAt = cached.fetchedAt;
+            hasMemory = true;
+            return memory;
+        }
 
-            Fetched fetched = fetch(cached == null ? "" : cached.etag);
+        synchronized (FETCH_LOCK) {
+            long recheck = clock.now();
+            if (hasMemory && fresh(memoryAt, recheck, ttl)) return memory;
+            Fetched fetched = fetcher.fetch(cached == null ? "" : cached.etag);
             if (fetched == null) return EMPTY;
+            long fetchedAt = clock.now();
             if (fetched.notModified) {
                 if (cached == null) return EMPTY;
-                writeCache(folder, now, cached.etag, cached.body);
+                writeCache(folder, fetchedAt, cached.etag, cached.body);
                 memory = cached.dex;
-                memoryAt = now;
+                memoryAt = fetchedAt;
                 hasMemory = true;
                 return memory;
             }
-
             String body = new String(fetched.body, StandardCharsets.UTF_8);
             Set<Integer> dex = parse(body);
             if (dex.isEmpty()) return EMPTY;
-            writeCache(folder, now, fetched.etag, body);
+            writeCache(folder, fetchedAt, fetched.etag, body);
             memory = dex;
-            memoryAt = now;
+            memoryAt = fetchedAt;
             hasMemory = true;
             return memory;
         }
@@ -267,7 +279,7 @@ public final class PogoApiNesting {
 
     // ------------------------------------------------------------------ transport
 
-    private static final class Fetched {
+    static final class Fetched {
         final byte[] body;
         final String etag;
         final boolean notModified;
@@ -283,7 +295,7 @@ public final class PogoApiNesting {
         }
     }
 
-    private static Fetched fetch(String knownEtag) {
+    static Fetched fetchHttp(String knownEtag) {
         HttpURLConnection http = null;
         try {
             URL url = new URL(SOURCE);

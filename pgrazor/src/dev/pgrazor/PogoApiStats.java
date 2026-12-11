@@ -19,6 +19,7 @@ import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Cached species data from PoGoAPI.net: base stats, current moves and maximum CP.
@@ -63,6 +64,13 @@ public final class PogoApiStats {
 
     private static final Clock SYSTEM_CLOCK = System::currentTimeMillis;
 
+    /** Injectable transport so tests can simulate a slow fetch without any network. */
+    interface Fetcher {
+        Fetched fetch(Kind kind, String knownEtag);
+    }
+
+    static volatile Fetcher fetcher = PogoApiStats::fetchHttp;
+
     /** Base stats for one species/form. Values are 0 when the source does not list them. */
     public static final class Stats {
         public final int dex;
@@ -96,11 +104,13 @@ public final class PogoApiStats {
         }
     }
 
-    private static File directory;
-    private static long ttl = TTL_MS;
-    private static Clock clock = SYSTEM_CLOCK;
-    private static final Map<Kind, Object> MEMORY = new HashMap<>();
-    private static final Map<Kind, Long> MEMORY_AT = new HashMap<>();
+    private static volatile File directory;
+    private static volatile long ttl = TTL_MS;
+    private static volatile Clock clock = SYSTEM_CLOCK;
+    private static final Map<Kind, Object> MEMORY = new ConcurrentHashMap<>();
+    private static final Map<Kind, Long> MEMORY_AT = new ConcurrentHashMap<>();
+    /** One lock token per dataset: a slow download holds only its own kind's token. */
+    private static final Map<Kind, Object> INFLIGHT = new ConcurrentHashMap<>();
 
     private PogoApiStats() {}
 
@@ -110,12 +120,12 @@ public final class PogoApiStats {
     }
 
     /** Points the disk cache at the app's private cache directory. Safe to call repeatedly. */
-    public static synchronized void install(File cacheDirectory) {
+    public static void install(File cacheDirectory) {
         install(cacheDirectory, TTL_MS, SYSTEM_CLOCK);
     }
 
     /** Test seam: also controls the TTL and the clock. */
-    static synchronized void install(File cacheDirectory, long ttlMillis, Clock time) {
+    static void install(File cacheDirectory, long ttlMillis, Clock time) {
         directory = cacheDirectory;
         ttl = ttlMillis > 0 ? ttlMillis : TTL_MS;
         clock = time != null ? time : SYSTEM_CLOCK;
@@ -166,6 +176,32 @@ public final class PogoApiStats {
         return cp == null ? 0 : cp;
     }
 
+    /** Cached-only base stats for UI display: never triggers a download. */
+    @SuppressWarnings("unchecked")
+    public static Stats cachedStatsFor(int dex, int form) {
+        Object value = load(Kind.STATS, false);
+        if (value == null) return null;
+        return ((Map<Long, Stats>) value).get(key(dex, form));
+    }
+
+    /** Cached-only current moves for UI display: never triggers a download. */
+    @SuppressWarnings("unchecked")
+    public static int[] cachedMovesFor(int dex, int form) {
+        Object value = load(Kind.MOVES, false);
+        if (value == null) return new int[0];
+        int[] moves = ((Map<Long, int[]>) value).get(key(dex, form));
+        return moves == null ? new int[0] : moves;
+    }
+
+    /** Cached-only maximum CP for UI display: never triggers a download. */
+    @SuppressWarnings("unchecked")
+    public static int cachedMaxCpFor(int dex, int form) {
+        Object value = load(Kind.MAX_CP, false);
+        if (value == null) return 0;
+        Integer cp = ((Map<Long, Integer>) value).get(key(dex, form));
+        return cp == null ? 0 : cp;
+    }
+
     /** The TTL comparison used for both memory and disk entries; a fresh entry is strictly younger. */
     static boolean fresh(long fetchedAt, long now, long window) {
         return fetchedAt > 0 && now >= fetchedAt && now - fetchedAt < window;
@@ -173,10 +209,22 @@ public final class PogoApiStats {
 
     // ------------------------------------------------------------------ loading
 
-    private static synchronized Object load(Kind kind) {
+    private static Object load(Kind kind) {
+        return load(kind, true);
+    }
+
+    /**
+     * Memory and fresh-disk hits return without touching any lock, so a slow download for one
+     * dataset never blocks cache reads or other datasets. Only a genuine miss takes that kind's
+     * own token, and the network fetch happens while holding only that token.
+     */
+    private static Object load(Kind kind, boolean allowFetch) {
         long now = clock.now();
         Long at = MEMORY_AT.get(kind);
-        if (at != null && fresh(at, now, ttl)) return MEMORY.get(kind);
+        if (at != null && fresh(at, now, ttl)) {
+            Object memory = MEMORY.get(kind);
+            if (memory != null) return memory;
+        }
         File folder = directory;
         if (folder == null) return null;
 
@@ -186,24 +234,34 @@ public final class PogoApiStats {
             MEMORY_AT.put(kind, cached.fetchedAt);
             return cached.parsed;
         }
+        if (!allowFetch) return cached == null ? null : cached.parsed;
 
-        Fetched fetched = fetch(kind, cached == null ? "" : cached.etag);
-        if (fetched == null) return cached == null ? null : cached.parsed;
-        if (fetched.notModified) {
-            if (cached == null) return null;
-            writeCache(folder, kind, now, cached.etag, cached.body);
-            MEMORY.put(kind, cached.parsed);
-            MEMORY_AT.put(kind, now);
-            return cached.parsed;
+        Object token = INFLIGHT.computeIfAbsent(kind, k -> new Object());
+        synchronized (token) {
+            long recheck = clock.now();
+            Long currentAt = MEMORY_AT.get(kind);
+            if (currentAt != null && fresh(currentAt, recheck, ttl)) {
+                Object memory = MEMORY.get(kind);
+                if (memory != null) return memory;
+            }
+            Fetched fetched = fetcher.fetch(kind, cached == null ? "" : cached.etag);
+            if (fetched == null) return cached == null ? null : cached.parsed;
+            long fetchedAt = clock.now();
+            if (fetched.notModified) {
+                if (cached == null) return null;
+                writeCache(folder, kind, fetchedAt, cached.etag, cached.body);
+                MEMORY.put(kind, cached.parsed);
+                MEMORY_AT.put(kind, fetchedAt);
+                return cached.parsed;
+            }
+            String body = new String(fetched.body, StandardCharsets.UTF_8);
+            Object parsed = parse(kind, body);
+            if (parsed == null || isEmpty(parsed)) return cached == null ? null : cached.parsed;
+            writeCache(folder, kind, fetchedAt, fetched.etag, body);
+            MEMORY.put(kind, parsed);
+            MEMORY_AT.put(kind, fetchedAt);
+            return parsed;
         }
-
-        String body = new String(fetched.body, StandardCharsets.UTF_8);
-        Object parsed = parse(kind, body);
-        if (parsed == null || isEmpty(parsed)) return cached == null ? null : cached.parsed;
-        writeCache(folder, kind, now, fetched.etag, body);
-        MEMORY.put(kind, parsed);
-        MEMORY_AT.put(kind, now);
-        return parsed;
     }
 
     private static boolean isEmpty(Object parsed) {
@@ -512,7 +570,7 @@ public final class PogoApiStats {
 
     // ------------------------------------------------------------------ transport
 
-    private static final class Fetched {
+    static final class Fetched {
         final byte[] body;
         final String etag;
         final boolean notModified;
@@ -528,7 +586,7 @@ public final class PogoApiStats {
         }
     }
 
-    private static Fetched fetch(Kind kind, String knownEtag) {
+    static Fetched fetchHttp(Kind kind, String knownEtag) {
         HttpURLConnection http = null;
         try {
             URL url = new URL(kind.source);

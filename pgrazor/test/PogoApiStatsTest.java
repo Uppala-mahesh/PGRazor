@@ -6,6 +6,8 @@ import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.util.Arrays;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Offline checks for the PoGoAPI stats/moves/max-CP client: parsing bounds, dex-keyed objects,
@@ -91,6 +93,46 @@ public final class PogoApiStatsTest {
             Arrays.fill(padding, ' ');
             check(!PogoApiStats.writeCache(directory, PogoApiStats.Kind.MAX_CP, clock[0], "", maxCpJson + new String(padding)),
                 "oversized max-CP bodies are refused");
+
+            // Concurrency: a slow MOVES download must not block fresh STATS cache reads.
+            check(PogoApiStats.writeCache(directory, PogoApiStats.Kind.MOVES,
+                    clock[0] - PogoApiStats.TTL_MS - 1000, "\"moves-stale\"", movesJson),
+                "stale moves cache write succeeds");
+            PogoApiStats.install(directory, PogoApiStats.TTL_MS, () -> clock[0]);
+            PogoApiStats.Fetcher savedFetcher = PogoApiStats.fetcher;
+            CountDownLatch fetchStarted = new CountDownLatch(1);
+            CountDownLatch fetchRelease = new CountDownLatch(1);
+            PogoApiStats.fetcher = (kind, etag) -> {
+                if (kind == PogoApiStats.Kind.MOVES) {
+                    fetchStarted.countDown();
+                    try { fetchRelease.await(10, TimeUnit.SECONDS); }
+                    catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
+                }
+                return null;
+            };
+            try {
+                Thread slow = new Thread(() -> PogoApiStats.movesFor(25, 0), "pogoapi-slow-moves");
+                slow.start();
+                check(fetchStarted.await(5, TimeUnit.SECONDS), "the slow moves fetch is in flight");
+                long began = System.currentTimeMillis();
+                check(PogoApiStats.statsFor(25, 0) != null && PogoApiStats.statsFor(25, 0).attack == 192,
+                    "fresh stats are served while the moves fetch is blocked");
+                check(System.currentTimeMillis() - began < 2000,
+                    "a stats cache hit is not delayed by the moves download");
+                check(PogoApiStats.cachedStatsFor(25, 0) != null
+                        && PogoApiStats.cachedStatsFor(25, 0).attack == 192,
+                    "cached-only stats lookup works without downloading");
+                fetchRelease.countDown();
+                slow.join(5000);
+                check(!slow.isAlive(), "the slow moves load finishes after release");
+                check(PogoApiStats.cachedMovesFor(25, 0).length == 4,
+                    "cached-only moves lookup falls back to the stale disk entry");
+                check(PogoApiStats.cachedMaxCpFor(25, 1) == 2600,
+                    "cached-only max-CP lookup works without downloading");
+            } finally {
+                fetchRelease.countDown();
+                PogoApiStats.fetcher = savedFetcher;
+            }
 
             // No cache directory: empty datasets, never a crash.
             PogoApiStats.install(null);
