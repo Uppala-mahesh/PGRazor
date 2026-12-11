@@ -10,6 +10,12 @@ static void check(bool ok, const char* what) {
 }
 static bool parse(const char* s, Command& c) { return parse_command(s, std::strlen(s), c); }
 static bool near(double a, double b) { return std::fabs(a - b) < 1e-6; }
+static FortAttributes fort(uint64_t rally_id, double lat, double lon) {
+    FortAttributes f;
+    f.has_rally_id = true; f.rally_id = rally_id;
+    f.has_coordinates = true; f.lat = lat; f.lon = lon;
+    return f;
+}
 
 int main() {
     Command c;
@@ -34,6 +40,34 @@ int main() {
     check(!parse("S1|1|1|-1|1|1|0|0|1", c), "negative");
     check(!parse("X2|1|1|1|1|1|0|0|1", c), "other automation");
     check(std::fabs(distance_m(42.635755, 141.61009, 42.636655, 141.61009) - 100.0) < 0.5, "distance");
+
+    // Rally stops need an explicit identifier from the proto; hints alone are never enough.
+    FortAttributes f = fort(7, 42.63, 141.61);
+    check(is_potential_rally_stop(f), "marked rally stop");
+    f.has_kind = true; f.kind = FortKind::Pokestop;
+    check(is_potential_rally_stop(f), "pokestop rally stop");
+    f.kind = FortKind::Other;
+    check(is_potential_rally_stop(f), "other fort with marker");
+    f.kind = FortKind::Gym;
+    check(!is_potential_rally_stop(f), "gym is not a rally stop");
+    f.has_kind = false;
+    f.has_name = true; f.has_image = true; f.has_partner = true; f.partner_id = 9;
+    f.has_campaign = true; f.campaign_id = 7;
+    check(is_potential_rally_stop(f), "hints do not reject a marked stop");
+    check(!is_potential_rally_stop(fort(0, 42.63, 141.61)), "zero identifier");
+    FortAttributes unhinted = fort(7, 42.63, 141.61);
+    unhinted.has_rally_id = false;
+    check(!is_potential_rally_stop(unhinted), "missing explicit identifier");
+    unhinted.has_name = true; unhinted.has_image = true; unhinted.has_partner = true;
+    unhinted.has_campaign = true; unhinted.campaign_id = 7;
+    check(!is_potential_rally_stop(unhinted), "hints never replace the identifier");
+    check(!is_potential_rally_stop(fort(7, 0, 0)), "null island rejected");
+    check(!is_potential_rally_stop(fort(7, 90.1, 10)), "latitude out of range");
+    check(!is_potential_rally_stop(fort(7, 10, 180.1)), "longitude out of range");
+    check(is_potential_rally_stop(fort(7, 90, 180)), "edges accepted");
+    FortAttributes no_position = fort(7, 1, 1);
+    no_position.has_coordinates = false;
+    check(!is_potential_rally_stop(no_position), "coordinates required");
     if (failures) return 1;
     std::printf("stamp_rally_policy_test: ok\n");
     return 0;

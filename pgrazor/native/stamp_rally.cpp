@@ -194,8 +194,22 @@ FortFields &fort_fields(){
  f.id=field_info(fort,"FortId");f.lat=field_info(fort,"Latitude");f.lon=field_info(fort,"Longitude");
  ok=true;return f;
 }
-struct Stop {std::string id;double distance=0;};
-// PokéStops the game has loaded within radius_m of the point, nearest first. With `want`, returns that one rooted.
+// The bound PokemonFortProto surface exposes FortId/Latitude/Longitude only; no campaign, partner,
+// image or rally field is verified. None of FortId/lat/lon is a rally marker, so the explicit
+// identifier is left unset and is_potential_rally_stop answers false: an ordinary PokéStop is never
+// mistaken for an event stop. A future binding only has to fill rally_id (and any hint fields) here.
+pgr_stamp_rally::FortAttributes fort_attributes(void *fort){
+ pgr_stamp_rally::FortAttributes a;
+ FortFields &f=fort_fields();
+ a.has_coordinates=true;
+ a.lat=read<double>(fort,f.lat);a.lon=read<double>(fort,f.lon);
+ a.has_rally_id=false;
+ return a;
+}
+bool fort_is_rally_stop(void *fort){return pgr_stamp_rally::is_potential_rally_stop(fort_attributes(fort));}
+struct Stop {std::string id;double distance=0;bool rally=false;};
+// PokéStops the game has loaded within radius_m of the point, rally-marked ones first, then nearest.
+// With `want`, returns that one rooted.
 Root scan(double lat,double lon,double radius_m,std::vector<Stop> *out,const std::string *want){
  Root arr=find_active(cls("Niantic.Holoholo.Pokestop","MapPokestop"));if(!arr)return Root();
  FortFields &f=fort_fields();const size_t n=array_length(arr.get());
@@ -205,11 +219,13 @@ Root scan(double lat,double lon,double radius_m,std::vector<Stop> *out,const std
    Root fort(call(stop.get(),"get_FortData"));if(!fort)continue;
    Stop s;s.id=text(read<void*>(fort.get(),f.id));if(s.id.empty())continue;
    if(want){if(*want==s.id)return stop;continue;}
+   s.rally=fort_is_rally_stop(fort.get());
    s.distance=distance_m(lat,lon,read<double>(fort.get(),f.lat),read<double>(fort.get(),f.lon));
    if(s.distance<=radius_m&&out)out->push_back(s);
   }catch(const Failure&){continue;}
  }
- if(out)std::sort(out->begin(),out->end(),[](const Stop &a,const Stop &b){return a.distance<b.distance;});
+ if(out)std::sort(out->begin(),out->end(),[](const Stop &a,const Stop &b){
+  if(a.rally!=b.rally)return a.rally;return a.distance<b.distance;});
  return Root();
 }
 
@@ -320,7 +336,8 @@ void step_open(const Permission &p,int64_t now){
   Root stop=scan(0,0,0,nullptr,&s.id);if(!stop)continue;
   session.stop_id=s.id;session.tried.push_back(s.id);session.taps=0;session.last_tap=0;
   enter(Stage::Screen,now);
-  diag("stop",std::to_string(int(s.distance))+" m from the point, "+std::to_string(stops.size())+" PokéStops within "+std::to_string(int(kStopRadiusM))+" m");
+  int markers=0;for(const Stop &candidate:stops)if(candidate.rally)++markers;
+  diag("stop",std::to_string(int(s.distance))+" m from the point, "+std::to_string(stops.size())+" PokéStops within "+std::to_string(int(kStopRadiusM))+" m, "+std::to_string(markers)+" with a rally marker");
   return;
  }
  if(!session.tried.empty()){report("none","No stamp at this location");return;}
