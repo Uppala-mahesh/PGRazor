@@ -143,15 +143,16 @@ public final class WorldMapDialog {
         layout.addView(layers);
         LinearLayout mapLayers=new LinearLayout(ui);
         String[] overlayNames={"ReactMap"};
+        String[] overlayKeys={"reactmap"};
         for(int i=0;i<overlayNames.length;i++){
-            final int overlay=i;CheckBox toggle=new CheckBox(ui);toggle.setText(overlayNames[i]);toggle.setTextSize(13);
-            boolean enabled=preferences.getBoolean(overlayNames[i],false);applyOverlay(map,overlay,enabled);toggle.setChecked(enabled);
+            final String overlayKey=overlayKeys[i];CheckBox toggle=new CheckBox(ui);toggle.setText(overlayNames[i]);toggle.setTextSize(13);
+            boolean enabled=preferences.getBoolean(overlayNames[i],false);applyOverlay(map,overlayKey,enabled);toggle.setChecked(enabled);
             final String key=overlayNames[i];
             toggle.setOnCheckedChangeListener((b,on)->{
-                if(on&&overlay==0&&ReactMapClient.normalizeUrl(reactMapPreferences.getString(ReactMapClient.PREF_URL,""))==null){
+                if(on&&"reactmap".equals(overlayKey)&&ReactMapClient.normalizeUrl(reactMapPreferences.getString(ReactMapClient.PREF_URL,""))==null){
                     Toast.makeText(activity,"Set a ReactMap URL in ReactMap settings.",Toast.LENGTH_LONG).show();
                 }
-                preferences.edit().putBoolean(key,on).apply();applyOverlay(map,overlay,on);
+                preferences.edit().putBoolean(key,on).apply();applyOverlay(map,overlayKey,on);
             });
             mapLayers.addView(toggle,new LinearLayout.LayoutParams(0,-2,1));
         }
@@ -248,8 +249,8 @@ public final class WorldMapDialog {
     private static Button button(Context c, String text) { Button b = new Button(c); b.setText(text); b.setAllCaps(false); b.setTextSize(13); b.setPadding(0, 0, 0, 0); return b; }
 
     /** The opt-in ReactMap overlay shares the persisted quick-toggle row but not the game POI bitmask. */
-    private static void applyOverlay(MapView map, int overlay, boolean on) {
-        map.setReactMapLayer(on);
+    private static void applyOverlay(MapView map, String key, boolean on) {
+        if ("reactmap".equals(key)) map.setReactMapLayer(on);
     }
 
     /** ReactMap URL/token entry with validation and an off-thread connection test. */
