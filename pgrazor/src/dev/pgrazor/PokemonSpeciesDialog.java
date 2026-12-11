@@ -208,7 +208,9 @@ final class PokemonSpeciesDialog {
         private void loadLineup() {
             new Thread(() -> {
                 JSONObject table = readNames(activity);
-                RaidLineup.Result result = RaidLineup.load(activity.getCacheDir(), RaidLineup.nameLookup(table));
+                LocalRaidFeed.Config local = LocalRaidFeed.read(activity);
+                RaidLineup.Result result = RaidLineup.load(activity.getCacheDir(), RaidLineup.nameLookup(table),
+                    local.enabled ? local.url : null, local.token);
                 activity.runOnUiThread(() -> {
                     if (closed || activity.isFinishing() || activity.isDestroyed()) return;
                     java.util.LinkedHashMap<Integer, RaidLineup.Boss> map = new java.util.LinkedHashMap<>();
@@ -218,6 +220,8 @@ final class PokemonSpeciesDialog {
                         : map.isEmpty() ? "No bosses for these tiers."
                         : result.live ? "Raids now and in the next 3 days."
                         : "Offline: lineup from " + day(result.fetchedMs) + ".";
+                    if (result != null && result.localError != null) lineupNote += " " + result.localError + ".";
+                    else if (result != null && result.localCount > 0) lineupNote += " Includes local raids.";
                     if (category == LINEUP) categoryHelp.setText(lineupNote);
                     refreshShown();
                 });
@@ -340,9 +344,13 @@ final class PokemonSpeciesDialog {
                 String name = name(id);
                 java.util.Map<Integer, RaidLineup.Boss> map = lineup;
                 RaidLineup.Boss boss = map == null ? null : map.get(id);
-                if (boss != null) name = boss.name;
+                if (boss != null && boss.name != null && !boss.name.isEmpty()) name = boss.name;
                 String text = name.isEmpty() ? ("#" + id) : (name + "  (#" + id + ")");
-                if (boss != null) text += "  · " + (boss.from == 0 ? "now" : day(boss.from));
+                if (boss != null) {
+                    text += "  · " + (boss.from == 0 ? "now" : day(boss.from));
+                    String detail = RaidLineup.detail(boss);
+                    if (!detail.isEmpty()) text += "  · " + detail;
+                }
                 cb.setText(text);
                 cb.setChecked(selected.contains(id));
                 return cb;
