@@ -6,6 +6,7 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.Rect;
 import android.content.Context;
@@ -29,11 +30,17 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 import java.io.File;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -113,7 +120,10 @@ public final class WorldMapDialog {
         attribution.setMovementMethod(LinkMovementMethod.getInstance());
         layout.addView(attribution);
         TextView status = label(ui, "Loading map…", 12);
-        MapView map = new MapView(activity, latitude, longitude, selected, status);
+        SharedPreferences nestPreferences=AccountProfiles.preferences(activity,FletchlingClient.PREFS);
+        SharedPreferences feedPreferences=AccountProfiles.preferences(activity,PogoFeedFilters.PREFS);
+        PogoApiNesting.install(new File(activity.getCacheDir(),"pgrazor-nesting"));
+        MapView map = new MapView(activity, nestPreferences, feedPreferences, latitude, longitude, selected, status);
         final AlertDialog[] hotspotsDialog = {null}, cooldownDialog = {null};
         hotspots.setOnClickListener(v -> {
             if(hotspotsDialog[0]!=null && hotspotsDialog[0].isShowing())return;
@@ -136,7 +146,22 @@ public final class WorldMapDialog {
             final String key=names[i];toggle.setOnCheckedChangeListener((b,on)->{map.setPoiLayer(bit,on);preferences.edit().putBoolean(key,on).apply();map.refreshPois();});
             layers.addView(toggle,new LinearLayout.LayoutParams(0,-2,1));
         }
+        CheckBox nests=new CheckBox(ui);nests.setText("Nests");nests.setTextSize(13);
+        nests.setContentDescription("Show park nest polygons from the Fletchling service");
+        boolean nestsEnabled=preferences.getBoolean("Nests",false);nests.setChecked(nestsEnabled);
+        nests.setOnCheckedChangeListener((b,on)->{preferences.edit().putBoolean("Nests",on).apply();map.setNestsEnabled(on);});
+        layers.addView(nests,new LinearLayout.LayoutParams(0,-2,1));
         layout.addView(layers);
+        LinearLayout nestTools=new LinearLayout(ui);nestTools.setGravity(Gravity.CENTER_VERTICAL);
+        Button nestSource=button(ui,"Nest source");
+        nestSource.setContentDescription("Set the Fletchling nest service URL and token");
+        nestTools.addView(nestSource,new LinearLayout.LayoutParams(dp(activity,112),dp(activity,44)));
+        TextView nestStatus=label(ui,"Nests off",12);
+        nestTools.addView(nestStatus,new LinearLayout.LayoutParams(0,-2,1));
+        layout.addView(nestTools);
+        map.setNestStatus(nestStatus);
+        map.setNestsEnabled(nestsEnabled);
+        nestSource.setOnClickListener(v -> FletchlingSettings.show(activity,ui,map,nestPreferences,map::refreshNests));
         TextView coverage=label(ui,"Nearby locations loaded by the game",12);layout.addView(coverage);map.setPoiStatus(coverage);
         map.refreshPois();
         PlaceUi places = new PlaceUi(activity, ui, map, saved);
@@ -527,6 +552,7 @@ public final class WorldMapDialog {
         private final int tileSize, slop;
         private final MapTileSource tiles;
         private final MapPoiLayer poiLayer;
+        private final NestLayer nestLayer;
         private List<double[]> route = Collections.emptyList();
         /** For a route being walked: stops before this index are done; -1 for a draft. Labels: shown stop numbers. */
         private int routeVisited = -1;
@@ -546,8 +572,10 @@ public final class WorldMapDialog {
             }
         };
 
-        MapView(Activity activity, double latitude, double longitude, TextView selection, TextView status) {
+        MapView(Activity activity, SharedPreferences nestPreferences, SharedPreferences feedPreferences,
+                double latitude, double longitude, TextView selection, TextView status) {
             super(activity);
+            this.nestPreferences = nestPreferences; this.feedPreferences = feedPreferences;
             this.latitude = latitude; this.longitude = longitude;
             centerX = MapProjection.x(longitude); centerY = MapProjection.y(latitude);
             selectionLabel = selection;
@@ -565,6 +593,12 @@ public final class WorldMapDialog {
                 public void setOpen(boolean open) { Control.setMapPoiOpen(open); }
                 public String read() { return Control.mapPoiSnapshot(); }
             }, this::invalidate);
+            nestLayer = new NestLayer(activity, MapTheme.wrap(activity), new MapPoiLayer.Projector() {
+                public float screenX(double lon) { return projectX(lon); }
+                public float screenY(double lat) { return projectY(lat); }
+                public int width() { return getWidth(); }
+                public int height() { return getHeight(); }
+            }, nestPreferences, feedPreferences, this::invalidate);
             setContentDescription("World map. Blue dot is your current location; red pin is the destination. Drag to pan, pinch to zoom, tap to select destination.");
             // Use the activity hardware renderer; tile I/O stays on the worker.
             pinch=new ScaleGestureDetector(activity,new ScaleGestureDetector.SimpleOnScaleGestureListener(){
@@ -586,6 +620,33 @@ public final class WorldMapDialog {
         void setPoiLayer(int bit, boolean on) { poiLayer.setLayer(bit, on); }
         void setPoiStatus(TextView view) { poiLayer.setStatusView(view); }
         void refreshPois() { poiLayer.refresh(); }
+        void setNestsEnabled(boolean on) { nestLayer.setEnabled(on); }
+        void setNestStatus(TextView view) { nestLayer.setStatusView(view); }
+        void refreshNests() { nestLayer.refresh(); }
+        void testNestConnection(String url, String token, NestLayer.TestCallback callback) {
+            nestLayer.testConnection(url, token, latitude, longitude, callback);
+        }
+
+        /** The visible map rectangle as {south, west, north, east}; longitudes widen for a dateline view. */
+        private double[] visibleBounds() {
+            double pixels = world();
+            if (pixels <= 0 || getWidth() <= 0 || getHeight() <= 0) return null;
+            double left = centerX - getWidth() / 2.0 / pixels;
+            double right = centerX + getWidth() / 2.0 / pixels;
+            double top = centerY - getHeight() / 2.0 / pixels;
+            double bottom = centerY + getHeight() / 2.0 / pixels;
+            double west, east;
+            if (right - left >= 1) {
+                west = -180; east = 180;
+            } else {
+                west = MapProjection.longitude(left);
+                east = MapProjection.longitude(right);
+                if (west > east) { west = -180; east = 180; } // crosses the dateline: ask for the whole band
+            }
+            double north = MapProjection.latitude(MapProjection.clampY(top));
+            double south = MapProjection.latitude(MapProjection.clampY(bottom));
+            return new double[]{south, west, north, east};
+        }
 
         private void updateSelection() {
             selectionLabel.setText(String.format(Locale.US, "Selected: %.6f, %.6f", latitude, longitude));
@@ -636,6 +697,7 @@ public final class WorldMapDialog {
                 }
             }
             tiles.setViewport(placed);
+            nestLayer.viewportChanged(visibleBounds());
             invalidate();
         }
 
@@ -652,6 +714,7 @@ public final class WorldMapDialog {
                 }
             }
             poiLayer.draw(canvas);
+            nestLayer.draw(canvas);
             drawRoute(canvas,false);
             float markerX = (float)(getWidth() / 2.0 + MapProjection.deltaX(MapProjection.x(longitude), centerX) * world());
             float markerY = (float)(getHeight() / 2.0 + (MapProjection.y(latitude) - centerY) * world());
@@ -769,8 +832,321 @@ public final class WorldMapDialog {
             if (closed) return;
             closed = true;
             poiLayer.close();
+            nestLayer.close();
             tiles.close();
         }
         protected void onDetachedFromWindow() { close(); super.onDetachedFromWindow(); }
+    }
+
+    /**
+     * Draws park nest polygons from an optional Fletchling server. The layer owns one worker so panning
+     * never queues a burst of requests; off-screen/short-lived results are dropped by generation. The
+     * arrow functions never run on the UI thread; every result is posted back to the main thread.
+     */
+    private static final class NestLayer {
+        interface TestCallback { void done(FletchlingClient.Snapshot snapshot); }
+
+        private static final long VIEW_DEBOUNCE_MS = 600L;
+
+        private final Activity activity;
+        private final Context ui;
+        private final MapPoiLayer.Projector projector;
+        private final SharedPreferences nestPrefs;
+        private final SharedPreferences feedPrefs;
+        private final Runnable invalidate;
+        private final FletchlingClient client = new FletchlingClient();
+        private final Handler main = new Handler(Looper.getMainLooper());
+        private final ThreadPoolExecutor worker = new ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS,
+            new LinkedBlockingQueue<Runnable>(4));
+        private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint labelPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint labelHalo = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final List<FletchlingClient.Nest> nests = new ArrayList<>();
+        private final Runnable debounce = this::refresh;
+        private TextView statusView;
+        private Map<String, String> speciesNames;
+        private boolean namesLoaded;
+        private double[] bounds;
+        private boolean enabled, closed, inFlight, pending;
+        private int generation;
+        private PogoFeedFilters filters = new PogoFeedFilters();
+        private Set<Integer> eligible = Collections.emptySet();
+
+        NestLayer(Activity activity, Context ui, MapPoiLayer.Projector projector, SharedPreferences nestPrefs,
+                  SharedPreferences feedPrefs, Runnable invalidate) {
+            this.activity = activity; this.ui = ui; this.projector = projector;
+            this.nestPrefs = nestPrefs; this.feedPrefs = feedPrefs; this.invalidate = invalidate;
+            fill.setStyle(Paint.Style.FILL); fill.setColor(0x2e2f9e6a);
+            stroke.setStyle(Paint.Style.STROKE); stroke.setStrokeJoin(Paint.Join.ROUND);
+            stroke.setStrokeWidth(dp(1.5f)); stroke.setColor(0xcc1c7a52);
+            labelPaint.setTextAlign(Paint.Align.CENTER); labelPaint.setFakeBoldText(true);
+            labelPaint.setColor(0xff123b2a);
+            labelHalo.setTextAlign(Paint.Align.CENTER); labelHalo.setFakeBoldText(true);
+            labelHalo.setStyle(Paint.Style.STROKE); labelHalo.setColor(Color.WHITE);
+        }
+
+        void setStatusView(TextView view) { statusView = view; }
+
+        void setEnabled(boolean on) {
+            if (on == enabled) return;
+            enabled = on;
+            main.removeCallbacks(debounce);
+            if (!on) {
+                generation++;
+                nests.clear();
+                setStatus("Nests off");
+                invalidate.run();
+                return;
+            }
+            refresh();
+        }
+
+        void viewportChanged(double[] visible) {
+            if (!enabled || closed || visible == null) return;
+            bounds = visible;
+            main.removeCallbacks(debounce);
+            main.postDelayed(debounce, VIEW_DEBOUNCE_MS);
+        }
+
+        void refresh() {
+            if (!enabled || closed || bounds == null) return;
+            final String base = FletchlingClient.baseUrl(nestPrefs);
+            if (base.isEmpty()) {
+                nests.clear();
+                setStatus("Add a Fletchling URL in Nest source");
+                invalidate.run();
+                return;
+            }
+            if (inFlight) { pending = true; return; }
+            final int run = ++generation;
+            final double[] area = bounds.clone();
+            final String token = FletchlingClient.token(nestPrefs);
+            final PogoFeedFilters activeFilters = feedFilters(feedPrefs);
+            final boolean poolOnly = activeFilters.isNestEligibleOnly();
+            inFlight = true;
+            setStatus("Loading nests…");
+            try {
+                worker.execute(() -> {
+                    Set<Integer> pool = poolOnly ? PogoApiNesting.nestingDex() : Collections.<Integer>emptySet();
+                    final FletchlingClient.Snapshot snapshot =
+                        client.fetch(base, token, area[0], area[1], area[2], area[3]);
+                    main.post(() -> {
+                        inFlight = false;
+                        if (closed || run != generation) {
+                            if (pending) { pending = false; refresh(); }
+                            return;
+                        }
+                        filters = activeFilters;
+                        eligible = pool;
+                        if (snapshot.ok()) {
+                            nests.clear();
+                            nests.addAll(snapshot.nests);
+                            String suffix = poolOnly ? " · nesting pool" : "";
+                            setStatus(snapshot.nests.isEmpty() ? "No park nests in view"
+                                : snapshot.nests.size() + (snapshot.nests.size() == 1 ? " park nest" : " park nests") + suffix);
+                        } else {
+                            setStatus(snapshot.error);
+                        }
+                        invalidate.run();
+                        if (pending) { pending = false; refresh(); }
+                    });
+                });
+            } catch (RuntimeException busy) {
+                inFlight = false;
+                setStatus("The nest layer is busy. Pan to try again.");
+            }
+        }
+
+        void testConnection(String url, String token, double latitude, double longitude, TestCallback callback) {
+            final double south = Math.max(-85, latitude - 0.01), north = Math.min(85, latitude + 0.01);
+            final double west = longitude - 0.01, east = longitude + 0.01;
+            final double minLon = west < -180 ? -180 : west, maxLon = east > 180 ? 180 : east;
+            try {
+                worker.execute(() -> {
+                    final FletchlingClient.Snapshot snapshot =
+                        client.fetch(url, token, south, minLon, north, maxLon);
+                    main.post(() -> { if (!closed && callback != null) callback.done(snapshot); });
+                });
+            } catch (RuntimeException busy) {
+                if (callback != null) callback.done(FletchlingClient.Snapshot.error("The nest layer is busy. Try again."));
+            }
+        }
+
+        void draw(Canvas canvas) {
+            if (!enabled || closed || nests.isEmpty() || projector.width() <= 0) return;
+            float width = projector.width();
+            for (FletchlingClient.Nest nest : nests) {
+                List<Integer> shown = new ArrayList<>();
+                for (int dex : nest.species) if (filters.allowsNest(dex, eligible)) shown.add(dex);
+                if (filters.isNestEligibleOnly() && shown.isEmpty()) continue;
+                Path path = new Path();
+                double sumLat = 0, sumLon = 0;
+                float lastX = 0;
+                for (int i = 0; i < nest.polygon.length; i++) {
+                    double[] point = nest.polygon[i];
+                    float x = projector.screenX(point[1]), y = projector.screenY(point[0]);
+                    if (i == 0) path.moveTo(x, y);
+                    else if (Math.abs(x - lastX) > width / 2f) path.moveTo(x, y); // dateline seam
+                    else path.lineTo(x, y);
+                    lastX = x;
+                    sumLat += point[0]; sumLon += point[1];
+                }
+                path.close();
+                canvas.drawPath(path, fill);
+                canvas.drawPath(path, stroke);
+                float labelX = projector.screenX(sumLon / nest.polygon.length);
+                float labelY = projector.screenY(sumLat / nest.polygon.length);
+                if (labelX < -width || labelX > width * 2 || labelY < -dp(12) || labelY > projector.height() + dp(12)) continue;
+                String label = nestLabel(nest, shown);
+                float size = dp(11);
+                labelPaint.setTextSize(size); labelHalo.setTextSize(size);
+                labelHalo.setStrokeWidth(Math.max(2, size / 5f));
+                canvas.drawText(label, labelX, labelY, labelHalo);
+                canvas.drawText(label, labelX, labelY, labelPaint);
+            }
+        }
+
+        private String nestLabel(FletchlingClient.Nest nest, List<Integer> shown) {
+            StringBuilder text = new StringBuilder();
+            if (!nest.name.isEmpty()) text.append(nest.name);
+            int count = Math.min(shown.size(), 3);
+            for (int i = 0; i < count; i++) {
+                if (text.length() > 0) text.append(" · ");
+                text.append(speciesName(shown.get(i)));
+            }
+            if (shown.size() > count) text.append(" +").append(shown.size() - count);
+            if (text.length() == 0) text.append("Nest");
+            if (nest.spawnRate > 0) text.append(' ').append(Math.round(nest.spawnRate * 100)).append('%');
+            return text.length() > 64 ? text.substring(0, 63) + "…" : text.toString();
+        }
+
+        private String speciesName(int dex) {
+            if (!namesLoaded) {
+                namesLoaded = true;
+                speciesNames = loadSpeciesNames();
+            }
+            String name = speciesNames == null ? null : speciesNames.get(Integer.toString(dex));
+            return name == null || name.isEmpty() ? "#" + dex : name;
+        }
+
+        private Map<String, String> loadSpeciesNames() {
+            try (InputStream in = PgAssets.open(activity, "pgrazor/map-icons/pokemon-names.json")) {
+                ByteArrayOutputStream out = new ByteArrayOutputStream();
+                byte[] buffer = new byte[8192];
+                int count;
+                while ((count = in.read(buffer)) != -1) {
+                    if (out.size() + count > 2 * 1024 * 1024) return null;
+                    out.write(buffer, 0, count);
+                }
+                JSONObject json = new JSONObject(out.toString("UTF-8"));
+                Map<String, String> map = new HashMap<>();
+                for (Iterator<String> keys = json.keys(); keys.hasNext(); ) {
+                    String key = keys.next(), value = json.optString(key, "");
+                    if (!value.isEmpty()) map.put(key, value);
+                }
+                return map;
+            } catch (Exception e) {
+                return null;
+            }
+        }
+
+        private void setStatus(String message) {
+            if (statusView != null) statusView.setText(message);
+        }
+
+        void close() {
+            if (closed) return;
+            closed = true;
+            generation++;
+            main.removeCallbacksAndMessages(null);
+            worker.shutdownNow();
+            client.close();
+            nests.clear();
+        }
+
+        private int dp(float value) {
+            return Math.round(value * ui.getResources().getDisplayMetrics().density);
+        }
+
+        private static PogoFeedFilters feedFilters(SharedPreferences prefs) {
+            try {
+                String stored = prefs == null ? null : prefs.getString(PogoFeedFilters.STORED_KEY, null);
+                if (stored != null) return PogoFeedFilters.fromJson(new JSONObject(stored));
+            } catch (Exception ignored) {
+                // A corrupt local filter set falls back to the broad default.
+            }
+            return new PogoFeedFilters();
+        }
+    }
+
+    /** URL/token entry plus a bounded reachability check for the optional Fletchling server. */
+    private static final class FletchlingSettings {
+        static void show(Activity activity, Context ui, MapView map, SharedPreferences prefs, Runnable onSaved) {
+            LinearLayout form = new LinearLayout(ui);
+            form.setOrientation(LinearLayout.VERTICAL);
+            int pad = dp(activity, 18);
+            form.setPadding(pad, dp(4), pad, dp(4));
+            TextView caption = label(ui, "Base URL of your Fletchling server. HTTPS is required; HTTP is allowed only for localhost or 127.0.0.1.", 12);
+            form.addView(caption);
+            EditText url = new EditText(ui);
+            url.setSingleLine(true);
+            url.setHint("https://nests.example.com");
+            url.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+            url.setText(FletchlingClient.baseUrl(prefs));
+            form.addView(url);
+            EditText token = new EditText(ui);
+            token.setSingleLine(true);
+            token.setHint("Bearer token (optional)");
+            token.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+            token.setText(FletchlingClient.token(prefs));
+            form.addView(token);
+            TextView status = label(ui, "", 12);
+            status.setPadding(0, dp(8), 0, 0);
+            form.addView(status);
+            AlertDialog dialog = new AlertDialog.Builder(ui)
+                .setTitle("Fletchling nests")
+                .setView(form)
+                .setPositiveButton("Save", null)
+                .setNeutralButton("Test connection", null)
+                .setNegativeButton("Close", null)
+                .create();
+            dialog.setOnShowListener(d -> {
+                MapTheme.style(form);
+                MapTheme.styleButtons(dialog);
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+                    String raw = url.getText().toString().trim();
+                    if (!raw.isEmpty()) {
+                        try { FletchlingClient.normalizeBaseUrl(raw); }
+                        catch (IOException invalid) { url.setError(invalid.getMessage()); return; }
+                    }
+                    FletchlingClient.save(prefs, raw, token.getText().toString());
+                    if (onSaved != null) onSaved.run();
+                    Toast.makeText(activity, raw.isEmpty() ? "Nest URL cleared" : "Fletchling settings saved",
+                        Toast.LENGTH_SHORT).show();
+                    dialog.dismiss();
+                });
+                dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {
+                    String raw = url.getText().toString().trim();
+                    try { FletchlingClient.normalizeBaseUrl(raw); }
+                    catch (IOException invalid) { url.setError(invalid.getMessage()); return; }
+                    status.setText("Testing…");
+                    dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setEnabled(false);
+                    map.testNestConnection(raw, token.getText().toString(), snapshot -> {
+                        if (!dialog.isShowing()) return;
+                        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setEnabled(true);
+                        status.setText(snapshot.ok()
+                            ? "Connected · " + snapshot.nests.size() + (snapshot.nests.size() == 1 ? " nest" : " nests") + " in view"
+                            : snapshot.error);
+                    });
+                });
+            });
+            DialogLifecycle.bind(activity, dialog, null);
+            dialog.show();
+        }
+
+        private static int dp(Context context, float value) {
+            return Math.round(value * context.getResources().getDisplayMetrics().density);
+        }
     }
 }

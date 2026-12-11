@@ -162,7 +162,7 @@ public final class PogoFeedDialog {
 
         Controller(Activity activity, Context ui, AlertDialog dialog, LinearLayout root) {
             this.activity = activity; this.ui = ui; this.dialog = dialog; this.root = root;
-            prefs = AccountProfiles.preferences(activity,"pgrazor-pogofeed");
+            prefs = AccountProfiles.preferences(activity,PogoFeedFilters.PREFS);
             mode = PogoFeedModes.Mode.byName(prefs.getString("feedMode", "POKEMON"));
             if (prefs.contains("radiusKm")) {
                 radiusKm = Math.max(0, prefs.getFloat("radiusKm", 0f));
@@ -815,7 +815,7 @@ public final class PogoFeedDialog {
             if (mode != PogoFeedModes.Mode.POKEMON) { openModeFilters(mode); return; }
             org.json.JSONObject working;
             try {
-                working = filters.toViewportJson(); // a fresh, mutable copy the modal edits in place
+                working = filters.toStoredJson(); // a fresh, mutable copy the modal edits in place
             } catch (org.json.JSONException e) { toast("Couldn't open the filters."); return; }
             PogoFeedFilterDialog.show(activity, ui, false, working, speciesNames, prefs,
                 this::trackOwn, this::applyFilters);
@@ -872,7 +872,7 @@ public final class PogoFeedDialog {
 
         private PogoFeedFilters loadFilters() {
             try {
-                String stored = prefs.getString("filters_v1", null);
+                String stored = prefs.getString(PogoFeedFilters.STORED_KEY, null);
                 if (stored != null) return PogoFeedFilters.fromJson(new org.json.JSONObject(stored));
                 int legacy = clamp(prefs.getInt("minIv", 0), 0, 3);
                 org.json.JSONObject initial = new PogoFeedFilters().toViewportJson();
@@ -884,7 +884,7 @@ public final class PogoFeedDialog {
 
         private void saveFilters() {
             try {
-                prefs.edit().putString("filters_v1", filters.toViewportJson().toString()).apply();
+                prefs.edit().putString(PogoFeedFilters.STORED_KEY, filters.toStoredJson().toString()).apply();
             } catch (org.json.JSONException ignored) { }
         }
 
