@@ -31,7 +31,12 @@ public final class HuntTest {
         check(matches(ACTIVE|MISSING,item(42,"4",5,false,null),bag)&&!matches(ACTIVE|MISSING,plain,bag),"absent");
         check(!new Inventory().accept(1,2,true,b)&&!new Inventory().accept(0,2,true,a),"out of order");
         check(!new Inventory().accept(0,1,true,new JSONArray("[{dex:1}]")),"incomplete stats");
-        check(!new Inventory().accept(0,1,true,new JSONArray()),"empty scan");
+        check(!new Inventory().accept(0,2,false,new JSONArray()),"empty chunk in a split read");
+        Inventory empty=new Inventory();
+        check(empty.accept(0,1,true,new JSONArray()),"egg-only storage");
+        empty.captured=1;
+        check(empty.size()==0&&empty.total==0,"empty collection counts");
+        check(matches(ACTIVE|MISSING,item(42,"4",5,false,null),empty),"empty collection is a verified gap");
         NearbyData.Details details=new NearbyData.Details(NearbyData.Source.PROVIDER,null,null,null,true,100.0);
         NearbyItem report=NearbyItem.reported(new NearbyData.ProviderRecord("feed","record","1",415,null,null,1,2,
             null,50000,0,details),Arrays.asList("feed"));
