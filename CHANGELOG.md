@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### New features
+
+- PokéStop Tour can import a GPX attachment directly from its Discord file link.
+
 ## v0.3.19
 
 [Full release notes](docs/releases/v0.3.19.md)

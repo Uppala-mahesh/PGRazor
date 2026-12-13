@@ -16,6 +16,8 @@ The feature list and how-to guides live on the website, so there is one place to
 - **[Feature guides](https://jpitty03.github.io/PGRazor/?guide=all)**: where each feature is in the app and how to use it.
 - **[Changelog](CHANGELOG.md)** and [release notes](https://github.com/jpitty03/PGRazor/releases): what each version added.
 
+In the unreleased build, open Automation → PokéStop Tour, choose **Import Discord GPX** and paste the link to a GPX attachment to save its stops as a tour.
+
 ## Install
 
 There are two builds. Each release lists the Pokémon GO version it supports; native features are built for that exact version.
