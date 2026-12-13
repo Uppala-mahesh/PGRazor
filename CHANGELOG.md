@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Improvements & fixes
+
+- The running automation status now follows UI scale and fits the available map area when its message wraps.
+
 ## v0.3.19
 
 [Full release notes](docs/releases/v0.3.19.md)

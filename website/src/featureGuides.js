@@ -549,6 +549,7 @@ export const featureGuides = [
       'Choose which passes it may use: the free daily raid pass and, separately, Premium Battle passes.',
       'Optionally tick a Razz Berry or a Golden Razz Berry for bonus catches, and Stop after catching a shiny.',
       'Press Start. Auto-Raid finds the nearest matching raid the game has loaded and runs it. Stop ends the session after its current raid.',
+      'While the run is active, the map shows its current status. Drag that label to move it. Tap it to reopen Auto-Raid. Its position is saved for this account.',
     ],
     notes: [
       'It battles with your raid auto-attack settings from Settings > Battles > Raids, so turn those on first.',
