@@ -2,7 +2,6 @@ package dev.pgrazor;
 
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import org.json.JSONArray;
@@ -14,6 +13,8 @@ final class Hunt {
     static final int STORAGE=MISSING|UPGRADE|MISSING_SHINY;
     private static final int MAX_SPECIES=10000, MAX_STOCK=50000, MAX_ALERTS=4096;
     private static final long QUIET_MS=10000;
+    /** Sources describe one spawn a few metres apart, so the same sighting is matched by place, not by exact coordinates. */
+    private static final double NEAR_METRES=20;
     static final class Owned {
         int count,shiny,unknownShiny,perfect,xxs,xxl,background,costume,best=-1;
         boolean needsShiny(){return shiny==0&&unknownShiny==0;}
@@ -91,23 +92,41 @@ final class Hunt {
     }
 
     static final class Alerts {
-        private final LinkedHashMap<String,Long> seen=new LinkedHashMap<>();
+        /** One alert already raised: its identity and the place it appeared, until the spawn ends. */
+        private static final class Sighting {
+            private final int dex;
+            private final double lat, lon;
+            private final String id;
+            private final long until;
+            Sighting(int dex,double lat,double lon,String id,long until){
+                this.dex=dex; this.lat=lat; this.lon=lon; this.id=id; this.until=until;
+            }
+            boolean same(String id,NearbyItem item){
+                if(this.id!=null&&id!=null&&this.id.equals(id))return true;
+                if(dex!=item.dexId())return false;
+                double dy=(item.lat-lat)*111320, dx=(item.lon-lon)*111320*Math.cos(Math.toRadians((lat+item.lat)/2));
+                return Math.sqrt(dx*dx+dy*dy)<=NEAR_METRES;
+            }
+        }
+        private final ArrayList<Sighting> seen=new ArrayList<>();
         private long next;
         void clear(){seen.clear();next=0;}
         int count(){return seen.size();}
         List<NearbyItem> fresh(List<NearbyItem> items,long now,boolean ready){
             List<NearbyItem> fresh=new ArrayList<>();
             if(now<next)return fresh;
+            for(int i=seen.size()-1;i>=0;i--)if(seen.get(i).until<=now)seen.remove(i);
             for(NearbyItem item:items){
                 if(!item.isPokemon()||item.row!=null&&!ready)continue;
                 long end=item.endsAt(now);
                 if(end>0&&end<=now)continue;
                 String id=item.row!=null?item.row.base.encounterId:item.feed.encounterId;
-                String key=id!=null&&!id.isEmpty()?"e:"+id:item.dexId()+"@"+Math.round(item.lat*100000)+","+Math.round(item.lon*100000);
-                Long previous=seen.get(key);
-                if(previous!=null&&previous>now)continue;
-                if(seen.size()>=MAX_ALERTS)seen.remove(seen.keySet().iterator().next());
-                seen.put(key,end>0?end:Long.MAX_VALUE);
+                if(id!=null&&id.isEmpty())id=null;
+                boolean known=false;
+                for(Sighting sighting:seen)if(sighting.same(id,item)){known=true;break;}
+                if(known)continue;
+                if(seen.size()>=MAX_ALERTS)seen.remove(0);
+                seen.add(new Sighting(item.dexId(),item.lat,item.lon,id,end>0?end:Long.MAX_VALUE));
                 fresh.add(item);
             }
             if(!fresh.isEmpty())next=now+QUIET_MS;

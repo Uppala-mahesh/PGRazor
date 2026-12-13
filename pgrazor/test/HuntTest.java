@@ -13,6 +13,11 @@ public final class HuntTest {
         NearbyData.NativeRow row=new NearbyData.NativeRow(id,species,null,costume,null,1,2,null,0,50000,own);
         return NearbyItem.loaded(new NearbyData.Row(row,NearbyData.Match.NONE,null,false));
     }
+    static NearbyItem at(int species,String id,double lat,double lon,long expires){
+        NearbyData.Details own=new NearbyData.Details(NearbyData.Source.OWN_ENCOUNTER,null,null,null,true,null);
+        NearbyData.NativeRow row=new NearbyData.NativeRow(id,species,null,null,null,lat,lon,null,0,expires,own);
+        return NearbyItem.loaded(new NearbyData.Row(row,NearbyData.Match.NONE,null,false));
+    }
     public static void main(String[] args)throws Exception{
         Inventory bag=new Inventory();
         JSONArray a=new JSONArray("[{dex:415,atk:11,def:11,hp:11,shiny:false},{dex:25,atk:15,def:15,hp:15,shiny:true,background:'GO',size:'XXS'}]");
@@ -47,6 +52,28 @@ public final class HuntTest {
         check(alerts.fresh(all,12000,true).isEmpty(),"repeat");
         alerts.clear();check(alerts.fresh(all,13000,false).size()==1,"stale map ignored");
         check(alerts.fresh(all,51000,true).isEmpty(),"expired");
-        System.out.println("PASS smart hunt: inventory chunks, unknowns, traits, upgrades, identity and stale reports");
+        Alerts dup=new Alerts();
+        NearbyItem sighted=NearbyItem.reported(new NearbyData.ProviderRecord("feed","one",null,16,null,null,10,20,
+            null,90000,1000,details),Arrays.asList("feed"));
+        check(dup.fresh(Arrays.asList(sighted),1000,true).size()==1,"feed alert");
+        check(dup.fresh(Arrays.asList(at(16,"9007",10,20,90000)),12100,true).isEmpty(),"same spawn seen twice");
+        check(dup.fresh(Arrays.asList(sighted),13000,true).isEmpty(),"same feed report twice");
+        Alerts twin=new Alerts();
+        NearbyItem first=NearbyItem.reported(new NearbyData.ProviderRecord("a","77","77",16,null,null,10,20,
+            null,90000,1000,details),Arrays.asList("a"));
+        NearbyItem second=NearbyItem.reported(new NearbyData.ProviderRecord("b","78","78",16,null,null,10.0001,20,
+            null,90000,1000,details),Arrays.asList("b"));
+        check(twin.fresh(Arrays.asList(first),1000,true).size()==1,"two feeds");
+        check(twin.fresh(Arrays.asList(second),12000,true).isEmpty(),"two feeds agree on one spawn");
+        Alerts apart=new Alerts();
+        check(apart.fresh(Arrays.asList(first,second,at(16,"9008",10,20.001,90000)),15000,true).size()==2,
+            "a different place is a different alert");
+        check(new Alerts().fresh(Arrays.asList(at(16,"9009",1,2,90000)),1000,false).isEmpty()
+            &&new Alerts().fresh(Arrays.asList(at(16,"9009",1,2,90000)),1000,true).size()==1,"map readiness");
+        Alerts again=new Alerts();
+        check(again.fresh(Arrays.asList(at(16,"9010",1,2,90000)),1000,true).size()==1,"new spawn");
+        check(again.fresh(Arrays.asList(at(16,"9011",1,2,200000)),92000,true).size()==1,
+            "a new spawn at the same place alerts again");
+        System.out.println("PASS smart hunt: inventory chunks, unknowns, traits, upgrades, identity, duplicates and stale reports");
     }
 }
