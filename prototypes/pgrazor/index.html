@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>PGRazor · Interface studio</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="studio-header">
+      <a class="wordmark" href="#" aria-label="PGRazor home"
+        ><span class="brand-mark">R</span>PGRazor</a
+      ><span class="demo-label">Demo map</span
+      ><button id="view-switch" class="view-switch" type="button">
+        Show quick menu
+      </button>
+      <div id="design-options" aria-label="Menu layout"></div>
+    </header>
+    <main class="workspace">
+      <section class="stage" aria-label="Interactive app preview">
+        <div
+          id="device"
+          class="device phone"
+          data-design="a"
+          data-theme="light"
+        >
+          <div class="status-bar">
+            <span>9:41</span><span>▴▴▴ &nbsp; ▰</span>
+          </div>
+          <canvas
+            id="map"
+            aria-label="Illustrated demo map of Lake St. Clair"
+          ></canvas>
+          <div class="map-heading">
+            <span class="map-dot"></span> Lake St. Clair
+            <small>METROPARK · MICHIGAN</small>
+          </div>
+          <div class="map-pins">
+            <button
+              data-open="hunting"
+              class="map-pin encounter-pin"
+              aria-label="Open sample Combee encounter"
+            >
+              <img src="art/hunting.png" alt="" />
+            </button>
+            <button
+              data-open="defenders"
+              class="map-pin gym-pin"
+              aria-label="See the Lakefront Pavilion defender"
+            >
+              <img src="art/defenders.png" alt="" />
+            </button>
+          </div>
+          <div class="map-location">42.575° N &nbsp; 82.799° W</div>
+          <button
+            id="launcher"
+            class="launcher"
+            aria-label="Open quick menu"
+            title="Drag to move · tap for menu"
+          >
+            R
+          </button>
+          <nav
+            id="quick-menu"
+            class="quick-menu"
+            aria-label="Quick access"
+          ></nav>
+          <button
+            id="map-settings"
+            class="map-settings"
+            aria-label="Open main panel"
+          >
+            <img src="art/home.png" alt="" />
+          </button>
+          <div class="joystick" aria-hidden="true"><span></span></div>
+          <button id="vgp-button" class="vgp-button" aria-pressed="false">
+            GO<span>VGP off</span>
+          </button>
+          <section id="panel" class="panel" aria-label="Main panel">
+            <header class="panel-header">
+              <button
+                id="back-button"
+                class="icon-button"
+                aria-label="Back to main panel"
+              >
+                ‹
+              </button>
+              <div>
+                <small id="panel-kicker">CONTROL CENTER</small>
+                <h2 id="panel-title">PGRazor<span>●</span></h2>
+              </div>
+              <button
+                id="close-panel"
+                class="icon-button"
+                aria-label="Close main panel"
+              >
+                ×
+              </button>
+            </header>
+            <div id="panel-content" class="panel-content"></div>
+            <nav
+              id="bottom-tabs"
+              class="bottom-tabs"
+              aria-label="Main sections"
+            ></nav>
+          </section>
+          <div id="toast" class="toast" role="status" aria-live="polite"></div>
+          <div class="home-indicator"></div>
+        </div>
+        <footer class="stage-bottom">
+          <div class="segmented" id="device-options">
+            <button data-device="phone" aria-pressed="true">Phone</button
+            ><button data-device="tablet" aria-pressed="false">Tablet</button>
+          </div>
+          <button id="theme-button" class="text-button">Theme</button
+          ><button id="text-button" class="text-button" aria-pressed="false">
+            Larger text</button
+          ><button id="reset-button" class="text-button">Reset demo</button>
+        </footer>
+      </section>
+    </main>
+    <script src="data.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>
