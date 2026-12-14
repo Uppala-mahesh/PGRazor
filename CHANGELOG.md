@@ -4,6 +4,8 @@
 
 ### New features
 
+- **My gym defenders** (Battles > Gyms): See time in each gym and estimated coins on return.
+
 - **Keep raid Pokémon** (Pokémon & Transfer > Always keep): Auto-transfer skips Pokémon caught in raids. Off by default.
 
 ### Improvements & fixes
