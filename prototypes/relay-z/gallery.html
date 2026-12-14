@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1,viewport-fit=cover">
+<title>PGRazor · Relay × Z</title>
+<style>
+*{box-sizing:border-box}body{background:#e3e8e4;color:#152721;font:14px system-ui;margin:0}header,main,footer{max-width:1290px;margin:auto;padding:0 26px}header,header div,section div{display:flex;align-items:center}header{height:74px;justify-content:space-between;border-bottom:1px solid #c3cdc8}header div{gap:11px;font-weight:750;font-size:20px;letter-spacing:-.6px}header img{width:34px;height:34px}span{font-size:13px;letter-spacing:0;color:#496157;font-weight:550}header span{border-left:1px solid #b3c3bb;padding-left:14px}button,select{font:600 13px system-ui;border:1px solid #b8c5be;border-radius:9px;padding:9px 13px;background:transparent;cursor:pointer;color:inherit}button:hover,select:hover{background:#fff8}main{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:30px}section{min-width:0}section div{height:62px;justify-content:space-between;gap:6px}section div b{font-weight:680;font-size:16px;letter-spacing:-.25px}select{padding:6px 10px;color:#355046}iframe{width:100%;height:clamp(635px,calc(100dvh - 200px),846px);display:block;box-shadow:0 0 0 1px #172b2630,0 15px 25px -14px #102d2740;border:0;border-radius:25px;background:#101719}footer{text-align:center;font-size:13px;color:#436056;padding:18px 16px}
+@media(max-width:1023px){header,footer,section div,section+section{display:none}main{padding:0;display:block}iframe{height:100dvh;border-radius:0;box-shadow:none}}
+</style>
+<header><div><img src="MARKURL" alt="">PGRazor<span>Relay × Z &nbsp; / &nbsp; Interactive study</span></div><button onclick="location.reload()">Return to start</button></header>
+<main></main>
+<footer>Three independent demos with sample data. Hold an icon for its name. Use the layers icon inside the menu to switch layouts.</footer>
+<script>
+const source=HTMLSOURCE
+const scenes={home:'Panel',menu:'Quick menu',game:'Overlays',hunt:'Hunt',battles:'Battles',automation:'Automation',overlays:'Overlay settings'}
+for(const [i,id] of ['home','menu','hunt'].entries()){
+ const e=document.createElement('section'),frame=document.createElement('iframe')
+ e.innerHTML='<div><b>'+['Main interface','In-game tools','Feature detail'][i]+'</b><select aria-label="Preview '+(i+1)+'">'+Object.entries(scenes).map(([k,t])=>'<option value="'+k+'" '+(id===k?'selected':'')+'>'+t+'</option>').join('')+'</select></div>'
+ frame.name='rz-'+id
+ frame.title=scenes[id]+' prototype'
+ e.querySelector('select').onchange=ev=>{frame.contentWindow.present(ev.target.value)}
+ e.append(frame)
+ document.querySelector('main').append(e)
+ const decide=()=>{if(!frame.hasAttribute('srcdoc')&&(i===0||innerWidth>=1024))frame.srcdoc=source}
+ decide();addEventListener('resize',decide)
+}
+</script></html>

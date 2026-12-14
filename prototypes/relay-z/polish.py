@@ -1,0 +1,35 @@
+sub("if (x !== null && y !== null && x > y) out.push(k);","if ([x,y].some(v=>v!==null&&(!Number.isSafeInteger(v)||v<0||(k==='IV'&&v>100)))||(x!==null&&y!==null&&x>y)) out.push(k);")
+sub("const inv = a !== null && b !== null && a > b;", "const inv = invalidRanges(f).includes(({dmin:'distance',ivmin:'IV',cpmin:'CP'})[minId]);")
+sub("Min is above max. Range not applied.","Check both limits.")
+sub("  const apply = $('#hunt-apply');","""  for(const inp of $$('[data-hf]')){
+    const type=({d:'distance',c:'CP',i:'IV'})[inp.dataset.hf[0]];
+    const bad=invalidRanges(p.hunt.filters).includes(type)
+    inp.setAttribute('aria-invalid',String(bad))
+    const box=inp.closest('.field');let err=box.querySelector('.err');
+    if(!bad&&err)err.remove()
+    if(bad&&!err){err=document.createElement('span');err.className='err';err.textContent='Check both limits.';box.appendChild(err)}
+  }
+  const apply = $('#hunt-apply');""")
+sub("    else if (e.key === 'ArrowDown') n = (i + 5) % cells.length;", "    else if (e.key === 'ArrowDown') n = (i + ($('#quick').classList.contains('labeled')?1:prefs().rail?2:5)) % cells.length;")
+sub("    else if (e.key === 'ArrowUp') n = (i - 5 + cells.length) % cells.length;", "    else if (e.key === 'ArrowUp') n = (i - ($('#quick').classList.contains('labeled')?1:prefs().rail?2:5) + cells.length*5) % cells.length;")
+sub("announce('Game map tap: ' + state.tapLabel);","toast('Map tap · '+state.tapLabel);")
+sub("· no game connection · no network calls. Battles are preserved in full.", "· sample data only.")
+sub("Provider slow · counts may be stale","Last report may be stale")
+sub("  if (id === 'nearby') return 'Combee 180 m';","  if (id === 'nearby') return state.staleMin?'Updated '+state.staleMin+'m ago':'Combee 180 m';")
+
+sub("if(a.night!=null){", "if(b.classList.contains('accountBtn'))openDialog('accounts');\n  if(a.night!=null){")
+sub("announce('Walking speed ' + state.speedLabel);","toast('Walking speed · '+state.speedLabel);")
+sub("state.panelOpen = false;\n  state.stack = [];", "state.panelOpen = false;\n  state.stack = [];renderPads();")
+sub("const LS = 'pgrazor.relayz.3.'+(location.hash.slice(1)||'panel');","const LS = 'pgrazor.relayz.3.'+(window.name.startsWith('rz-')?window.name:'panel');")
+sub("present(['menu','game','hunt','battles','automation','overlays'].includes(location.hash.slice(1))?location.hash.slice(1):'home');","const initialSurface=window.name.startsWith('rz-')?window.name.slice(3):location.hash.slice(1);\npresent(['menu','game','hunt','battles','automation','overlays'].includes(initialSurface)?initialSurface:'home');")
+sub("p.hunt.applied ? 'watch list' : 'matches'","p.hunt.applied && JSON.stringify(p.hunt.applied)===JSON.stringify(f) ? 'watch list' : 'matches'")
+sub("if (e.target.closest('#quick') || e.target.closest('#launcher')) return;", "if (e.target.closest('#quick,#launcher,#modal,#toast')) return;")
+sub("    clearTimeout(pressT);\n    setTimeout(() => {","    setTimeout(() => {")
+sub("moveQuickEntry(drag.id, over.dataset.cell);","moveQuickEntry(drag.id, over.dataset.qcell);")
+sub("  state.account = id;\n  ensureAccount(id);","  state.account = id;\n  ensureAccount(id);syncSettings();")
+sub("Quick catch, throws, berries, auto throw","Throws, balls & berries")
+sub("Movement, cooldown, map layers","Movement, cooldown & layers")
+sub("VGP, spins, boosts","VGP, spins & boosts")
+sub("Private prototype · sample data only.", "Offline preview · Sample data")
+sub("    if (cell && cell.dataset.longpressed && e.detail!==0)", "    if (cell && cell.dataset.longpressed && (e.detail!==0 || e.pointerType==='touch'))")
+sub("else if (q.kind === 'toggle') a +=", "else if (q.kind === 'toggle' && q.id!=='gifts') a +=")
