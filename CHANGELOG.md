@@ -6,6 +6,8 @@
 
 - **My gym defenders** (Battles > Gyms): See time in each gym and estimated coins on return.
 
+- **Share battle request** (My gym defenders): Preview the gym location, choose an expiry and send a request through the Android share sheet.
+
 ## v0.3.25
 
 [Full release notes](docs/releases/v0.3.25.md)

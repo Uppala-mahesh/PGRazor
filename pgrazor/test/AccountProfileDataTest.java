@@ -13,8 +13,10 @@ public final class AccountProfileDataTest {
         store.prepareSwitch(b);try{store.remove(b);throw new AssertionError("pending target deleted");}catch(IllegalStateException expected){}
         store.cancelPending();
         File pref=new File(prefs,store.preferenceName(b,"pgrazor-overlays")+".xml");put(pref);put(new File(pref.getPath()+".bak"));
+        File requests=new File(prefs,store.preferenceName(b,"gym-battle-requests")+".xml");put(requests);
         File routes=new File(store.dataFile(b,"pgrazor-gpx-routes-v1"),"route.gpx");put(routes);
         AccountProfileData.delete(store,files,prefs,b);store.remove(b);
+        check(!requests.exists(),"requests and cancellation codes removed");
         check(!other.exists()&&!routes.exists()&&!pref.exists()&&!new File(pref.getPath()+".bak").exists(),"inactive files and preferences removed");
         check(live.exists()&&new AccountProfileStore(files).get(b)==null,"active profile preserved and deletion persisted");
         b=store.add("B").id;store.prepareSwitch(b);store.activatePending();store.observeIdentity("B","B");

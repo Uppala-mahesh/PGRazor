@@ -322,11 +322,16 @@ bool snapshot_valid(const Permission &p){
  return fresh&&reported&&string(field<void*>(fresh.get(),"FortId","System.String"))==pending.id&&string(field<void*>(reported.get(),"FortId","System.String"))==pending.id&&field<int>(fresh.get(),"Team","System.Int32")==field<int>(reported.get(),"Team","System.Int32");
 }
 // Best effort only, independent of cooldown accounting and retries.
-void report_placement(const std::string &gym,uint64_t id,int species,int64_t at){
+void report_placement(const std::string &gym,uint64_t id,int species,int64_t at,void *fort_data=nullptr){
  if(gym.empty()||!id||species<=0||at<=0)return;
  std::string escaped;
  for(unsigned char c:gym){if(c<32)return;if(c=='"'||c=='\\')escaped+='\\';escaped+=char(c);}
- std::string body="{\"gym\":\""+escaped+"\",\"id\":\""+std::to_string(id)+"\",\"species\":"+std::to_string(species)+",\"at\":"+std::to_string(at)+"}";
+ std::string body="{\"gym\":\""+escaped+"\",\"id\":\""+std::to_string(id)+"\",\"species\":"+std::to_string(species)+",\"at\":"+std::to_string(at);
+ if(fort_data){
+  double lat=field<double>(fort_data,"Latitude","System.Double"),lon=field<double>(fort_data,"Longitude","System.Double");
+  if(std::isfinite(distance(lat,lon,lat,lon)))body+=",\"lat\":"+std::to_string(lat)+",\"lon\":"+std::to_string(lon);
+ }
+ body+="}";
  auto tr=static_cast<const PgrRuntimeTransportApi*>(pgrazor_runtime_transport_api(1));
  PgrRuntimeTransportString args[]={{"gym-placement",13},{body.c_str(),uint32_t(body.size())}};
  if(tr)tr->emit(19,nullptr,0,args,2);
@@ -496,7 +501,9 @@ void poll(const Permission &p){
   note_deploy(pending.id,ok?1:-1);
   if(ok){
    event("Defender deployed",result);cooldown("Gym defender deployed");
-   report_placement(pending.id,pending.defender,pending.defender_species,int64_t(clock_ms(CLOCK_REALTIME)));
+   auto at=int64_t(clock_ms(CLOCK_REALTIME));
+   try{Root f=fort(pending.gym);report_placement(pending.id,pending.defender,pending.defender_species,at,f.get());}
+   catch(const Failure&){report_placement(pending.id,pending.defender,pending.defender_species,at);}
   }
   else{
    // What this attempt was based on, so a refusal shows whether the gym read was out of date.
