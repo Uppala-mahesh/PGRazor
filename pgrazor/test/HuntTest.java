@@ -37,6 +37,10 @@ public final class HuntTest {
         check(!new Inventory().accept(1,2,true,b)&&!new Inventory().accept(0,2,true,a),"out of order");
         check(!new Inventory().accept(0,1,true,new JSONArray("[{dex:1}]")),"incomplete stats");
         check(!new Inventory().accept(0,2,false,new JSONArray()),"empty chunk in a split read");
+        Inventory tail=new Inventory();
+        check(tail.accept(0,2,false,a),"first part");
+        check(tail.accept(1,2,true,new JSONArray()),"tag-only final chunk");
+        check(tail.size()==2&&tail.total==2,"tag-only final chunk keeps rows");
         Inventory empty=new Inventory();
         check(empty.accept(0,1,true,new JSONArray()),"egg-only storage");
         empty.captured=1;
