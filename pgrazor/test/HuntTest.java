@@ -68,6 +68,11 @@ public final class HuntTest {
         Alerts apart=new Alerts();
         check(apart.fresh(Arrays.asList(first,second,at(16,"9008",10,20.001,90000)),15000,true).size()==2,
             "a different place is a different alert");
+        Alerts cluster=new Alerts();
+        check(cluster.fresh(Arrays.asList(at(16,"9101",10,20,90000),at(16,"9102",10.00005,20,90000)),1000,true)
+            .size()==2,"two game spawns of one species a few metres apart");
+        check(cluster.fresh(Arrays.asList(at(16,"9101",10,20,90000),at(16,"9102",10.00005,20,90000)),12000,true)
+            .isEmpty(),"neither of the two spawns repeats");
         check(new Alerts().fresh(Arrays.asList(at(16,"9009",1,2,90000)),1000,false).isEmpty()
             &&new Alerts().fresh(Arrays.asList(at(16,"9009",1,2,90000)),1000,true).size()==1,"map readiness");
         Alerts again=new Alerts();

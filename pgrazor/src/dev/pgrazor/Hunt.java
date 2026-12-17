@@ -97,12 +97,17 @@ final class Hunt {
             private final int dex;
             private final double lat, lon;
             private final String id;
+            private final boolean game;
             private final long until;
-            Sighting(int dex,double lat,double lon,String id,long until){
-                this.dex=dex; this.lat=lat; this.lon=lon; this.id=id; this.until=until;
+            Sighting(int dex,double lat,double lon,String id,boolean game,long until){
+                this.dex=dex; this.lat=lat; this.lon=lon; this.id=id; this.game=game; this.until=until;
             }
-            boolean same(String id,NearbyItem item){
-                if(this.id!=null&&id!=null&&this.id.equals(id))return true;
+            boolean same(String id,boolean game,NearbyItem item){
+                if(this.id!=null&&id!=null){
+                    if(this.id.equals(id))return true;
+                    // The game numbers every spawn on its own, so two ids it gave are two sightings.
+                    if(this.game&&game)return false;
+                }
                 if(dex!=item.dexId())return false;
                 double dy=(item.lat-lat)*111320, dx=(item.lon-lon)*111320*Math.cos(Math.toRadians((lat+item.lat)/2));
                 return Math.sqrt(dx*dx+dy*dy)<=NEAR_METRES;
@@ -122,11 +127,12 @@ final class Hunt {
                 if(end>0&&end<=now)continue;
                 String id=item.row!=null?item.row.base.encounterId:item.feed.encounterId;
                 if(id!=null&&id.isEmpty())id=null;
+                boolean game=item.row!=null;
                 boolean known=false;
-                for(Sighting sighting:seen)if(sighting.same(id,item)){known=true;break;}
+                for(Sighting sighting:seen)if(sighting.same(id,game,item)){known=true;break;}
                 if(known)continue;
                 if(seen.size()>=MAX_ALERTS)seen.remove(0);
-                seen.add(new Sighting(item.dexId(),item.lat,item.lon,id,end>0?end:Long.MAX_VALUE));
+                seen.add(new Sighting(item.dexId(),item.lat,item.lon,id,game,end>0?end:Long.MAX_VALUE));
                 fresh.add(item);
             }
             if(!fresh.isEmpty())next=now+QUIET_MS;
