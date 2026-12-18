@@ -22,24 +22,42 @@ import android.widget.TextView;
 import android.widget.Toast;
 import java.io.IOException;
 import java.io.InputStream;
-import java.util.ArrayList;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /** "PokéStop Tour" dialog in Automation: imported GPX tours, their progress, and Start/Stop. */
 public final class StampRallyDialog {
     private StampRallyDialog() {}
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
 
+    private static final ExecutorService IO = Executors.newSingleThreadExecutor();
+
     public static void show(Activity activity) {
         if (!alive(activity)) return;
-        final StampRallyStore store = StampRallyStore.get(activity);
+        IO.execute(() -> {
+            try {
+                StampRallyStore store = StampRallyStore.get(activity);
+                MAIN.post(() -> { if (alive(activity)) show(activity,store); });
+            } catch (IllegalStateException failed) {
+                MAIN.post(() -> { if (alive(activity)) toast(activity,"Could not open this profile’s tours."); });
+            }
+        });
+    }
+
+    private static void show(Activity activity,StampRallyStore store) {
         Context ui = MapTheme.wrap(activity);
         LinearLayout body = new LinearLayout(ui); body.setOrientation(LinearLayout.VERTICAL);
         int pad = MapTheme.dp(ui, 16); body.setPadding(pad, pad, pad, pad);
 
+        boolean writable = !store.damaged();
+        if (!writable) body.addView(SettingsUi.caption(ui,"Some tours could not be read. The saved file is protected. You can still view and export readable stops."));
+        Button browse = SettingsUi.button(ui, "Stamp rallies");
+        body.addView(browse);
+        TextView source = SettingsUi.caption(ui, "Opening offline routes…");
+        source.setPadding(0, pad / 3, 0, pad); body.addView(source);
         TextView status = new TextView(ui); body.addView(status);
+        Button stop = button(body, "Stop");
         Button travel = button(body, "");
         CheckBox stampStops = new CheckBox(ui); stampStops.setText("Stamp PokéStops"); body.addView(stampStops);
         CheckBox catchRewards = new CheckBox(ui); catchRewards.setText("Catch reward Pokémon"); body.addView(catchRewards);
@@ -49,29 +67,30 @@ public final class StampRallyDialog {
         TextView header = new TextView(ui); header.setTextSize(16); header.setPadding(0, pad / 2, 0, pad / 2);
         header.setClickable(true); body.addView(header);
         LinearLayout list = new LinearLayout(ui); list.setOrientation(LinearLayout.VERTICAL); body.addView(list);
-        TextView empty = new TextView(ui); empty.setText("No tours yet."); empty.setGravity(Gravity.CENTER);
+        TextView empty = new TextView(ui); empty.setText("Choose a rally above to save a tour."); empty.setGravity(Gravity.CENTER);
         Button importButton = button(body, "Import GPX");
-        Button stop = button(body, "Stop");
 
         final String[] shown = {null};
         final Runnable[] update = {null};
         update[0] = () -> {
             boolean running = StampRally.running();
-            status.setText(running ? StampRally.status() : "Not running");
+            status.setVisibility(running ? View.VISIBLE : View.GONE);
+            if (running) status.setText(StampRally.status());
             travel.setText("Travel: " + (store.walk() ? "Walk" : "Teleport"));
-            SettingsUi.enabled(travel, !running);
+            SettingsUi.enabled(travel, writable && !running);
             refreshing[0] = true;
             stampStops.setChecked(store.stampStops());
             catchRewards.setChecked(store.catchRewards());
             spinStops.setChecked(store.spinStops());
             refreshing[0] = false;
-            SettingsUi.enabled(stampStops, !running);
-            SettingsUi.enabled(catchRewards, !running && store.stampStops());  // rewards come from stamps
-            SettingsUi.enabled(spinStops, !running);
-            SettingsUi.enabled(importButton, !running);
-            stop.setEnabled(running);
+            SettingsUi.enabled(stampStops, writable && !running);
+            SettingsUi.enabled(catchRewards, writable && !running && store.stampStops());  // rewards come from stamps
+            SettingsUi.enabled(spinStops, writable && !running);
+            SettingsUi.enabled(importButton, writable && !running);
+            SettingsUi.enabled(browse, writable && !running);
+            stop.setVisibility(running ? View.VISIBLE : View.GONE);
             List<StampRallyData> rallies = store.list();
-            boolean open = store.listOpen();
+            boolean open = !writable || store.listOpen();
             header.setText((open ? "▾  " : "▸  ") + "Tours (" + rallies.size() + ")");
             list.setVisibility(open ? View.VISIBLE : View.GONE);
             String runningId = StampRally.runningId();
@@ -89,6 +108,7 @@ public final class StampRallyDialog {
         };
 
         header.setOnClickListener(v -> {
+            if (!writable) return;
             try { store.setListOpen(!store.listOpen()); } catch (IOException e) { toast(activity, e.getMessage()); }
             update[0].run();
         });
@@ -105,6 +125,18 @@ public final class StampRallyDialog {
         // The file picker pauses the game, which closes this dialog; it opens again once the picker returns
         // (once for a multi-file pick, which reports each file separately).
         final AlertDialog[] self = {null};
+        browse.setOnClickListener(v -> RallyBrowser.show(activity, false, route -> IO.execute(() -> {
+            try {
+                StampRallyData picked = store.useRoute(TourStops.combine(route.name,java.util.Collections.singletonList(route)));
+                MAIN.post(() -> {
+                    if (!alive(activity) || !self[0].isShowing()) return;
+                    update[0].run();
+                    options(activity, store, picked, update[0]);
+                });
+            } catch (IOException | RuntimeException failed) {
+                MAIN.post(() -> { if (alive(activity)) toast(activity, failed.getMessage()); });
+            }
+        })));
         importButton.setOnClickListener(v -> {
             final boolean[] reopened = {false};
             final Runnable back = () -> {
@@ -127,7 +159,8 @@ public final class StampRallyDialog {
         Runnable refresh = new Runnable() {
             public void run() { if (dialog.isShowing()) { update[0].run(); MAIN.postDelayed(this, 1000); } }
         };
-        DialogLifecycle.bind(activity, dialog, () -> MAIN.removeCallbacks(refresh));
+        Runnable unsubscribe = RallyLibrary.watch(activity, edition -> source.setText(edition.label()));
+        DialogLifecycle.bind(activity, dialog, () -> { MAIN.removeCallbacks(refresh); unsubscribe.run(); });
         dialog.setOnShowListener(d -> {
             MapTheme.style(body); MapTheme.styleButtons(dialog);
             dialog.getWindow().setBackgroundDrawable(new ColorDrawable(MapTheme.surface()));
@@ -137,13 +170,22 @@ public final class StampRallyDialog {
     }
 
     private static void options(Activity activity, StampRallyStore store, StampRallyData rally, Runnable update) {
+        if (store.damaged()) { TourProgressDialog.show(activity,rally); return; }
         if (rally.id.equals(StampRally.runningId())) {
-            choose(activity, rally.name(), new String[]{"Stop"}, i -> { StampRally.stop(); update.run(); });
+            choose(activity,rally.name(),new String[]{"View progress","Stop"},i -> {
+                if (i == 0) TourProgressDialog.show(activity,rally);
+                else { StampRally.stop(); update.run(); }
+            });
             return;
         }
-        boolean retry = rally.complete() && rally.count(StampRallyData.MISSED) > 0;
-        choose(activity, rally.name(), new String[]{retry ? "Retry missed" : "Start", "Rename", "Reset progress", "Delete"}, i -> {
-            switch (i) {
+        boolean finished = rally.complete(), retry = finished && rally.count(StampRallyData.MISSED) > 0;
+        boolean canStart = !StampRally.running() && (!finished || retry);
+        String action = retry ? "Retry missed" : rally.visited() > 0 ? "Resume" : "Start";
+        String[] labels = canStart ? new String[]{"View progress",action,"Rename","Reset progress","Delete"}
+            : new String[]{"View progress","Rename","Reset progress","Delete"};
+        choose(activity,rally.name(),labels,i -> {
+            if (i == 0) { TourProgressDialog.show(activity,rally); return; }
+            switch (canStart ? i-1 : i) {
                 case 0:
                     try { StampRally.start(activity, rally.id, store.walk()); }
                     catch (IllegalArgumentException | IllegalStateException refused) { toast(activity, refused.getMessage()); }
@@ -183,7 +225,7 @@ public final class StampRallyDialog {
 
     private static void importGpx(Activity activity, StampRallyStore store, Uri uri, Runnable update) {
         if (!alive(activity)) return;
-        new Thread(() -> {
+        IO.execute(() -> {
             String result;
             try {
                 String name = displayName(activity, uri);
@@ -191,21 +233,14 @@ public final class StampRallyDialog {
                 InputStream in = activity.getContentResolver().openInputStream(uri);
                 if (in == null) throw new IOException("Could not open the selected file.");
                 try { routes = GpxCodec.read(in, name); } finally { in.close(); }
-                // Every point of every track, route and waypoint list, without exact repeats.
-                Set<String> seen = new LinkedHashSet<>();
-                List<double[]> points = new ArrayList<>();
-                for (GpxRoute route : routes)
-                    for (double[] p : route.points())
-                        if (seen.add(p[0] + "," + p[1]) && points.size() < GpxCodec.MAX_POINTS) points.add(p);
-                if (points.isEmpty()) throw new IOException("No locations were found in that GPX file.");
-                StampRallyData added = store.add(name, points.toArray(new double[0][]));
-                result = "Imported " + added.name() + " (" + added.size() + " locations)";
+                StampRallyData added = store.useRoute(TourStops.combine(name,routes));
+                result = added.name() + " · " + added.summary();
             } catch (IOException | RuntimeException e) {
                 result = e.getMessage() == null ? "Could not read that GPX file." : e.getMessage();
             }
             final String message = result;
             MAIN.post(() -> { if (alive(activity)) { toast(activity, message); update.run(); } });
-        }, "pgrazor-stamp-import").start();
+        });
     }
 
     private static String displayName(Activity activity, Uri uri) {

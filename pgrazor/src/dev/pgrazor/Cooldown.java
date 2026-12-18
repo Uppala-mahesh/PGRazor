@@ -28,6 +28,8 @@ public final class Cooldown {
     private static void save(){final String data=state.encode();final AtomicFile f=file;if(f==null)return;io.execute(()->{FileOutputStream out=null;try{out=f.startWrite();out.write(data.getBytes(StandardCharsets.UTF_8));f.finishWrite(out);writeFailure=null;}catch(IOException e){writeFailure=e;if(out!=null)f.failWrite(out);Control.event("cooldown-save-error",e.toString());}});}
     public static synchronized void record(String action){double lat=Control.currentLatitude(),lon=Control.currentLongitude();if(!CooldownState.valid(lat,lon))return;long now=System.currentTimeMillis();if(!state.rows.isEmpty()){CooldownState.Entry last=state.rows.get(0);if(action.equals("Gym battle")&&last.action.equals(action)&&CooldownState.distance(lat,lon,last.lat,last.lon)<0.01&&now-last.time<60000){state.rows.set(0,new CooldownState.Entry(last.id,now,lat,lon,action));if(now/5000!=last.time/5000)save();return;}if(last.action.equals(action)&&now-last.time<1500&&CooldownState.distance(lat,lon,last.lat,last.lon)<0.01)return;}state.add(new CooldownState.Entry(++nextId,now,lat,lon,action));save();}
     public static synchronized long remaining(){if(!Control.locationKnown())return 0;return state.remaining(System.currentTimeMillis(),Control.currentLatitude(),Control.currentLongitude());}
+    /** remaining() plus extra ms of margin (Shiny Sniper's extra wait); none when there is no cooldown. */
+    public static synchronized long remainingWith(long extra){if(!Control.locationKnown())return 0;return state.remaining(System.currentTimeMillis(),Control.currentLatitude(),Control.currentLongitude(),extra);}
     /** Read-only destination estimate: never records teleporting as a cooldown action. */
     public static synchronized long remainingAt(double lat,double lon){return state.remaining(System.currentTimeMillis(),lat,lon);}
     public static synchronized boolean hasHistory(){return !state.rows.isEmpty();}
@@ -40,7 +42,7 @@ public final class Cooldown {
         final Context ui=MapTheme.wrap(a); // full-screen, matching the PGRazor dark/light theme
         int unit=(int)(48*a.getResources().getDisplayMetrics().density);
         LinearLayout root=new LinearLayout(ui);root.setOrientation(1);root.setPadding(16,12,16,12);
-        TextView note=new TextView(ui);note.setText("Estimated from recorded actions and current location. Teleporting and walking do not reset it. Automatic: throws at wild, raid and Team GO Rocket Pokémon, encounter berries, spins and gym attacks. Use Add action for gym placement/feeding, accessories or an action performed outside this app. Quest catches are excluded. Deleting history changes only this estimate.");note.setTextSize(12);root.addView(note);
+        TextView note=new TextView(ui);note.setText("Estimated from recorded actions and current location. Teleporting and walking do not reset it. Automatic: throws at wild, raid and Team GO Rocket Pokémon, encounter berries, spins, gym attacks and defender placement. Use Add action for manual gym feeding, accessories or an action performed outside this app. Quest catches are excluded. Deleting history changes only this estimate.");note.setTextSize(12);root.addView(note);
         Button add=button(ui,"Add action at current location");root.addView(add);
         final int[] page={0}; final Runnable[] repaint={null};
         LinearLayout paging=new LinearLayout(ui); paging.setGravity(Gravity.CENTER_VERTICAL);

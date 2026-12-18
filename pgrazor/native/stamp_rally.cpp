@@ -194,8 +194,22 @@ FortFields &fort_fields(){
  f.id=field_info(fort,"FortId");f.lat=field_info(fort,"Latitude");f.lon=field_info(fort,"Longitude");
  ok=true;return f;
 }
-struct Stop {std::string id;double distance=0;};
-// PokéStops the game has loaded within radius_m of the point, nearest first. With `want`, returns that one rooted.
+// The bound PokemonFortProto surface exposes FortId/Latitude/Longitude only; no campaign, partner,
+// image or rally field is verified. None of FortId/lat/lon is a rally marker, so the explicit
+// identifier is left unset and is_potential_rally_stop answers false: an ordinary PokéStop is never
+// mistaken for an event stop. A future binding only has to fill rally_id (and any hint fields) here.
+pgr_stamp_rally::FortAttributes fort_attributes(void *fort){
+ pgr_stamp_rally::FortAttributes a;
+ FortFields &f=fort_fields();
+ a.has_coordinates=true;
+ a.lat=read<double>(fort,f.lat);a.lon=read<double>(fort,f.lon);
+ a.has_rally_id=false;
+ return a;
+}
+bool fort_is_rally_stop(void *fort){return pgr_stamp_rally::is_potential_rally_stop(fort_attributes(fort));}
+struct Stop {std::string id;double distance=0;bool rally=false;};
+// PokéStops the game has loaded within radius_m of the point, rally-marked ones first, then nearest.
+// With `want`, returns that one rooted.
 Root scan(double lat,double lon,double radius_m,std::vector<Stop> *out,const std::string *want){
  Root arr=find_active(cls("Niantic.Holoholo.Pokestop","MapPokestop"));if(!arr)return Root();
  FortFields &f=fort_fields();const size_t n=array_length(arr.get());
@@ -205,11 +219,13 @@ Root scan(double lat,double lon,double radius_m,std::vector<Stop> *out,const std
    Root fort(call(stop.get(),"get_FortData"));if(!fort)continue;
    Stop s;s.id=text(read<void*>(fort.get(),f.id));if(s.id.empty())continue;
    if(want){if(*want==s.id)return stop;continue;}
+   s.rally=fort_is_rally_stop(fort.get());
    s.distance=distance_m(lat,lon,read<double>(fort.get(),f.lat),read<double>(fort.get(),f.lon));
    if(s.distance<=radius_m&&out)out->push_back(s);
   }catch(const Failure&){continue;}
  }
- if(out)std::sort(out->begin(),out->end(),[](const Stop &a,const Stop &b){return a.distance<b.distance;});
+ if(out)std::sort(out->begin(),out->end(),[](const Stop &a,const Stop &b){
+  if(a.rally!=b.rally)return a.rally;return a.distance<b.distance;});
  return Root();
 }
 
@@ -242,6 +258,9 @@ constexpr int64_t kTapRetryMs=5000,kOpenTimeoutMs=15000,kGameWaitMs=2500,kGameIn
 constexpr int64_t kExitRetryMs=2000,kExitTimeoutMs=20000,kCloseTimeoutMs=10000,kClearMs=1500,kRunDelayMs=3000;
 constexpr int64_t kSpinIntroMs=1000,kSpinFindMs=4000,kSpinResultMs=10000,kSpinSettleMs=1500,kRangeWaitMs=30000;
 constexpr int kMaxStops=3,kMaxPresses=3;
+// A claimed reward's encounter opens by itself, on a phone several seconds later. The stop is not left
+// before it has opened (leaving first makes the game refuse the catch as too far away).
+constexpr int64_t kRewardEncounterMs=20000;
 
 struct Session {
  bool active=false;
@@ -250,7 +269,7 @@ struct Session {
  Stage stage=Stage::Idle;
  int64_t stage_ms=0,last_step=0,last_tap=0,mark=0,released=0;
  int taps=0,presses=0,clicks=0;
- bool down=false,claimed=false,verify=false,grunt_noted=false;int64_t last_run=0,clear_ms=0,encounter_ms=0;
+ bool down=false,claimed=false,verify=false,grunt_noted=false;int64_t last_run=0,clear_ms=0,encounter_ms=0,claimed_at=0;bool encounter_seen=false;
  std::string spin_result;int64_t spin_sent=0,spin_answered=0,range_since=0;uint32_t spin_before=0;int spin_tries=0;bool range_noted=false;
  std::vector<std::string> tried;std::string stop_id;
  std::string result,result_message,message,phase;int64_t last_emit=0;
@@ -317,7 +336,8 @@ void step_open(const Permission &p,int64_t now){
   Root stop=scan(0,0,0,nullptr,&s.id);if(!stop)continue;
   session.stop_id=s.id;session.tried.push_back(s.id);session.taps=0;session.last_tap=0;
   enter(Stage::Screen,now);
-  diag("stop",std::to_string(int(s.distance))+" m from the point, "+std::to_string(stops.size())+" PokéStops within "+std::to_string(int(kStopRadiusM))+" m");
+  int markers=0;for(const Stop &candidate:stops)if(candidate.rally)++markers;
+  diag("stop",std::to_string(int(s.distance))+" m from the point, "+std::to_string(stops.size())+" PokéStops within "+std::to_string(int(kStopRadiusM))+" m, "+std::to_string(markers)+" with a rally marker");
   return;
  }
  if(!session.tried.empty()){report("none","No stamp at this location");return;}
@@ -328,7 +348,7 @@ void step_screen(const Permission &p,int64_t now){
  if(Root game=screen(game_class(),&gs)){
   // Not stamping: the stamp screen the game opens by itself is closed unstamped.
   if(!session.command.stamp){session.mark=now;if(gs==2&&now-session.last_tap>=kExitRetryMs){call(game.get(),"OnExit");session.last_tap=now;}return;}
-  session.down=false;session.claimed=false;enter(Stage::Game,now);status("stamping","Stamping");return;
+  session.down=false;session.claimed=false;session.encounter_seen=false;session.claimed_at=0;enter(Stage::Game,now);status("stamping","Stamping");return;
  }
  int32_t ss=0;Root spinner=screen(spinner_class(),&ss);
  if(spinner){
@@ -367,7 +387,7 @@ void step_game(int64_t now){
  if(!session.claimed){
   void *reward=read<void*>(game.get(),stamp_fields().game_reward);
   if(active_object(reward)&&unbox<bool>(call(reward,"IsInteractable"))){
-   call(game.get(),"OnClaimRewardPressed");session.claimed=true;session.released=now-kRevealMs+kRewardMs;
+   call(game.get(),"OnClaimRewardPressed");session.claimed=true;session.claimed_at=now;session.encounter_seen=false;session.released=now-kRevealMs+kRewardMs;
    diag("reward",session.command.catch_reward?"claimed; Auto throw catches it":"claimed; running from it");return;
   }
  }
@@ -494,6 +514,7 @@ void step(const Permission &p,int64_t now){
  if(clear_blockers()){session.stage_ms+=kStepMs;session.mark=now;session.clear_ms=0;return;}
  if(Root enc=open_encounter()){
   session.stage_ms+=kStepMs;session.mark=now;
+  if(session.claimed&&!session.encounter_seen){session.encounter_seen=true;diag("reward","encounter opened after "+std::to_string(now-session.claimed_at)+" ms");}
   if(session.command.catch_reward){if(session.message!="Catching the reward Pokémon")status("encounter","Catching the reward Pokémon");return;}
   if(session.message!="Running from the reward Pokémon")status("encounter","Running from the reward Pokémon");
   // A few seconds on the encounter first, so its IVs and background can be seen before leaving it.
@@ -505,6 +526,11 @@ void step(const Permission &p,int64_t now){
   if(Root w=leave_warning(&ws)){if(ws==2&&press_modal_ok(w.get()))diag("run","left the encounter");session.last_run=now;return;}
   if(now-session.last_run>=3000){call(enc.get(),"ClickRunAway");session.last_run=now;}
   return;
+ }
+ // A reward was claimed and its encounter has not opened yet: stay at the stop for it.
+ if(session.claimed&&!session.encounter_seen){
+  if(now-session.claimed_at<kRewardEncounterMs){session.stage_ms+=kStepMs;session.mark=now;return;}
+  session.encounter_seen=true;diag("reward","no encounter opened; moving on");
  }
  switch(session.stage){
   case Stage::Arrive:step_arrive(p,now);break;
@@ -544,7 +570,7 @@ bool pgr_stamp_rally_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata){
   if(session.stage==Stage::Idle&&p.command.job>session.last_done){
    session.command=p.command;session.job=p.command.job;
    session.tried.clear();session.stop_id.clear();session.result.clear();
-   session.presses=session.clicks=0;session.released=0;session.down=false;session.claimed=session.verify=session.grunt_noted=false;session.last_run=session.clear_ms=session.encounter_ms=0;
+   session.presses=session.clicks=0;session.released=0;session.down=false;session.claimed=session.verify=session.grunt_noted=session.encounter_seen=false;session.claimed_at=0;session.last_run=session.clear_ms=session.encounter_ms=0;
    session.spin_result.clear();session.spin_sent=session.spin_answered=0;session.spin_before=0;
    enter(Stage::Arrive,now);status("arriving","Arriving at the location");
   }

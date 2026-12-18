@@ -106,9 +106,13 @@ def signature_entry(name):
 def rewrite_apk(source,destination,*,base=False,dex=None,assets=None,preview=False,google_browser_login=False,dex_replacements=None):
     with zipfile.ZipFile(source) as original,zipfile.ZipFile(destination,'w') as output:
         names=original.namelist()
-        # Bundled map-icon art may already ride along in our own preview input; any other pre-existing
+        # Bundled art and the route directory ship in our own preview input. Any other pre-existing
         # PGRazor asset means the input was already instrumented and must be refused.
-        if any(name.startswith('assets/pgrazor/') and not (preview and name.startswith(('assets/pgrazor/map-icons/','assets/pgrazor/feed-icons/pokemon/'))) for name in names): raise ValueError('Input already has PGRazor assets')
+        tours={'assets/pgrazor/tours/'+entry for entry in build.tour_assets()} if preview else set()
+        for name in names:
+            if not name.startswith('assets/pgrazor/'): continue
+            if preview and (name in tours or name.startswith(('assets/pgrazor/map-icons/','assets/pgrazor/feed-icons/pokemon/'))): continue
+            raise ValueError('Input already has PGRazor assets')
         if base:
             indices=[int(match.group(1) or '1') for name in names if (match:=re.fullmatch(r'classes(\d*)\.dex',name))]
             nextdex='classes'+str(max(indices,default=0)+1)+'.dex'
@@ -134,6 +138,8 @@ def rewrite_apk(source,destination,*,base=False,dex=None,assets=None,preview=Fal
                 # Niantic's other apps (Campfire) declare the same signature permission; a re-signed
                 # game redeclaring it cannot be installed next to them.
                 manifest=axml.rename_shared_login_permission(manifest)
+                # The quick menu's Mini window puts the game in a picture-in-picture window.
+                manifest=axml.add_picture_in_picture(manifest)
                 output.writestr(copy.copy(item),manifest); continue
             with original.open(item) as reader,output.open(copy.copy(item),'w') as writer: shutil.copyfileobj(reader,writer)
         if base:
@@ -295,6 +301,7 @@ def package(source, *,research_runtime=False,panel_only=False,download=False,pre
     # POI marker art loaded by the Java map via AssetManager at pgrazor/map-icons/<name>.
     for icon_name,icon_path in build.map_icon_assets().items(): assets['assets/pgrazor/map-icons/'+icon_name]=icon_path
     for icon_name,icon_path in build.feed_icon_assets().items(): assets['assets/pgrazor/feed-icons/pokemon/'+icon_name]=icon_path
+    for icon_name,icon_path in build.tour_assets().items(): assets['assets/pgrazor/tours/'+icon_name]=icon_path
     certificates=[]
     for path,_ in rows:
         verified=command(build.TOOLS/'apksigner.bat','verify','--print-certs',path,capture=True)

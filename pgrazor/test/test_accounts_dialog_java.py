@@ -10,6 +10,7 @@ from test_control_java import java_tools
 
 ROOT = Path(__file__).resolve().parents[1]
 STUBS = {
+    'android/graphics/drawable/ColorDrawable.java': 'package android.graphics.drawable; public class ColorDrawable { public ColorDrawable(int color){} }',
     'android/content/Context.java': 'package android.content; public class Context {}',
     'android/content/DialogInterface.java': '''
 package android.content;
@@ -26,6 +27,8 @@ import android.content.*;
 import android.view.View;
 public class AlertDialog implements DialogInterface {
  public static AlertDialog latest;
+ public AlertDialog getWindow(){return this;}
+ public void setBackgroundDrawable(Object background){}
  public View content;
  public String title;
  public OnClickListener positive;
@@ -108,7 +111,7 @@ public class TextView extends View {
 ''',
     'android/widget/Button.java': '''
 package android.widget;
-public class Button extends TextView { public Button(android.content.Context c){super(c);} }
+public class Button extends TextView { public void setMinWidth(int width){} public void setMinimumWidth(int width){} public Button(android.content.Context c){super(c);} }
 ''',
     'android/widget/CompoundButton.java': '''
 package android.widget;
@@ -224,8 +227,12 @@ import java.util.*;
 class AccountProfileStore {
  static final class Profile {
    final String id,label;
+   final String trainer="";
+   int level;
+   boolean bound(){return true;}
    Profile(String id,String label){this.id=id;this.label=label;}
  }
+ Profile get(String id){for(Profile p:profiles)if(p.id.equals(id))return p;return null;}
  final List<Profile> profiles=new ArrayList<>();
  int listCalls,locationReads,mutations;
  List<Profile> list(){listCalls++;return new ArrayList<>(profiles);}
@@ -233,6 +240,7 @@ class AccountProfileStore {
  File dataFile(String id,String name){locationReads++;return new File(name);}
 }
 class AccountProfiles {
+ static void reorder(List<String> ids){store.mutations++;}
  static final String LOCATION_FILE="fixture-location";
  static AccountProfileStore store;
  static boolean ready=true;
@@ -261,7 +269,16 @@ class LocationState {
  double latitude,longitude;
  static LocationState decode(String s){return new LocationState();}
 }
+class DragReorder {
+ static class Grip extends View { Grip(Context c,String name){super(c);} }
+ DragReorder(View rows,Runnable changed){}
+ void grip(View row,Grip grip){}
+}
+class ChoiceList {
+ static void attach(AlertDialog d,String[] labels,java.util.function.IntConsumer pick){}
+}
 class MapTheme {
+ static int surface(){return 0;}
  static Context wrap(Activity a){return a;}
  static int dp(Activity a,int n){return n;}
  static void fullScreen(AlertDialog d){}

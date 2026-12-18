@@ -185,6 +185,13 @@ public final class PogoFeedDialog {
             client = new PogoFeedClient(LiveFeedSession.pogoCoordinates(activity));
             icons = new PogoFeedIcons(activity);
             showingLogin = !client.signedIn();
+            // Warm the PoGoAPI caches off the main thread so detail rows can read them instantly.
+            net.execute(() -> {
+                try {
+                    PogoApiStats.install(new java.io.File(activity.getCacheDir(), "pgrazor-pogoapi"));
+                    PogoApiStats.stats(); PogoApiStats.moves(); PogoApiStats.maxCp();
+                } catch (Exception ignored) { }
+            });
             net.execute(() -> {
                 try (java.io.InputStream in = PgAssets.open(activity, "pgrazor/map-icons/pokemon-names.json")) {
                     java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
@@ -415,56 +422,6 @@ public final class PogoFeedDialog {
                     captureJwt(found -> { if (found && showingLogin && !closed) enterFeed(); });
                 }, i * 750L);
             }
-        }
-
-        /**
-         * Fallback sign-in: paste the site's session token from a browser where the Discord login
-         * works (pogocoordinates.com keeps it in localStorage["jwt"]).
-         */
-        private void askForToken() {
-            if (closed) return;
-            LinearLayout box = new LinearLayout(ui);
-            box.setOrientation(LinearLayout.VERTICAL);
-            int pad = dp(18);
-            box.setPadding(pad, dp(8), pad, 0);
-            TextView help = label("1. In Chrome (PC or phone) sign in at pogocoordinates.com with Discord.\n"
-                + "2. PC: press F12 → Console and run:  copy(localStorage.jwt)\n"
-                + "   Phone: in the address bar type  javascript:prompt('token',localStorage.jwt)  and copy the text.\n"
-                + "3. Paste it below.", 12);
-            box.addView(help);
-            EditText input = new EditText(ui);
-            input.setHint("eyJ…");
-            input.setSingleLine(true);
-            input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD);
-            noAutofill(input);
-            box.addView(input);
-            AlertDialog ask = new AlertDialog.Builder(ui)
-                .setTitle("Sign in with a token")
-                .setView(box)
-                .setPositiveButton("Use token", null)
-                .setNegativeButton("Cancel", null)
-                .create();
-            trackOwn(ask);
-            ask.setOnShowListener(d -> {
-                FeedTheme.style(box); FeedTheme.styleGameButtons(box); FeedTheme.styleButtons(ask);
-                ask.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-                    String token = input.getText().toString().trim().replaceAll("^\"|\"$", "");
-                    if (!token.startsWith("eyJ") || token.split("\\.").length != 3) { input.setError("That doesn't look like a token (it starts with eyJ…)."); return; }
-                    net.execute(() -> {
-                        boolean ok;
-                        try { client.saveSession(token); ok = true; } catch (Exception e) { ok = false; }
-                        final boolean saved = ok;
-                        main.post(() -> {
-                            if (closed) return;
-                            if (!saved) { toast("Couldn't save the token."); return; }
-                            ask.dismiss(); suppressAutoLogin = false;
-                            toast("Signed in with token.");
-                            enterFeed();
-                        });
-                    });
-                });
-            });
-            ask.show();
         }
 
         /** True while the sign-in page is open: a pause must not close the dialog mid-login. */
@@ -1491,6 +1448,17 @@ public final class PogoFeedDialog {
             if (e.expiresAt > 0) {
                 long remaining = e.expiresAt - now;
                 sb.append(remaining > 0 ? "Expires in " + countdown(remaining) : "Expired").append('\n');
+            }
+            if (e.kind == PogoFeedData.Kind.POKEMON && e.dexId > 0) {
+                int form = e.attrs != null && e.attrs.form > 0 ? e.attrs.form : 0;
+                PogoApiStats.Stats st = PogoApiStats.cachedStatsFor(e.dexId, form);
+                if (st != null) sb.append("Base stats: ").append(st.attack).append('/')
+                    .append(st.defense).append('/').append(st.stamina).append('\n');
+                int maxCp = PogoApiStats.cachedMaxCpFor(e.dexId, form);
+                if (maxCp > 0) sb.append("Max CP: ").append(maxCp).append('\n');
+                int[] knownMoves = PogoApiStats.cachedMovesFor(e.dexId, form);
+                if (knownMoves != null && knownMoves.length > 0)
+                    sb.append("Current moves: ").append(knownMoves.length).append(" known\n");
             }
             return sb.toString().trim();
         }

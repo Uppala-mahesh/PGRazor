@@ -1,5 +1,9 @@
 package dev.pgrazor;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
 /** Coordinate integration independent of Android and of any game. */
 public final class MotionEngine {
     /** Imported GPX routes may contain many more points than nearby POI plans. */
@@ -66,7 +70,153 @@ public final class MotionEngine {
     private int visitedStops;
     /** When set, the chosen route repeats from its first stop after the last; cleared by any cancellation. */
     private boolean looping;
-    private boolean plannedRoute;
+    private boolean plannedRoute,userRoute;
+    private int routeFirst,routeTotal;
+    private String routeName="";
+    private String[] routeLabels;
+    private double closingMeters;
+    private long lap;
+    private WalkBookmark bookmark;
+    private List<Detour> detours=Collections.emptyList();
+    private boolean finishLap;
+    private long legRevision;
+    private double viaMeters;
+
+    /** One-time visits never change the route array, original numbering or lap boundary. */
+    public static final class Detour {
+        public final double lat,lon;
+        public final String name;
+        public Detour(double lat,double lon,String name){
+            validatePosition(lat,lon);
+            this.lat=lat;this.lon=lon;
+            String label=name==null?"":name.trim();
+            this.name=label.length()>80?label.substring(0,80):label;
+        }
+    }
+    public static final int MAX_DETOURS=50;
+    private static double meters(double lat,double lon,double endLat,double endLon){
+        return angle(unit(lat,lon),unit(endLat,endLon))*EARTH_RADIUS_METERS;
+    }
+    private static double via(List<Detour> stops,double lat,double lon){
+        double length=0;
+        for(int i=stops.size()-1;i>=0;i--){
+            Detour d=stops.get(i);
+            length+=meters(d.lat,d.lon,lat,lon);
+            lat=d.lat;lon=d.lon;
+        }
+        return length;
+    }
+    private void targetNext(){
+        targetLatitude=route[visitedStops][0];targetLongitude=route[visitedStops][1];
+        viaMeters=via(detours,targetLatitude,targetLongitude);
+        if(!detours.isEmpty()){
+            targetLatitude=detours.get(0).lat;targetLongitude=detours.get(0).lon;
+        }
+    }
+    public synchronized boolean canEditWalk(RouteProgress expected){
+        return expected!=null&&expected.userWalk&&walking&&userRoute&&expected.token==routeGeneration
+            &&expected.revision==legRevision;
+    }
+    public synchronized boolean editWalk(RouteProgress expected,List<Detour> visits,boolean finish){
+        if(!canEditWalk(expected)||finish&&!looping)return false;
+        if(visits==null||visits.size()>MAX_DETOURS)throw new IllegalArgumentException("Choose up to "+MAX_DETOURS+" detours.");
+        List<Detour> copy=new ArrayList<>(visits);
+        if(copy.contains(null))throw new IllegalArgumentException("Choose a valid map pin.");
+        detours=Collections.unmodifiableList(copy);
+        finishLap=finish;legRevision++;
+        targetNext();drainCoincident();
+        return true;
+    }
+
+    /** The engine owns these immutable arrays. Saving a stop index needs no GPX copy or disk I/O. */
+    public static final class WalkBookmark {
+        private final double[][] points;
+        private final double[] legs;
+        private final int first;
+        private final long lap,revision;
+        final String name;
+        private final String[] labels;
+        public final int visited,next,total;
+        public final boolean looping,finishLap,returning;
+        public final List<Detour> detours;
+        public final double latitude,longitude;
+        private WalkBookmark(MotionEngine e){
+            name=e.routeName;labels=e.routeLabels;revision=e.legRevision;
+            points=e.route;legs=e.remainingLegMeters;visited=e.visitedStops;looping=e.looping;
+            lap=e.lap;first=e.routeFirst;total=e.routeTotal;returning=e.returning();next=returning?0:(first+visited)%total+1;
+            detours=e.detours;finishLap=e.finishLap;
+            latitude=e.targetLatitude;longitude=e.targetLongitude;
+        }
+        boolean sameRoute(WalkBookmark other){return other!=null&&points==other.points;}
+        boolean sameLeg(WalkBookmark other){
+            return sameRoute(other)&&revision==other.revision&&visited==other.visited&&lap==other.lap;
+        }
+        int size(){return points.length;}
+        boolean closing(){return looping&&visited==0&&lap>0;}
+        int number(int i){return i>=total?0:(first+i)%total+1;}
+        String label(int i){return labels==null||number(i)==0?"":labels[number(i)-1];}
+        double lat(int i){return points[i][0];}
+        double lon(int i){return points[i][1];}
+        double between(int start,int end){return legs[start]-legs[end];}
+        public double lapMeters(){
+            double[] last=points[points.length-1];
+            return legs[0]+angle(unit(last[0],last[1]),unit(points[0][0],points[0][1]))*EARTH_RADIUS_METERS;
+        }
+        public double remainingMeters(double lat,double lon){
+            double leg=meters(lat,lon,latitude,longitude)+via(detours,points[visited][0],points[visited][1]);
+            if(!looping)return leg+legs[visited];
+            if(visited==0&&lap>0)return leg;
+            return leg+legs[visited]+(lapMeters()-legs[0]);
+        }
+    }
+    private void rememberWalk(){
+        if(userRoute&&walking)bookmark=new WalkBookmark(this);
+        userRoute=false;detours=Collections.emptyList();finishLap=false;viaMeters=0;
+    }
+    public synchronized WalkBookmark interruptedWalk(){return bookmark;}
+    synchronized WalkBookmark walkForReview(){
+        return walking?(userRoute?new WalkBookmark(this):null):bookmark;
+    }
+    public synchronized boolean forgetWalk(WalkBookmark expected){
+        if(expected==null||expected!=bookmark)return false;
+        bookmark=null;return true;
+    }
+    public synchronized boolean resumeWalk(WalkBookmark expected){
+        if(walking||east!=0||north!=0||!forgetWalk(expected))return false;
+        routeName=expected.name;routeLabels=expected.labels;
+        route=expected.points;remainingLegMeters=expected.legs;visitedStops=expected.visited;
+        detours=expected.detours;finishLap=expected.finishLap;
+        lap=expected.lap;routeFirst=expected.first;routeTotal=expected.total;looping=expected.looping;userRoute=true;
+        activateRoute();
+        return true;
+    }
+    public synchronized void walkUserRoute(double[][] points,boolean loop){
+        walkRoute(points,loop);
+        bookmark=null;userRoute=true;
+    }
+    synchronized void numberRoute(int first,int total){
+        if(!plannedRoute||first<0||first>=total||total>MAX_ROUTE_STOPS)return;
+        if(looping?route.length!=total:route.length!=total-first)return;
+        routeFirst=first;routeTotal=total;
+    }
+
+    synchronized void numberRoute(int first,String name,String[] labels){
+        if(!userRoute||!walking||labels==null||first<0||first>=labels.length||labels.length>MAX_ROUTE_STOPS)return;
+        if(looping?route.length!=labels.length:route.length!=labels.length-first)return;
+        routeFirst=first;routeTotal=labels.length;routeName=name;routeLabels=labels.clone();
+    }
+
+    /** The extra endpoint is a return leg, never another numbered POI. */
+    synchronized void walkRoundTrip(double[][] points){
+        if(points==null||points.length<2)throw new IllegalArgumentException("Choose a stop and a return point.");
+        double[] end=points[points.length-1];
+        if(end==null||end.length!=2||end[0]!=latitude||end[1]!=longitude)
+            throw new IllegalArgumentException("Location changed. Preview the round trip again.");
+        walkUserRoute(points,false);
+        routeTotal=points.length-1;
+    }
+    private boolean returning(){return walking&&routeTotal<route.length&&visitedStops==routeTotal;}
+
     private long routeGeneration;
     /** Nonzero only for an active planned route, including a one-stop GPX/Autowalk. */
     public synchronized long activeRouteToken() {return walking&&plannedRoute?routeGeneration:0;}
@@ -80,10 +230,11 @@ public final class MotionEngine {
     /** The active planned route's stops and how many are behind, or null when no planned route is walking. */
     public static final class RouteSnapshot {
         public final double[][] points;
-        public final int visited;
+        public final int visited,first,total;
         public final boolean looping;
         public final long generation;
-        RouteSnapshot(double[][] points, int visited, boolean looping, long generation) {
+        RouteSnapshot(double[][] points, int visited, boolean looping, long generation,int first,int total) {
+            this.first=first;this.total=total;
             this.points=points; this.visited=visited; this.looping=looping; this.generation=generation;
         }
     }
@@ -91,24 +242,46 @@ public final class MotionEngine {
         if(!walking||!plannedRoute||route.length==0)return null;
         double[][] copy=new double[route.length][];
         for(int i=0;i<route.length;i++)copy[i]=route[i].clone();
-        return new RouteSnapshot(copy,visitedStops,looping,routeGeneration);
+        return new RouteSnapshot(copy,visitedStops,looping,routeGeneration,routeFirst,routeTotal);
     }
 
     /** One coherent progress snapshot, without exposing the mutable route. */
     public static final class RouteProgress {
-        public final int total, visited;
-        public final boolean active;
-        public final double remainingMeters;
-        RouteProgress(int total, int visited, boolean active, double remainingMeters) {
-            this.total=total; this.visited=visited; this.active=active; this.remainingMeters=remainingMeters;
+        public final int total,visited,next,numberedTotal;
+        public final String nextName;
+        public final boolean active,userWalk,looping,finishLap,returning;
+        public final List<Detour> detours;
+        public final double rejoinLat,rejoinLon;
+        private final long revision;
+        public final long lap,token;
+        public final double remainingMeters,nextMeters,finishMeters,speedKmh;
+        public double metersToRejoin(double lat,double lon,List<Detour> visits){
+            if(visits.isEmpty())return meters(lat,lon,rejoinLat,rejoinLon);
+            Detour first=visits.get(0);
+            return meters(lat,lon,first.lat,first.lon)+via(visits,rejoinLat,rejoinLon);
+        }
+        RouteProgress(MotionEngine e,double leg){
+            total=e.route.length;visited=e.visitedStops;active=e.walking;userWalk=active&&e.userRoute;
+            looping=e.looping;token=active&&e.plannedRoute?e.routeGeneration:0;
+            numberedTotal=active?e.routeTotal:total;
+            returning=e.returning();
+            next=active&&!returning?(e.routeFirst+visited)%numberedTotal+1:0;
+            revision=e.legRevision;detours=e.detours;finishLap=e.finishLap;
+            nextName=!detours.isEmpty()?detours.get(0).name:next>0&&e.routeLabels!=null?e.routeLabels[next-1]:"";
+            rejoinLat=active?e.route[visited][0]:Double.NaN;
+            rejoinLon=active?e.route[visited][1]:Double.NaN;
+            speedKmh=e.speedKmh;nextMeters=leg;
+            leg+=e.viaMeters;
+            remainingMeters=visited<total?leg+e.remainingLegMeters[visited]:0;
+            lap=looping?Math.max(1,e.lap):0;
+            // Existing automation consumers need distance to the last point, independent of looping.
+            finishMeters=!active?0:!looping?remainingMeters:visited==0&&e.lap>0?leg:remainingMeters+e.closingMeters;
         }
     }
     public synchronized RouteProgress routeProgress() {
-        // Only the current leg changes each tick; GPX routes can have thousands of points.
-        double remaining=0;
-        if(visitedStops<route.length)remaining=remainingLegMeters[visitedStops]
-            +angle(unit(latitude,longitude),unit(route[visitedStops][0],route[visitedStops][1]))*EARTH_RADIUS_METERS;
-        return new RouteProgress(route.length,visitedStops,walking,remaining);
+        double leg=visitedStops<route.length?
+            meters(latitude,longitude,targetLatitude,targetLongitude):0;
+        return new RouteProgress(this,leg);
     }
     private static void validatePosition(double lat, double lon) {
         if (!Double.isFinite(lat) || !Double.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180)
@@ -145,8 +318,17 @@ public final class MotionEngine {
         double[] legs=new double[copy.length];
         for(int i=copy.length-2;i>=0;i--)legs[i]=legs[i+1]
             +angle(unit(copy[i][0],copy[i][1]),unit(copy[i+1][0],copy[i+1][1]))*EARTH_RADIUS_METERS;
-        resetIdle();route=copy; remainingLegMeters=legs; visitedStops=0; looping=loop;plannedRoute=true;routeGeneration++;
-        targetLatitude=route[0][0]; targetLongitude=route[0][1];
+        rememberWalk();
+        routeName="";routeLabels=null;
+        route=copy;remainingLegMeters=legs;visitedStops=0;looping=loop;
+        lap=0;routeFirst=0;routeTotal=copy.length;
+        activateRoute();
+    }
+    private void activateRoute(){
+        resetIdle();plannedRoute=true;routeGeneration++;
+        double[] last=route[route.length-1];
+        closingMeters=looping?angle(unit(last[0],last[1]),unit(route[0][0],route[0][1]))*EARTH_RADIUS_METERS:0;
+        targetNext();
         east = north = 0;
         enabled = true;
         walking = true;
@@ -154,7 +336,7 @@ public final class MotionEngine {
     }
     /** Settle stops already at the current position; bounded to one lap so a fully coincident loop can't spin. */
     private void drainCoincident() {
-        for (int guard=route.length; guard>0 && walking
+        for (int guard=route.length+detours.size(); guard>0 && walking
                 && angle(unit(latitude,longitude),unit(targetLatitude,targetLongitude))<=SAME_POINT_RADIANS; guard--)
             arrive();
     }
@@ -166,7 +348,8 @@ public final class MotionEngine {
         if (Math.hypot(east, north) > 0.05)
             bearing = (Math.toDegrees(Math.atan2(east, north)) + 360) % 360;
     }
-    private void clearRoute() { plannedRoute=false;routeGeneration++;walking=false; route=new double[0][]; remainingLegMeters=new double[0]; visitedStops=0; looping=false; }
+    private void clearRoute() { rememberWalk();routeName="";routeLabels=null;plannedRoute=false;routeGeneration++;walking=false; route=new double[0][]; remainingLegMeters=new double[0]; visitedStops=0; looping=false; }
+    synchronized void stopAndForgetWalk(){stop();bookmark=null;}
     public synchronized void stop() { resetIdle();clearRoute(); east = north = 0; }
     /** Camera invalidation stops manual velocity without cancelling a walk or its arrival ownership. */
     public synchronized void stopManualMotion() { east = north = 0; }
@@ -188,12 +371,12 @@ public final class MotionEngine {
             // looping route repeats within the same distance budget; zero-distance
             // (coincident) arrivals are capped to one lap. A hard iteration limit also
             // bounds tiny nonzero loops; unused travel is dropped rather than freezing a frame.
-            int coincidentArrivals=0,iterations=0;
+            int coincidentArrivals=0,iterations=0,limit=route.length+detours.size();
             while (walking && iterations++<200 && (distance>0 || angle(unit(latitude,longitude),unit(targetLatitude,targetLongitude))<=SAME_POINT_RADIANS)) {
                 double before=distance;
                 distance=stepWalk(distance);
                 if (before-distance>SAME_POINT_RADIANS) coincidentArrivals=0;
-                else if (++coincidentArrivals>route.length) break;
+                else if (++coincidentArrivals>limit) break;
             }
             return;
         }
@@ -209,6 +392,20 @@ public final class MotionEngine {
 
     private void arrive() {
         latitude = targetLatitude; longitude = targetLongitude;
+        // A stationary loop can settle the same points every tick without changing the itinerary.
+        boolean stationary=looping&&lap>0&&remainingLegMeters[0]+closingMeters<=SAME_POINT_RADIANS*EARTH_RADIUS_METERS;
+        if(!stationary||!detours.isEmpty())legRevision++;
+        if(!detours.isEmpty()){
+            detours=detours.size()==1?Collections.emptyList():detours.subList(1,detours.size());
+            targetNext();
+            return;
+        }
+        if(looping&&finishLap&&lap>0&&visitedStops==0){
+            visitedStops=route.length;walking=false;looping=false;finishLap=false;
+            return;
+        }
+        // Returning to the first stop completes a lap. Coincident loops never earn laps.
+        if(looping&&visitedStops==0&&!stationary)lap++;
         visitedStops++;
         if (visitedStops>=route.length) visitedStops = looping ? 0 : route.length;
         walking = looping ? route.length>0 : visitedStops<route.length;
@@ -247,7 +444,7 @@ public final class MotionEngine {
         return 0;
     }
 
-    private static double[] unit(double latitude, double longitude) {
+    static double[] unit(double latitude, double longitude) {
         double lat = Math.toRadians(latitude), lon = Math.toRadians(longitude), cosine = Math.cos(lat);
         return new double[]{cosine*Math.cos(lon), cosine*Math.sin(lon), Math.sin(lat)};
     }
