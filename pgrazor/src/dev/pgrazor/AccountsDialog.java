@@ -3,6 +3,10 @@ package dev.pgrazor;
 import android.app.*;
 import android.widget.*;
 import android.view.Gravity;
+import android.view.View;
+import android.icu.lang.UCharacter;
+import android.text.Editable;
+import android.text.TextWatcher;
 import java.util.Locale;
 
 /** Account chooser; authentication remains in the game's Google/PTC sign-in flow. */
@@ -25,7 +29,7 @@ final class AccountsDialog {
         TextView syncLocationNote=new TextView(ui);syncLocationNote.setText("All accounts use the main account's location.");
         syncLocationNote.setPadding(0,0,0,pad/2);body.addView(syncLocationNote);
         TextView orderNote=new TextView(ui);orderNote.setText("Drag the handle to change the order.");body.addView(orderNote);
-        ScrollView scroll=new ScrollView(ui);LinearLayout rows=new LinearLayout(ui);rows.setOrientation(1);scroll.addView(rows);body.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        ScrollView scroll=new ScrollView(ui);LinearLayout rows=new LinearLayout(ui);rows.setOrientation(1);scroll.addView(rows);
         AccountProfileStore store=AccountProfiles.store();
         java.util.ArrayList<Button> switches=new java.util.ArrayList<>();
         java.util.LinkedHashMap<String,TextView> labels=new java.util.LinkedHashMap<>();
@@ -33,15 +37,19 @@ final class AccountsDialog {
         java.util.LinkedHashMap<String,TextView> coordsMap=new java.util.LinkedHashMap<>();
         java.util.LinkedHashMap<String,String> names=new java.util.LinkedHashMap<>();
         java.util.IdentityHashMap<android.view.View,String> rowIds=new java.util.IdentityHashMap<>();
+        java.util.List<AccountProfileStore.Profile> profiles=store==null?java.util.Collections.emptyList():store.list();
+        ProfileSearch search=profiles.size()>5?new ProfileSearch(body,rows,names):null;
+        body.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         Runnable marks=()->{for(java.util.Map.Entry<String,TextView> e:labels.entrySet())e.getValue().setText(title(e.getKey(),names.get(e.getKey())));
-            for(java.util.Map.Entry<String,TextView> e:coordsMap.entrySet())bindCoords(store,e.getKey(),e.getValue());};
+            for(java.util.Map.Entry<String,TextView> e:coordsMap.entrySet())bindCoords(store,e.getKey(),e.getValue());
+            if(search!=null)search.refresh();};
         DragReorder drag=new DragReorder(rows,()->{
             java.util.ArrayList<String> order=new java.util.ArrayList<>();
             for(int i=0;i<rows.getChildCount();i++){String id=rowIds.get(rows.getChildAt(i));if(id!=null)order.add(id);}
             AccountProfiles.reorder(order);});
-        if(store!=null)for(AccountProfileStore.Profile profile:store.list()){
+        for(AccountProfileStore.Profile profile:profiles){
             LinearLayout row=new LinearLayout(ui);row.setOrientation(0);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(0,pad/4,0,pad/4);
-            rowIds.put(row,profile.id);
+            rowIds.put(row,profile.id);if(search!=null)row.setTag(profile.id);
             DragReorder.Grip grip=new DragReorder.Grip(ui,profile.label);row.addView(grip,new LinearLayout.LayoutParams(MapTheme.dp(activity,36),MapTheme.dp(activity,48)));
             LinearLayout info=new LinearLayout(ui);info.setOrientation(1);row.addView(info,new LinearLayout.LayoutParams(0,-2,1));
             TextView label=new TextView(ui);label.setText(title(profile.id,profile.label));label.setTextSize(17);info.addView(label);
@@ -58,7 +66,7 @@ final class AccountsDialog {
             row.addView(more,new LinearLayout.LayoutParams(MapTheme.dp(activity,52),-2));
             more.setOnClickListener(v->{
                 java.util.ArrayList<String> options=new java.util.ArrayList<>();java.util.ArrayList<Runnable> actions=new java.util.ArrayList<>();
-                options.add("Rename");actions.add(()->{EditText name=new EditText(ui);name.setSingleLine(true);name.setText(names.get(profile.id));new AlertDialog.Builder(ui).setTitle("Account name").setView(name).setNegativeButton("Cancel",null).setPositiveButton("Save",(d,w)->{String value=name.getText().toString();AccountProfiles.rename(profile.id,value,()->{names.put(profile.id,value);label.setText(title(profile.id,value));});}).show();});
+                options.add("Rename");actions.add(()->{EditText name=new EditText(ui);name.setSingleLine(true);name.setText(names.get(profile.id));new AlertDialog.Builder(ui).setTitle("Account name").setView(name).setNegativeButton("Cancel",null).setPositiveButton("Save",(d,w)->{String value=name.getText().toString();AccountProfiles.rename(profile.id,value,()->{names.put(profile.id,value);label.setText(title(profile.id,value));if(search!=null)search.refresh();});}).show();});
                 if(!profile.id.equals(AccountProfiles.mainId())&&AccountProfiles.canSwitch()){
                     options.add("Make main\nShares its settings and location");
                     actions.add(()->apply(activity,AccountProfiles.globalSettings(),AccountProfiles.globalLocation(),profile.id,names.get(profile.id),marks,null));
@@ -68,12 +76,13 @@ final class AccountsDialog {
                     actions.add(()->new AlertDialog.Builder(ui).setTitle("Delete "+names.get(profile.id)+"?")
                         .setMessage("Remove this saved sign-in, settings, location, favorites and routes from this device? Your Pokémon GO account will not be deleted."
                             +deleteSharedNote(profile.id,names.get(AccountProfiles.currentId())))
-                        .setNegativeButton("Cancel",null).setPositiveButton("Delete",(d,w)->AccountProfiles.delete(activity,profile.id,()->{switches.remove(change);rows.removeView(row);rowIds.remove(row);labels.remove(profile.id);detailsMap.remove(profile.id);coordsMap.remove(profile.id);marks.run();})).show());
+                        .setNegativeButton("Cancel",null).setPositiveButton("Delete",(d,w)->AccountProfiles.delete(activity,profile.id,()->{switches.remove(change);rows.removeView(row);rowIds.remove(row);names.remove(profile.id);labels.remove(profile.id);detailsMap.remove(profile.id);coordsMap.remove(profile.id);marks.run();})).show());
                 }
                 choose(activity,names.get(profile.id),options.toArray(new String[0]),i->actions.get(i).run());
             });
             rows.addView(row);drag.grip(row,grip);
         }
+        if(search!=null)search.refresh();
         global.setOnCheckedChangeListener((v,checked)->{if(checked==AccountProfiles.globalSettings())return;
             String main=AccountProfiles.mainId();apply(activity,checked,AccountProfiles.globalLocation(),main,names.get(main),marks,()->global.setChecked(!checked));});
         syncLocation.setOnCheckedChangeListener((v,checked)->{if(checked==AccountProfiles.globalLocation())return;
@@ -98,6 +107,97 @@ final class AccountsDialog {
         dialog.setOnShowListener(d->{MapTheme.fullScreen(dialog);MapTheme.style(body);MapTheme.styleButtons(dialog);handler.post(refresh);});
         DialogLifecycle.bind(activity,dialog,()->handler.removeCallbacksAndMessages(null));dialog.show();
     }
+    /** Only changes visibility of existing profile views, never the account store or selection. */
+    private static final class ProfileSearch implements TextWatcher {
+        private final LinearLayout rows;
+        private final java.util.Map<String,String> names;
+        private final EditText field;
+        private final Button clear;
+        private final TextView matches;
+        private final TextView currentOutsideFilter;
+        private final TextView empty;
+
+        ProfileSearch(LinearLayout body, LinearLayout rows, java.util.Map<String,String> names) {
+            this.rows=rows;
+            this.names=names;
+            android.content.Context ui=body.getContext();
+            LinearLayout searchBar=new LinearLayout(ui);
+            searchBar.setOrientation(0);
+            searchBar.setGravity(Gravity.CENTER_VERTICAL);
+            field=new EditText(ui);
+            field.setSingleLine(true);
+            field.setHint("Search accounts");
+            searchBar.addView(field,new LinearLayout.LayoutParams(0,-2,1));
+            clear=new Button(ui);
+            clear.setText("Clear search");
+            clear.setOnClickListener(v->field.setText(""));
+            searchBar.addView(clear);
+            body.addView(searchBar);
+            matches=new TextView(ui);
+            body.addView(matches);
+            currentOutsideFilter=new TextView(ui);
+            body.addView(currentOutsideFilter);
+            empty=new TextView(ui);
+            body.addView(empty);
+            field.addTextChangedListener(this);
+        }
+
+        void refresh() {
+            boolean enabled=rows.getChildCount()>5;
+            field.setVisibility(enabled?View.VISIBLE:View.GONE);
+            String entered=field.getText().toString();
+            clear.setVisibility(enabled&&!entered.isEmpty()?View.VISIBLE:View.GONE);
+            String query=enabled?normalized(entered):"";
+            String current=AccountProfiles.currentId();
+            boolean currentVisible=false;
+            int shown=0;
+            for(int i=0;i<rows.getChildCount();i++) {
+                View row=rows.getChildAt(i);
+                String id=(String)row.getTag();
+                boolean visible=query.isEmpty()||normalized(names.get(id)).contains(query);
+                row.setVisibility(visible?View.VISIBLE:View.GONE);
+                ((LinearLayout)row).getChildAt(0).setVisibility(query.isEmpty()?View.VISIBLE:View.INVISIBLE);
+                if(visible) {
+                    shown++;
+                    if(id.equals(current))currentVisible=true;
+                }
+            }
+            String currentName=names.get(current);
+            boolean showCurrent=!query.isEmpty()&&!currentVisible&&currentName!=null;
+            currentOutsideFilter.setVisibility(showCurrent?View.VISIBLE:View.GONE);
+            if(showCurrent)currentOutsideFilter.setText("Current account: "+currentName);
+            boolean showMatches=!query.isEmpty()&&shown>0;
+            matches.setVisibility(showMatches?View.VISIBLE:View.GONE);
+            if(showMatches)matches.setText(shown+(shown==1?" match":" matches"));
+            boolean noMatches=!query.isEmpty()&&shown==0;
+            empty.setVisibility(noMatches?View.VISIBLE:View.GONE);
+            if(noMatches)empty.setText("No saved accounts match “"+entered.trim()+"”.");
+        }
+
+        @Override public void beforeTextChanged(CharSequence text,int start,int count,int after) {}
+        @Override public void onTextChanged(CharSequence text,int start,int before,int count) {refresh();}
+        @Override public void afterTextChanged(Editable text) {}
+    }
+
+    private static String normalized(String value) {
+        if(value==null)return "";
+        String folded=UCharacter.foldCase(value,true);
+        StringBuilder out=new StringBuilder(folded.length());
+        boolean space=false;
+        for(int i=0;i<folded.length();) {
+            int cp=folded.codePointAt(i);
+            i+=Character.charCount(cp);
+            if(Character.isWhitespace(cp)||Character.isSpaceChar(cp)) {
+                space=out.length()>0;
+            } else {
+                if(space)out.append(' ');
+                out.appendCodePoint(cp);
+                space=false;
+            }
+        }
+        return out.toString();
+    }
+
     private static String title(String id,String label){
         return label+(id.equals(AccountProfiles.currentId())?" (current)":"")+(id.equals(AccountProfiles.mainId())?" · Main":"");
     }
