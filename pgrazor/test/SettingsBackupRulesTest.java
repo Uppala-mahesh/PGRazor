@@ -14,14 +14,20 @@ public class SettingsBackupRulesTest {
     }
     public static void main(String[] args)throws Exception{
         SettingsBackupRules.validate(valid());
+        JSONObject itinerary=valid(),gyms=new JSONObject().put("entries","1.0,2.0,Station\n");
+        itinerary.getJSONObject("preferences").put("gym-itinerary-v1",gyms);SettingsBackupRules.validate(itinerary);
+        gyms.put("due",1);rejects(itinerary);gyms.remove("due");
+        for(Object bad:new Object[]{42,"NaN,0,X\n","91.0,2.0,X\n","bad","0,0,Unfinished"}){
+            gyms.put("entries",bad);rejects(itinerary);
+        }
         JSONObject conceal=valid();conceal.getJSONObject("settings").put("concealUsername","true").put("concealUsernameText","Player42");SettingsBackupRules.validate(conceal);
         for(String name:new String[]{"","bad name","bad|name","1234567890123456789012345"}){JSONObject invalid=valid();invalid.getJSONObject("settings").put("concealUsernameText",name);rejects(invalid);}
         JSONObject protect=valid();protect.getJSONObject("settings").put("transferProtect","255").put("transferProtectSplit","1");
         SettingsBackupRules.validate(protect);
         protect.getJSONObject("settings").put("transferProtect","2047").put("transferProtectShadow","1").put("transferProtectMax","1");
         SettingsBackupRules.validate(protect);
-        protect.getJSONObject("settings").put("transferProtect","4095");SettingsBackupRules.validate(protect);
-        protect.getJSONObject("settings").put("transferProtect","4096");rejects(protect);
+        protect.getJSONObject("settings").put("transferProtect","8191");SettingsBackupRules.validate(protect);
+        protect.getJSONObject("settings").put("transferProtect","8192");rejects(protect);
         protect.getJSONObject("settings").put("transferProtect","2047").put("transferProtectShadow","2");rejects(protect);
         protect.getJSONObject("settings").put("transferProtectShadow","1").put("transferProtectMax","2");rejects(protect);
         JSONObject autoThrow=valid();autoThrow.getJSONObject("settings").put("autoThrow","true").put("autoThrowOnMap","true");
@@ -124,6 +130,10 @@ public class SettingsBackupRulesTest {
         if(!BerryPriority.select(choices,706).equals("706"))throw new AssertionError("Fourth choice must reset");
         if(!BerryPriority.select(choices,0).isEmpty())throw new AssertionError("Off must clear all");
         if(!BerryPriority.select("707,705",707).equals("707,705"))throw new AssertionError("Duplicate priority");
+        if(!BerryPriority.migrate("705,707").equals("705,708"))throw new AssertionError("Old Silver Pinap id kept");
+        if(!BerryPriority.migrate("708,707,701").equals("708,701"))throw new AssertionError("Migrated duplicate kept");
+        if(!BerryPriority.migrate("").isEmpty())throw new AssertionError("Empty list changed");
+        if(!BerryPriority.select("701",708).equals("701,708"))throw new AssertionError("Silver Pinap not selectable");
         JSONObject berries=valid();berries.getJSONObject("settings").put("berryPriority",choices);SettingsBackupRules.validate(berries);
         berries.getJSONObject("settings").put("berryPriority","");SettingsBackupRules.validate(berries);
         for(String bad:new String[]{"701,701","701,703,705,706","702","701,","701, 703","0"}){berries.getJSONObject("settings").put("berryPriority",bad);rejects(berries);}
@@ -250,6 +260,18 @@ public class SettingsBackupRulesTest {
         SettingsBackupRules.validate(v);
         v=valid();v.getJSONObject("settings").put("researchSelected","");SettingsBackupRules.validate(v);
         for(String bad:new String[]{"lower_case","A,A","A,,B","A B","A|B"}){v=valid();v.getJSONObject("settings").put("researchSelected",bad);rejects(v);}
+        // The seen-task list travels too, so imported picks still show up (issue #117).
+        v=valid();v.getJSONObject("settings").put("researchCatalogFormat","2")
+            .put("researchCatalog","BONUS_BERRY_EASY\tUse 5 berries\t3 Great Balls\ti\nCHALLENGE_BASE_HATCH_EASY_JUNE23\tHatch an Egg\tEncounter");
+        SettingsBackupRules.validate(v);
+        v=valid();v.getJSONObject("settings").put("researchCatalog","");SettingsBackupRules.validate(v);
+        for(String bad:new String[]{"lower\ta\tb","A\ta","A\ta\tb\nA\tc\td","A\ta\tb\tc\td","A\t"+"x".repeat(161)+"\tb"}){v=valid();v.getJSONObject("settings").put("researchCatalog",bad);rejects(v);}
+        v=valid();v.getJSONObject("settings").put("researchCatalogFormat","1");rejects(v);
+        // Autopilot's Highest ball and auto-off timer.
+        for(String ok:new String[]{"1","2","3"}){v=valid();v.getJSONObject("settings").put("smartCatchMaxBall",ok);SettingsBackupRules.validate(v);}
+        for(String bad:new String[]{"0","4","x"}){v=valid();v.getJSONObject("settings").put("smartCatchMaxBall",bad);rejects(v);}
+        for(String ok:new String[]{"0","15","30","60","90","120","180","240"}){v=valid();v.getJSONObject("settings").put("vgpTimerMinutes",ok);SettingsBackupRules.validate(v);}
+        for(String bad:new String[]{"1","45","300","-15"}){v=valid();v.getJSONObject("settings").put("vgpTimerMinutes",bad);rejects(v);}
         v=valid();v.getJSONObject("settings").put("throwAlwaysHit","1");rejects(v);
         // Fast ball follows Quick Catch (autoDismiss) on load, so it is not a backup setting of its own.
         v=valid();v.getJSONObject("settings").put("fastBall","true");rejects(v);

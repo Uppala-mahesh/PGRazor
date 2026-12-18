@@ -35,12 +35,12 @@ final class DefenderPanel {
         if(activity!=null&&!activity.isFinishing()&&!activity.isDestroyed())new DefenderPanel(activity);
     }
     private DefenderPanel(Activity a){
-        ui=MapTheme.wrap(a);icons=new LiveFeedIcons(a);
+        ui=Theme.wrap(a);icons=new LiveFeedIcons(a);
         long installed=Long.MAX_VALUE;
         try{installed=a.getPackageManager().getPackageInfo(a.getPackageName(),0).firstInstallTime;}
         catch(android.content.pm.PackageManager.NameNotFoundException ignored){}
         install=installed;
-        LinearLayout body=column(ui);int pad=MapTheme.dp(ui,20);body.setPadding(pad,pad,pad,0);
+        LinearLayout body=column(ui);int pad=Theme.dp(ui,20);body.setPadding(pad,pad,pad,0);
         requests=new GymRequestDialog(a,ui,install);
         status=text(body);rows=column(ui);body.addView(rows);
         TextView hint=text(body);hint.setPadding(0,pad/2,0,pad);
@@ -52,7 +52,7 @@ final class DefenderPanel {
             .setNeutralButton("Refresh",null).setPositiveButton("Done",null).create();
         DialogLifecycle.bind(a,dialog,()->handler.removeCallbacksAndMessages(null));
         dialog.setOnShowListener(d->{
-            MapTheme.style(body);MapTheme.styleButtons(dialog);
+            Theme.style(body);Theme.chrome(dialog);
             refresh=dialog.getButton(AlertDialog.BUTTON_NEUTRAL);
             refresh.setOnClickListener(v->read());
             read();
@@ -86,7 +86,7 @@ final class DefenderPanel {
     private void bindRows(){
         rows.removeAllViews();clocks.clear();
         if(shown.length()==0)text(rows).setText("No defenders recorded.");
-        int pad=MapTheme.dp(ui,8),size=MapTheme.dp(ui,44);
+        int pad=Theme.dp(ui,8),size=Theme.dp(ui,44);
         for(Iterator<String> it=shown.keys();it.hasNext();){
             String id=it.next();JSONObject row=shown.optJSONObject(id);if(row==null)continue;
             LinearLayout line=new LinearLayout(ui);line.setGravity(Gravity.CENTER_VERTICAL);
@@ -116,6 +116,6 @@ final class DefenderPanel {
                 button(info,"Share battle request",()->requests.share(id,row));
             else text(info).setText("Sharing needs the gym location. Refresh when it’s on the map.");
         }
-        MapTheme.style(rows);
+        Theme.style(rows);
     }
 }

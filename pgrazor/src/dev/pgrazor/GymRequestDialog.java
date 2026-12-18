@@ -54,19 +54,19 @@ final class GymRequestDialog {
             .putString("hidden",book.hidden.toString()).apply();
     }
     private LinearLayout pane(){
-        LinearLayout pane=column(ui);int pad=MapTheme.dp(ui,16);pane.setPadding(pad,pad,pad,pad);return pane;
+        LinearLayout pane=column(ui);int pad=Theme.dp(ui,16);pane.setPadding(pad,pad,pad,pad);return pane;
     }
     private Spinner choices(LinearLayout pane,String[] names,int index){
         Spinner picker=new Spinner(ui);
         picker.setAdapter(new ArrayAdapter<>(ui,android.R.layout.simple_spinner_dropdown_item,names));
-        picker.setMinimumHeight(MapTheme.dp(ui,48));picker.setSelection(index);pane.addView(picker);
+        picker.setMinimumHeight(Theme.dp(ui,48));picker.setSelection(index);pane.addView(picker);
         return picker;
     }
     private AlertDialog show(String title,LinearLayout pane,String done,Runnable cleanup){
         ScrollView scroll=new ScrollView(ui);scroll.addView(pane);
         AlertDialog d=new AlertDialog.Builder(ui).setTitle(title).setView(scroll).setNegativeButton(done,null).create();
         DialogLifecycle.bind(activity,d,cleanup);
-        d.setOnShowListener(x->{MapTheme.style(pane);MapTheme.styleButtons(d);});d.show();return d;
+        d.setOnShowListener(x->{Theme.style(pane);Theme.chrome(d);});d.show();return d;
     }
     private static String title(String name,int species){
         return ShundoSniper.speciesName(species,"#"+species)+" · "+(name.trim().isEmpty()?"Unnamed gym":name);
@@ -76,8 +76,8 @@ final class GymRequestDialog {
     }
     private static String reference(String key){return "Request "+key.substring(0,8);}
     private TextView section(LinearLayout pane,String value){
-        TextView label=text(pane);int gap=MapTheme.dp(ui,12);
-        label.setPadding(0,gap,0,gap/2);label.setText(value);label.setLineSpacing(MapTheme.dp(ui,2),1);
+        TextView label=text(pane);int gap=Theme.dp(ui,12);
+        label.setPadding(0,gap,0,gap/2);label.setText(value);label.setLineSpacing(Theme.dp(ui,2),1);
         return label;
     }
     private static String details(GymBattleRequest r,boolean age,boolean distance){
@@ -135,7 +135,7 @@ final class GymRequestDialog {
                 }catch(IllegalArgumentException e){warn(e.getMessage());}
                 catch(Exception e){warn("Could not share this gym request.");}
             });
-            MapTheme.style(pane);
+            Theme.style(pane);
         }catch(IllegalArgumentException e){warn(e.getMessage());}
         catch(Exception e){warn("Could not read this defender.");}
     }
@@ -195,7 +195,7 @@ final class GymRequestDialog {
                     catch(Exception e){report.setText("Could not save request.");}
                     d.dismiss();render();
                 });
-                MapTheme.style(preview);
+                Theme.style(preview);
             }catch(Exception e){report.setText("Invalid or expired code. Paste one complete message.");}
         }
 
@@ -225,7 +225,7 @@ final class GymRequestDialog {
                     "Waiting for location. Choose All to see received requests.":"No received requests in this area.");
                 if(next!=Long.MAX_VALUE)handler.postDelayed(this::render,Math.max(1,next-System.currentTimeMillis()));
             }catch(Exception e){rows.removeAllViews();report.setText("Could not read saved requests.");}
-            MapTheme.style(rows);
+            Theme.style(rows);
         }
         void remove(GymBattleRequest r){
             try{
