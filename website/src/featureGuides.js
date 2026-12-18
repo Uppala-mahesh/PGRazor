@@ -345,6 +345,9 @@ export const featureGuides = [
     where: 'Settings > Battles > Gyms, Settings > Automation > One-shot tasks, or Quick Menu > Automation.',
     steps: [
       'Open My gym defenders to read your local Pokémon inventory once. Tap Refresh to check for returns.',
+      'After refreshing, tap Share battle request. Check the exact location, choose 1, 8 or 24 hours and decide whether to include placement time and duration.',
+      'Choose where to share. Anyone with the message can see and forward the gym location.',
+      'Paste a message in Received battle requests to review it. Use My cancellation codes to send a cancellation. Each recipient must paste it.',
       'Timers use confirmed placements. Missing times and placements before installation show as unknown.',
     ],
     notes: [

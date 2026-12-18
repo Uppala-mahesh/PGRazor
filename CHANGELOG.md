@@ -9,6 +9,7 @@
 - **Autopilot auto-off timer** (Autopilot): switches Autopilot off 15 minutes to 4 hours after you turn it on, such as when an event ends. The status shows the minutes left.
 - **Highest ball** (Autopilot): caps the ball Autopilot moves up to when your standard ball runs out or by catch chance, so it doesn't spend Ultra Balls you're saving. The shiny, IV and legendary Ultra Ball rules still apply.
 - **My gym defenders** (Battles > Gyms): See time in each gym and estimated coins on return.
+- **Share battle request** (My gym defenders): Preview the gym location, choose an expiry and send a request through the Android share sheet.
 
 ### Improvements & fixes
 

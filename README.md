@@ -20,6 +20,8 @@ The feature list and how-to guides live on the website, so there is one place to
 
 **Unreleased:** Open **Battles → Gyms → My gym defenders** to check time in each gym and estimated coins on return. Tap **Refresh** to check for returns.
 
+In **My gym defenders**, tap **Share battle request** after refreshing. Review the exact gym location and choose whether to include placement time. Anyone with the message can forward it. To withdraw a request, send the matching code from **My cancellation codes**. Recipients paste requests and cancellations in **Received battle requests**. The app cannot retract a sent message.
+
 ## Install
 
 There are two builds. Each release lists the Pokémon GO version it supports; native features are built for that exact version.
