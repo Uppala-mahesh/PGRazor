@@ -42,6 +42,11 @@ extern "C" const void *pgrazor_runtime_bootstrap_api(uint32_t v){assert(v==1);re
 extern "C" const void *pgrazor_runtime_metadata_api(uint32_t){assert(false&&"poll fixtures must not resolve managed metadata");return nullptr;}
 int main(){
  transport.sample=sample;transport.get_string=get_string;transport.get_bool=get_bool;transport.get_double=get_double;transport.emit=emit;
+ event("running","Reading");
+ assert(last_event.find("\"gyms\":0}")!=std::string::npos);
+ event("inventory","Read",",\"count\":2");
+ assert(last_event.find("\"gyms\":0,\"count\":2}")!=std::string::npos);
+ events=0;
  results.poll=poll_promise;bootstrap_api.snapshot=bootstrap;
  boot.runtime.gchandle_new=reinterpret_cast<void*>(root_new);boot.runtime.gchandle_get_target=reinterpret_cast<void*>(root_get);boot.runtime.gchandle_free=reinterpret_cast<void*>(root_free);
  auto p=permission();assert(p.valid&&p.allowed&&p.command.token==123);

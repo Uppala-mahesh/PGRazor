@@ -2,7 +2,17 @@
 
 ## Unreleased
 
+- Live map sharing starts off, including after upgrades. Turn it on to share your activity.
+
+- **My gym defenders** now previews the exact gym location before sharing. New requests omit internal IDs, hide placement time by default and expire after 1, 8 or 24 hours. Recipients can review or remove requests and apply a cancellation code sent by the sender.
+
+- Smart Hunt now rejects storage reads containing fractional, text or overflowing IV and species values before they can change collection comparisons.
+
+- **Nearby → Hunt** filters sightings by confirmed shiny status, reported costumes, exact IVs, bonus Stardust and your current storage. Read storage to compare a sighting with your best IVs for that species or find gaps in your saved targets. Optional alerts run while Nearby or its overlay is open. A feed sighting that later becomes the same loaded encounter now alerts only once. The collection list shows which forms you hold per species; rows the game reports without a form stay "form unknown" instead of being guessed as the default form. Evolution readiness is not shown yet: the storage read carries no candy balance, so it cannot be verified. An optional Stardust goal (saved per account, like the catch goal) counts measured Stardust earned since the hunt began, with spending and net shown separately; per-species bonus estimates never count toward it. Hunt traits and an optional catch goal are saved per profile; catches and encounters since the hunt began are reported separately, and incomplete measurement is labelled a lower bound. **Nearby → Hunt → Encounter history** privately keeps your confirmed encounters (from the game itself, never feed reports) for 30 days: filter by species or dex number, shiny only, or clear the whole history. It stays on this device, is kept per account, and is never used to guess nests. When a feed reports a Kecleon on a PokéStop, the Nearby list and overlay show how long it remains and alert once per stop while it is active; the remaining time is re-checked live and nothing is assumed about spinning.
+
 - **Auto-walk → Record a walk** captures your in-game path. Mark stops as you go, then preview, save or export the whole walk or just those stops in either direction.
+
+- **Auto-walk → Walk Routes** now records each finished run privately per account: completion status, duration, and measured catches, distance, XP and Stardust from the game's counters, including incomplete runs. Runs the counters did not measure say so instead of guessing. Looping GPX/community walks are recorded separately as GPX loops and never shown as completed routes. Zygarde Cells appear on screen during a Route walk and are collected by tapping them in game; the daily goal (3) counts only Cells you confirm with "I collected a Zygarde Cell" in Walk Routes after tapping one — the app cannot see those in-game taps itself, so nothing is ever auto-counted.
 
 - **Catching → Berries → Golden Razz first in raids** prioritizes Golden Razz on raid bosses for hand throws and Auto Throw, falling back to your usual list. The toggle starts on and requires catch berries and a selected priority. Auto-Raid retains its own berry choices.
 
@@ -22,7 +32,7 @@
 
 - **Auto-walk** can resume an interrupted Nearby, GPX or World Map walk at its next stop during the same session. Review the distance first, then choose Resume or Forget. Returning to the app keeps you stationary.
 
-- **Feeds → Nests** and **Nearby → Nests** automatically check for a shared GPX list and keep the last valid copy offline. Expired reports disappear automatically. Open a personal nest GPX or send an ordinary GPX to the map builder. See [publishing nest reports](docs/NESTS.md).
+- **Feeds → Nests** and **Nearby → Nests** automatically check for a shared GPX list and keep the last valid copy offline. Expired reports disappear automatically. The Nests status line also shows the published list's date beside its update status, so an older saved copy is easy to spot. Open a personal nest GPX or send an ordinary GPX to the map builder. See [publishing nest reports](docs/NESTS.md).
 - Maintainers can prepare the [release list](docs/NESTS.md) with an offline editor. Builds check the file with the same reader used on Android.
 - **Nearby → Targets** saves a species list for the overlay, Nests and walk planning. Combine it with **Stardust** to find species with an estimated catch bonus.
 - **Plan walk** builds a 5, 10 or 20 minute itinerary from filtered sightings. Choose nearest first or estimated Stardust per second. Review the route on the World Map before walking.
@@ -60,6 +70,17 @@
 - Going back from a Settings search result keeps the query and your place in the list.
 - Fixed restoring menu backups containing Mini window. The draggable automation status now stays inside the visible screen when its size changes.
 
+### New features
+
+- **Keep raid Pokémon** (Pokémon & Transfer > Always keep): Auto-transfer skips Pokémon caught in raids. Off by default.
+
+### Improvements & fixes
+
+- **Shiny Sniper:** The on checkbox is now a **Start Shiny Sniper** / **Stop Shiny Sniper** button.
+- **Research auto-delete:** A ticked task that comes back after being deleted, like the Community Day "Catch 5 Pokémon while in a party", is now deleted again instead of staying until the game restarts.
+- **Catch on map:** Shows NO BALLS instead of STOPPED when you have no Poké, Great or Ultra Balls left.
+- **Account switching:** Waits up to 8 seconds for the old game to close before showing "Couldn't finish switching accounts", which appeared on most switches on some phones.
+
 ## v0.3.22
 
 [Full release notes](docs/releases/v0.3.22.md)
@@ -76,63 +97,6 @@
 
 ### New features
 
-- **Catch non-shiny too** (Shiny Sniper): Catch every match, shiny or not. Pick your species to snipe just those. Zorua can be sniped this way too.
-- **Backgrounds only** (Shiny Sniper): Catch only shinies with a location or special background, or any match with one when Catch non-shiny too is on.
-- **Nearby Power Spots** (VGP+): Collects Max Particles from Power Spots within 30 m, without opening them.
-
-### Improvements & fixes
-
-- **Stability:** A long Power Spot name (common in Japan) could quietly stop Shiny Sniper, VGP+ and other features until the game was restarted. This should no longer happen.
-- **Cooldown estimate:** Uses the next distance up on the chart instead of averaging between rows, which could come out a few minutes short. New **Cooldown extra time** setting adds 1 to 5 minutes to every wait, Shiny Sniper included.
-- **Gym cooldown:** Every Pokémon you place in a gym yourself now counts toward the cooldown, not just the first.
-- **Hot raids:** Tap a raid to walk or teleport there.
-- **Friends:** Auto-accept checks for requests every 5 minutes instead of every 30.
-- **Lucky Egg on Ultra and Best Friends:** Should now press Use on the Lucky Egg screen instead of leaving it open, and no longer applies to Great Friends (not yet confirmed on a live level-up).
-- **Proximity pocket mode:** Should now black out the screen even if a pop-up appears while it waits, and the log shows what the sensor reads.
-- **IV display:** A storage IV line no longer turns all red for no reason.
-- **Settings:** Larger, easier-to-read text, and a layout that fits tablets and foldables.
-
-## v0.3.20
-
-[Full release notes](docs/releases/v0.3.20.md)
-
-### New features
-
-- **Feed remote Gyms** (Gym Slotter & Berry Feeder): Also feeds the Gyms you defend elsewhere.
-- **Defender tag:** Choose your own tag for gym defenders instead of #Gym. Auto Gym uses it too.
-
-### Improvements & fixes
-
-- **Catch on map:** Much faster. Tap as many Pokémon as you like and they are caught side by side, with a counter for your streak. Stray taps on PokéStops, Gyms or the ground are ignored while catching.
-- **Auto-Raid:** Starts again on Pokémon GO 0.441.1 (v0.3.19 stopped with a "type mismatch" error).
-- **Auto-Raid:** No longer walks off toward raids that end before your cooldown does. A lost raid should now move on to the next one instead of ending the run (not yet confirmed on a live raid).
-- **Settings backup:** Export and import work again (v0.3.19 saved an empty file).
-- **Settings:** Trade, EZ Button Dailies and Auto Gym are now under Settings > Automation too, so search finds them.
-
-## v0.3.19
-
-[Full release notes](docs/releases/v0.3.19.md)
-
-### New features
-
-- **Mini window** (quick menu): Puts the game in Android's picture-in-picture window, where PGRazor keeps running. Double-tap the window to go back to full screen. Not available in PGRazor Root.
-
-### Improvements & fixes
-
-- **Game update:** Supports Pokémon GO 0.441.1.
-- **Updates:** Tapping an available update now shows what's new in it before it installs ([#59](https://github.com/jpitty03/PGRazor/issues/59)).
-- **IV display:** The IV line on a Pokémon's stats screen is now hidden while that screen's menu is open.
-- **Catch on map:** Tapping a Pokémon now catches it on the map while a walking Auto Gym, Auto Rocket or Auto Max run travels to its next stop. Before, the tap opened the normal encounter.
-- **Auto-Raid:** Raids that can also be entered with Max Particles (Mega Enhanced raids) ended the run with "selected unauthorized or coin pass". Auto-Raid now switches to your allowed raid pass there; this is not yet confirmed on a live raid. Max Particles are still never spent.
-- **Auto Gym:** Stop now ends the run at once while it is only waiting for a locked gym or the cooldown ([#67](https://github.com/jpitty03/PGRazor/issues/67)).
-
-## v0.3.18
-
-[Full release notes](docs/releases/v0.3.18.md)
-
-### New features
-
-- **Trade (Experimental)** (Automation): Trades every Pokémon tagged #trade between two of your saved accounts, switching accounts by itself. Each trade needs one tagged Pokémon on each account.
 
 ### Improvements & fixes
 
@@ -899,3 +863,63 @@ Quick menu, map layers and routes, LivePokeMap integration, movable overlays, un
 The new single-APK release path and latest UI changes still require device testing.
 
 Earlier release notes are available on [GitHub Releases](https://github.com/jpitty03/PGRazor/releases).
+
+- **Catch non-shiny too** (Shiny Sniper): Catch every match, shiny or not. Pick your species to snipe just those. Zorua can be sniped this way too.
+- **Backgrounds only** (Shiny Sniper): Catch only shinies with a location or special background, or any match with one when Catch non-shiny too is on.
+- **Nearby Power Spots** (VGP+): Collects Max Particles from Power Spots within 30 m, without opening them.
+
+### Improvements & fixes
+
+- **Stability:** A long Power Spot name (common in Japan) could quietly stop Shiny Sniper, VGP+ and other features until the game was restarted. This should no longer happen.
+- **Cooldown estimate:** Uses the next distance up on the chart instead of averaging between rows, which could come out a few minutes short. New **Cooldown extra time** setting adds 1 to 5 minutes to every wait, Shiny Sniper included.
+- **Gym cooldown:** Every Pokémon you place in a gym yourself now counts toward the cooldown, not just the first.
+- **Hot raids:** Tap a raid to walk or teleport there.
+- **Friends:** Auto-accept checks for requests every 5 minutes instead of every 30.
+- **Lucky Egg on Ultra and Best Friends:** Should now press Use on the Lucky Egg screen instead of leaving it open, and no longer applies to Great Friends (not yet confirmed on a live level-up).
+- **Proximity pocket mode:** Should now black out the screen even if a pop-up appears while it waits, and the log shows what the sensor reads.
+- **IV display:** A storage IV line no longer turns all red for no reason.
+- **Settings:** Larger, easier-to-read text, and a layout that fits tablets and foldables.
+
+## v0.3.20
+
+[Full release notes](docs/releases/v0.3.20.md)
+
+### New features
+
+- **Feed remote Gyms** (Gym Slotter & Berry Feeder): Also feeds the Gyms you defend elsewhere.
+- **Defender tag:** Choose your own tag for gym defenders instead of #Gym. Auto Gym uses it too.
+
+### Improvements & fixes
+
+- **Catch on map:** Much faster. Tap as many Pokémon as you like and they are caught side by side, with a counter for your streak. Stray taps on PokéStops, Gyms or the ground are ignored while catching.
+- **Auto-Raid:** Starts again on Pokémon GO 0.441.1 (v0.3.19 stopped with a "type mismatch" error).
+- **Auto-Raid:** No longer walks off toward raids that end before your cooldown does. A lost raid should now move on to the next one instead of ending the run (not yet confirmed on a live raid).
+- **Settings backup:** Export and import work again (v0.3.19 saved an empty file).
+- **Settings:** Trade, EZ Button Dailies and Auto Gym are now under Settings > Automation too, so search finds them.
+
+## v0.3.19
+
+[Full release notes](docs/releases/v0.3.19.md)
+
+### New features
+
+- **Mini window** (quick menu): Puts the game in Android's picture-in-picture window, where PGRazor keeps running. Double-tap the window to go back to full screen. Not available in PGRazor Root.
+
+### Improvements & fixes
+
+- **Game update:** Supports Pokémon GO 0.441.1.
+- **Updates:** Tapping an available update now shows what's new in it before it installs ([#59](https://github.com/jpitty03/PGRazor/issues/59)).
+- **IV display:** The IV line on a Pokémon's stats screen is now hidden while that screen's menu is open.
+- **Catch on map:** Tapping a Pokémon now catches it on the map while a walking Auto Gym, Auto Rocket or Auto Max run travels to its next stop. Before, the tap opened the normal encounter.
+- **Auto-Raid:** Raids that can also be entered with Max Particles (Mega Enhanced raids) ended the run with "selected unauthorized or coin pass". Auto-Raid now switches to your allowed raid pass there; this is not yet confirmed on a live raid. Max Particles are still never spent.
+- **Auto Gym:** Stop now ends the run at once while it is only waiting for a locked gym or the cooldown ([#67](https://github.com/jpitty03/PGRazor/issues/67)).
+
+## v0.3.18
+
+[Full release notes](docs/releases/v0.3.18.md)
+
+### New features
+
+- **My gym defenders:** See each defender’s time in the gym and estimated coins, share a gym battle request, or paste a gym list in Auto Gym to plan your next visit.
+
+- **Trade (Experimental)** (Automation): Trades every Pokémon tagged #trade between two of your saved accounts, switching accounts by itself. Each trade needs one tagged Pokémon on each account.

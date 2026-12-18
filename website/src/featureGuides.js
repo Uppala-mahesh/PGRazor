@@ -128,6 +128,8 @@ export const featureGuides = [
       'Let it wait for the game’s reward confirmation before continuing; it can reverse reversible Routes and skips Routes already completed in that run.',
       'Tap the draggable Routes icon for the current path and run status.',
       'Press Stop to end automated movement.',
+      'When a run stops, its result is recorded under Recent route runs here — completed or incomplete, with measured catches, distance, XP and Stardust when the counters were available. Looping GPX walks are recorded there too, labelled GPX loop.',
+      'Zygarde Cells appear on screen while walking a Route — tap one in game to collect it, then tap "I collected a Zygarde Cell" here. Your confirmed Cells today are counted against the daily goal of 3; PGRazor cannot see the in-game tap itself, so it never counts automatically.',
     ],
     notes: [
       'Keep the game in the foreground. Finish or quit an unfinished Route in the game’s Route menu before starting again.',
@@ -378,6 +380,10 @@ export const featureGuides = [
       'Read the confirmed progress and status. Stop feed cancels unsent work; an already submitted feed may finish once.',
     ],
     notes: [
+      'Unreleased: Open My gym defenders to see placement timers and estimated coins. An unknown placement time stays unknown. Returned defenders disappear after the next complete inventory read.',
+      'Unreleased: Share battle request shows the exact gym coordinates before sharing. Choose 1, 8 or 24 hours from the report time. Placement time is optional.',
+      'Paste a message under Received battle requests to review an unverified report and filter saved requests by distance. To cancel, send the matching code from My cancellation codes. Recipients must paste it and tap Check code. The original message stays visible.',
+      'Unreleased: Auto Gym > Gym list accepts one lat,lon[,name] per line. Review the distance and estimated cooldown before choosing Walk or Teleport. An in-game reminder offers the next entry eight hours after travel starts.',
       'This is one bounded run, with no recurring schedule or automatic restart.',
       'Only gyms with your own deployed defenders are eligible. The game still controls remote access, feeding limits, and accepted rewards; counts advance only on confirmed responses.',
       'Golden Razz and Silver Pinap are excluded. Reserves protect remaining stock; no Stardust or candy payout is promised.',
@@ -727,6 +733,13 @@ export const featureGuides = [
     summary: 'Find Pokémon, raids, Team GO Rocket, Max Battles, gyms and PokéStops in one list.',
     where: 'Quick Menu > Feeds > Nearby.',
     steps: [
+      'Unreleased · Open Hunt, choose your species and select the conditions each sighting must meet. Start hunt filters Nearby, its overlay and walk planning. Tap Hunt again to end it.',
+      'For collection comparisons, tap Read storage while the game map is open. View collection lists your saved targets and stored species. This local snapshot excludes eggs. Read it again after catching or transferring.',
+      'Missing shiny finds species without a known shiny in storage. For a confirmed shiny sighting, also enable Shiny confirmed in my encounter. Unknown traits do not match. IV comparisons require all three stats and compare the total across forms of the same species.',
+      'Enable alerts for new matches while Nearby or its overlay is open. Search only changes the list. To hunt zero IVs, first change Minimum IV to Any in Filters.',
+      'Hunt settings and an optional catch goal are saved per profile. The goal counts confirmed catches from the game counters since the hunt began, reported separately from encounters. If measurement history is shorter than the hunt, the count is labelled a lower bound.',
+      'Encounter history privately keeps your confirmed encounters (from the game itself, never feed reports) for 30 days, per account, on this device only. Filter by species, dex number or shiny, or clear it all from Hunt.',
+      'When a feed reports a Kecleon on a PokéStop, the stop shows how long it remains and alerts once while it is active. The remaining time is re-checked live; nothing is assumed about spinning the stop.',
       'Type a species, a place name or a Pokédex number such as #415 for Combee. Tap Clear to see every match for your filters.',
       'Tap Targets to select several Pokémon. Save to focus the list, overlay and Nests on those species. Tap Targets again to show everything. Edit the saved list in Filters.',
       'Use Stardust for species with a catch bonus. For example, Combee shows an estimated 650 extra Stardust. Forms, events and boosts can change the actual reward.',

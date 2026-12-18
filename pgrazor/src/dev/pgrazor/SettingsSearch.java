@@ -215,6 +215,7 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Gym Slotter & Berry Feeder", "Place tagged defenders and feed gyms, nearby or remote.");
         put(DESCRIPTIONS, "Battle until defeated", "Repeat a gym battle until the gym is defeated.");
         put(DESCRIPTIONS, "Remote Gym Feeding", "Feed the gyms you defend once with surplus berries.");
+        put(DESCRIPTIONS, "My gym defenders", "Placement timers, estimated coins and battle requests for your gym defenders.");
         put(DESCRIPTIONS, "Auto-Raid", "Find and complete nearby raids.");
         put(DESCRIPTIONS, "Auto Rocket", "Walk to Team GO Rocket stops, battle and catch the shadow Pokémon.");
         put(DESCRIPTIONS, "Auto Max", "Go to Power Spots, join Max Battles of the chosen tiers, battle and catch the boss.");
@@ -271,6 +272,7 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Keep shadow Pokemon", "Never auto-transfer shadow Pokémon.");
         put(DESCRIPTIONS, "Keep Dynamax Pokemon", "Never auto-transfer Dynamax Pokémon.");
         put(DESCRIPTIONS, "Keep Gigantamax Pokemon", "Never auto-transfer Gigantamax Pokémon.");
+        put(DESCRIPTIONS, "Keep raid Pokemon", "Never auto-transfer Pokémon caught in raids.");
 
         put(SYNONYMS, "Location spoofing", "fake gps mock location teleport");
         put(SYNONYMS, "Coordinates & speed", "lat lon latitude longitude kmh walking speed");

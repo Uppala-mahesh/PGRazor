@@ -2,6 +2,8 @@
 <h1 align="center">PGRazor</h1>
 <p align="center">A compact Android interface for location controls and Pokémon GO automation.</p>
 
+**Unreleased** Live map sharing starts off. Open Live map sharing and confirm Share to opt in, including after an upgrade.
+
 PGRazor adds an in-game menu, an independent joystick, encounter controls, and optional automation to Pokémon GO. Settings persist across restarts, with light and dark themes.
 
 The settings panel is grouped into Play, Automation and App cards, with an instant search field at the top. Search matches names, descriptions, categories and common synonyms (for example "fake gps" or "light mode"), and tapping a result opens the page, expands any collapsed section, and scrolls straight to that row.
@@ -10,15 +12,14 @@ The settings panel is grouped into Play, Automation and App cards, with an insta
 
 ## Features and guides
 
+**Unreleased · Smart hunt** — Open **Feeds → Nearby → Hunt**. Select species and traits, then tap **Start hunt**. To compare against your collection, tap **Read storage** on the game map. **View collection** lists stored species and missing saved targets. The snapshot stays in memory and excludes eggs. Refresh it after catches or transfers. A missing species may have been caught before. Hunt settings and an optional catch goal are saved per profile; catches and encounters since the hunt began are reported separately, with incomplete measurement labelled a lower bound.
+
 The feature list and how-to guides live on the website, so there is one place to keep them current:
 
 - **[PGRazor website](https://jpitty03.github.io/PGRazor/)**: overview, screenshots, and the cooldown chart.
 - **[Feature guides](https://jpitty03.github.io/PGRazor/?guide=all)**: where each feature is in the app and how to use it.
 - **[Changelog](CHANGELOG.md)** and [release notes](https://github.com/jpitty03/PGRazor/releases): what each version added.
 
-**Unreleased** — [Record an in-game walk](docs/SHARED_ROUTES.md#record-a-walk) from Auto-walk. Mark stops as you go and save either the full path or just the marked stops as a GPX route.
-
-With **Catching → Berries** on and a priority list selected, **Golden Razz first in raids** starts enabled for hand throws and Auto Throw. If you run out, your regular list still applies. Switch it off to use that list for raids too. Auto-Raid has separate berry controls.
 
 ## Install
 
@@ -79,3 +80,13 @@ website/              React site and feature guides, deployed to GitHub Pages
 ## License
 
 Original PGRazor source is available under the [MIT License](LICENSE). Third-party components retain their own licenses. Pokémon GO and its assets are not covered by this license. PGRazor is an independent project and is not affiliated with the game publisher.
+
+**Unreleased** — [Record an in-game walk](docs/SHARED_ROUTES.md#record-a-walk) from Auto-walk. Mark stops as you go and save either the full path or just the marked stops as a GPX route.
+
+With **Catching → Berries** on and a priority list selected, **Golden Razz first in raids** starts enabled for hand throws and Auto Throw. If you run out, your regular list still applies. Switch it off to use that list for raids too. Auto-Raid has separate berry controls.
+
+**Unreleased:** Open Automation → My gym defenders for placement timers, estimated coins and shared battle requests. Auto Gym → Gym list accepts pasted coordinates and shows the distance and estimated cooldown before you walk or teleport.
+
+From a defender, choose **Share battle request** to review the gym name, exact coordinates, species and report time. Placement time is optional. Requests expire 1, 8 or 24 hours after the report. Anyone with the message can forward it.
+
+Paste a request in **Received battle requests** to review it before saving. Reports are unverified. To cancel, find the same request reference under **My cancellation codes** and send its code to the recipients. Each recipient must paste it and tap **Check code** to remove the request. This leaves the original chat message intact. Older requests still expire after 24 hours and have no cancellation code.

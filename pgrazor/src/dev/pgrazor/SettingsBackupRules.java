@@ -131,7 +131,7 @@ public final class SettingsBackupRules {
         if(key.equals("evolveTransferMaxCandy")){require(n==0||n==12||n==25||n==50||n==100||n==200,"Invalid evolve transfer candy limit");return;}
         if(key.equals("pvpKeepLeagues")){require(n>=0&&n<=7,"Invalid PvP leagues");return;}
         if(key.equals("pvpGreatRank")||key.equals("pvpUltraRank")||key.equals("pvpMasterRank")){require(n>=1&&n<=4096,"Invalid PvP rank");return;}
-        int max=key.equals("battleOptions")?1023:key.equals("transferProtect")?2047:key.equals("transferProtectSplit")||key.equals("transferProtectShadow")||key.equals("transferProtectMax")?1:key.equals("grade")?3:key.equals("mapTap")?3:key.equals("storageIv")||key.equals("storageIvFormat")||key.equals("ivCatchFormat")||key.equals("ivOwnedFormat")?4:7;
+        int max=key.equals("battleOptions")?1023:key.equals("transferProtect")?4095:key.equals("transferProtectSplit")||key.equals("transferProtectShadow")||key.equals("transferProtectMax")?1:key.equals("grade")?3:key.equals("mapTap")?3:key.equals("storageIv")||key.equals("storageIvFormat")||key.equals("ivCatchFormat")||key.equals("ivOwnedFormat")?4:7;
         require(n>=0&&n<=max,"Invalid "+key);
     }
     private static void preference(String scope,String key,Object value)throws JSONException{
@@ -144,6 +144,9 @@ public final class SettingsBackupRules {
         else if(key.equals("myShinies"))bool(value,key);
         else if(key.equals("nearbySources"))integer(value,7,key);
         else if(key.equals("nearbyTargets")){require(value instanceof String,"Invalid Nearby targets");keepSpecies((String)value);}
+        else if(key.equals("nearbyHunt"))integer(value,2047,key);
+        else if(key.equals("nearbyHuntGoal"))integer(value,9999,key);
+        else if(key.equals("nearbyDustGoal"))integer(value,9999999,key);
         else if(key.equals("nearbyShow"))integer(value,63,key);
         else if(key.equals("nearbyMinIv"))integer(value,100,key);
         else if(key.equals("nearbyOverlay"))integer(value,2,key);

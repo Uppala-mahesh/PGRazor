@@ -41,6 +41,8 @@ public final class Control {
     static Activity accountActivity(){return pad==null?null:pad.activity;}
     static final WalkRecorder recorder=new WalkRecorder();
     static void quiesceAccounts() throws IOException {
+        nearbyHunt=0;
+        PokemonDumpSettings.reset();
         recorder.clear();
         EzDailies.accountChanged();
         OneShotAutomation.reset();
@@ -84,6 +86,7 @@ public final class Control {
     // "nearby" events, which are not logged.
     static final int NEARBY_TARGET_LIMIT=2000;
     static String nearbyTargets="";
+    static volatile int nearbyHunt=0;
     static void setNearbyTargets(String value){
         boolean[] damaged={false};
         String ids=normalizeKeepSpecies(value,damaged);
@@ -100,6 +103,9 @@ public final class Control {
     private static final GameRoutesController gameRoutes = new GameRoutesController(
         engine, SystemClock::elapsedRealtime, System::currentTimeMillis, Control::mateoEnabled);
     private static volatile boolean gameRoutesPlanning;
+    private static volatile long gameRoutesRunStartedAt;
+    private static volatile boolean gameRoutesWasRunning;
+    private static volatile long gpxLoopStartedAt;
     private static String gameRoutesLastStatus="";
     private static volatile String gameRoutesReadiness="Waiting for Route support";
     public static void setGameRoutesPlanning(boolean open) { gameRoutesPlanning=open; gameRoutes.setPlanning(open); }
@@ -121,12 +127,43 @@ public final class Control {
     public static void startGameRoutes(int count) {
         if(!hostLive()||!canEnable())throw new IllegalArgumentException("Location adapter is not ready");
         gameRoutes.start(count); saveState();
+        if(gameRoutes.running()){gameRoutesRunStartedAt=System.currentTimeMillis();gameRoutesWasRunning=true;}
     }
     public static void stopGameRoutes() { gameRoutes.stop("Stopped"); saveState(); }
     public static void tickGameRoutes() {
         gameRoutes.tick(hostLive()&&canEnable());
         String status=gameRoutes.status();
         if(!status.equals(gameRoutesLastStatus)){gameRoutesLastStatus=status;event("game-routes",status);}
+        boolean runningNow=gameRoutes.running();
+        if(gameRoutesWasRunning&&!runningNow){
+            // The run has ended (completed, stopped or halted): keep its measured performance, complete or not.
+            long now=System.currentTimeMillis();
+            boolean complete=gameRoutes.completions()>=gameRoutes.maxCompletions()&&gameRoutes.maxCompletions()>0;
+            SessionStatsHistory.Change change=gameRoutesRunStartedAt>0?SessionStats.change(now-gameRoutesRunStartedAt):null;
+            RoutePerformanceStore.record(RoutePerformance.make(gameRoutesRunStartedAt,now,complete,gameRoutes.completions(),RoutePerformance.MODE_ROUTE,change));
+            gameRoutesWasRunning=false; gameRoutesRunStartedAt=0;
+        }else if(!gameRoutesWasRunning&&runningNow){
+            gameRoutesRunStartedAt=System.currentTimeMillis(); gameRoutesWasRunning=true;
+        }
+        if(gpxLoopStartedAt>0){
+            MotionEngine.RouteProgress progress=engine.routeProgress();
+            if(!progress.active||!progress.looping)finishGpxLoop(System.currentTimeMillis());
+        }
+    }
+    /** Stamps a user/GPX loop so its measured performance is kept when it stops; a new loop first ends the old one. */
+    private static void stampGpxLoop(boolean loop,double[][] waypoints) {
+        if(!loop||waypoints==null||waypoints.length<=1)return;
+        long now=System.currentTimeMillis();
+        if(gpxLoopStartedAt>0)finishGpxLoop(now);
+        gpxLoopStartedAt=now;
+    }
+    private static void finishGpxLoop(long now) {
+        long startedAt=gpxLoopStartedAt;
+        gpxLoopStartedAt=0;
+        if(startedAt<=0)return;
+        // A user/GPX loop has no game-confirmed completion, so it is kept as incomplete with 0 routes.
+        SessionStatsHistory.Change change=SessionStats.change(now-startedAt);
+        RoutePerformanceStore.record(RoutePerformance.make(startedAt,now,false,0,RoutePerformance.MODE_GPX_LOOP,change));
     }
     public static volatile String connection = "PREVIEW - game not connected";
     public static volatile long latitudeReads, longitudeReads;
@@ -593,7 +630,7 @@ public final class Control {
     public static void setTransferKeepLevel(int level){if(!validTransferKeepLevel(level)||level==transferKeepLevel)return;invalidateQuickBallOutcome();transferKeepLevel=level;saveSettings();event("auto-transfer-keep-level",level==0?"off":String.valueOf(level));}
     /** Transport string slot 25: "K1|<percent>", or "K2|<percent>|<level>" with a keep-level; read by every native transfer path. */
     public static String transferKeepIvConfig(){int level=transferKeepLevel;return level>0?"K2|"+transferKeepIv+"|"+level:"K1|"+transferKeepIv;}
-    public static void setTransferProtect(int mask){transferProtect=mask>=0&&mask<=2047?mask:2047;saveSettings();event("auto-transfer-protection",String.valueOf(transferProtect));}
+    public static void setTransferProtect(int mask){transferProtect=mask>=0&&mask<=4095?mask:2047;saveSettings();event("auto-transfer-protection",String.valueOf(transferProtect));}
     public static void setAutoTransferReady(boolean ready,String status){autoTransferReady=ready&&quickSummaryReady();transferStatus=status==null?"":status;}
     public static void transferResult(String status){transferStatus=status==null?"":status;}
     /** Main transfer permission; manual Keep All is applied only by the encounter consumer. */
@@ -1240,6 +1277,7 @@ public final class Control {
     public static void walkRoute(double[][] waypoints, boolean loop) {
         gameRoutes.stop("Another route started");
         engine.walkRoute(waypoints, loop);
+        stampGpxLoop(loop,waypoints);
         if (!foreground || !canEnable()) engine.pause();
         saveState();
     }
@@ -1250,7 +1288,7 @@ public final class Control {
         if(!foreground||!canEnable())throw new IllegalArgumentException("Location adapter is not ready");
         gameRoutes.stop("Autowalk started");
         if(roundTrip)engine.walkRoundTrip(waypoints);
-        else engine.walkUserRoute(waypoints,loop);
+        else{engine.walkUserRoute(waypoints,loop);stampGpxLoop(loop,waypoints);}
         saveState();
         event("autowalk-started","stops="+waypoints.length+" loop="+loop+" speed="+engine.speedKmh);
     }
@@ -1534,7 +1572,7 @@ public final class Control {
                 if(!validItemRules(itemRules)||!validItemRules(itemLimits)){itemTransferEnabled=false;itemRules="";itemLimits="";}
                 quickSpinEnabled=Boolean.parseBoolean(p.getProperty("quickSpin","false"));
                 autoTransferEnabled=Boolean.parseBoolean(p.getProperty("autoTransfer","false"));
-                try { transferProtect=Integer.parseInt(p.getProperty("transferProtect","2047")); if(transferProtect<0||transferProtect>2047)transferProtect=2047; } catch(NumberFormatException e){transferProtect=2047;}
+                try { transferProtect=Integer.parseInt(p.getProperty("transferProtect","2047")); if(transferProtect<0||transferProtect>4095)transferProtect=2047; } catch(NumberFormatException e){transferProtect=2047;}
                 // Keep shadow Pokemon (bit 256) arrived later: settings saved before it keep shadows too.
                 if(p.getProperty("transferProtectShadow")==null)transferProtect|=256;
                 // Keep Dynamax (512) and Keep Gigantamax (1024) arrived later still: older settings keep both.
@@ -1815,6 +1853,7 @@ public final class Control {
     /** The current encounter's class (lowercased), for naming a hand-thrown catch's kind on the live map. */
     static String encounterClass(){return cooldownEncounter;}
     public static void event(String kind, String detail) {
+        if("gym-placement".equals(kind)){DefenderStore.placed(application(),detail);return;}
         if("catch-record".equals(kind)){LiveShare.recordCatchJson(detail);return;}  // not logged: one per catch, sent on only when sharing
         if("encounter-record".equals(kind)){LiveShare.recordEncounterJson(detail);return;}  // not logged: wild/scanned encounters, sent only when sharing
         if("raid-lobby".equals(kind)){LiveShare.recordRaidLobby(detail);return;}  // not logged: Auto-Raid lobby size, sent only when sharing
@@ -1843,7 +1882,9 @@ public final class Control {
         if("map-auto-throw".equals(kind)){
             try{org.json.JSONObject result=new org.json.JSONObject(detail);
                 long caughtAt=android.os.SystemClock.elapsedRealtime();
-                mapCatchStatus.event(result.optString("encounterId"),result.optString("phase"),result.optInt("value"),caughtAt);
+                String phase=result.optString("phase");
+                if("not-caught".equals(phase)&&result.optString("message").contains("No supported balls"))phase="no-balls";
+                mapCatchStatus.event(result.optString("encounterId"),phase,result.optInt("value"),caughtAt);
                 if("catch-result".equals(result.optString("phase"))){
                     int status=result.optInt("value");
                     int streak=mapCatchStatus.streak(caughtAt);

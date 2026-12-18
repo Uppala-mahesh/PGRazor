@@ -45,8 +45,48 @@ final class NearbyFeeds {
     static final int[] MIN_IV_CHOICES = {0, 50, 66, 80, 90, 100};
 
     private static final String KEY_TARGETS = "nearbyTargets";
+    private static final String KEY_HUNT = "nearbyHunt", KEY_HUNT_GOAL = "nearbyHuntGoal", KEY_DUST_GOAL = "nearbyDustGoal";
     private final java.util.BitSet targets = new java.util.BitSet();
     private boolean focused;
+    private final Hunt.Alerts alerts=new Hunt.Alerts();
+    private final NearbyItem.KecleonSeen kecleonSeen=new NearbyItem.KecleonSeen();
+    private String huntProfile;
+    private long huntStartedAt;
+
+    void hunt(int rules){
+        rules&=Hunt.ALL;
+        Control.nearbyHunt=rules;
+        alerts.clear();
+        // The hunt preset (rules) is per account: targets already load per profile, so the rules do too.
+        prefs().edit().putInt(KEY_HUNT,rules).apply();
+        huntStartedAt=rules!=0?System.currentTimeMillis():0;
+    }
+    long huntStartedAt(){return huntStartedAt;}
+    int huntGoal(){return Hunt.sanitizeGoal(readInt(KEY_HUNT_GOAL,0));}
+    void setHuntGoal(int goal){prefs().edit().putInt(KEY_HUNT_GOAL,Hunt.sanitizeGoal(goal)).apply();}
+    int dustGoal(){return Hunt.sanitizeDustGoal(readInt(KEY_DUST_GOAL,0));}
+    void setDustGoal(int goal){prefs().edit().putInt(KEY_DUST_GOAL,Hunt.sanitizeDustGoal(goal)).apply();}
+
+    void notifyMatches(NearbyController.View current,List<NearbyItem> shown){
+        if((Control.nearbyHunt&Hunt.ALERT)==0||!Control.nearbyLive())return;
+        List<NearbyItem> fresh=alerts.fresh(shown,System.currentTimeMillis(),current.state==NearbyController.NativeState.READY);
+        if(fresh.isEmpty())return;
+        NearbyItem first=fresh.get(0);
+        String name=speciesName(first.dexId())+" · "+distanceTo(first);
+        android.widget.Toast.makeText(app,"Hunt · "+name+(fresh.size()>1?"  +"+(fresh.size()-1):""),
+            android.widget.Toast.LENGTH_SHORT).show();
+    }
+
+    /** Toasts once per feed-reported Kecleon stop + expiry, only while it is still active. */
+    void notifyKecleon(List<NearbyItem> shown){
+        if(!Control.nearbyLive())return;
+        List<NearbyItem> fresh=kecleonSeen.fresh(shown,System.currentTimeMillis());
+        if(fresh.isEmpty())return;
+        NearbyItem first=fresh.get(0);
+        String name=!first.fort.name.isEmpty()?first.fort.name:"PokéStop";
+        android.widget.Toast.makeText(app,"Kecleon · "+name+" · "+distanceTo(first)+(fresh.size()>1?"  +"+(fresh.size()-1):""),
+            android.widget.Toast.LENGTH_SHORT).show();
+    }
     private String lastSelection;
 
     private static NearbyFeeds instance;
@@ -112,6 +152,16 @@ final class NearbyFeeds {
     }
 
     void reloadTargets() {
+        String id=AccountProfiles.currentId();
+        if(!java.util.Objects.equals(huntProfile,id)){
+            huntProfile=id;lastSelection=null;
+            // Restore this profile's saved hunt preset instead of silently dropping the hunt.
+            hunt(readInt(KEY_HUNT,0)&Hunt.ALL);
+        }else if(Control.nearbyHunt==0){
+            // Account switches clear the mask in memory (Control.quiesceAccounts) but keep the preset.
+            int saved=readInt(KEY_HUNT,0)&Hunt.ALL;
+            if(saved!=0)hunt(saved);
+        }
         String value;
         try { value = prefs().getString(KEY_TARGETS, ""); }
         catch (ClassCastException damaged) { value = ""; }
@@ -138,7 +188,10 @@ final class NearbyFeeds {
     boolean focused() { return focused; }
     int targetCount() { return targets.cardinality(); }
     boolean matches(int dex) { return !focused || dex > 0 && targets.get(dex); }
-    boolean includes(NearbyItem item) { return !focused || item.isPokemon() && matches(item.dexId()); }
+    boolean includes(NearbyItem item) {
+        return (!focused||item.isPokemon()&&matches(item.dexId()))&&
+            Hunt.matches(Control.nearbyHunt,item,PokemonDumpSettings.inventory());
+    }
 
     int show() { return readInt(KEY_SHOW, NearbyItem.SHOW_DEFAULT) & NearbyItem.SHOW_ALL; }
     int minIv() { return Math.max(0, Math.min(100, readInt(KEY_MIN_IV, 0))); }
@@ -197,14 +250,16 @@ final class NearbyFeeds {
 
     NearbyItem resolve(long token, NearbyItem item) {
         observe();
-        if (!includes(item) || !Control.nearby.current(token)) return null;
+        if (!Control.nearby.current(token)) return null;
         viewAt = 0;
-        return NearbyResults.resolve(view(), token, item, show(), minIv(), System.currentTimeMillis());
+        NearbyItem current=NearbyResults.resolve(view(),token,item,show(),minIv(),System.currentTimeMillis());
+        return current!=null&&includes(current)?current:null;
     }
 
     /** Nobody shows Nearby any more (the list closed and the overlay is off): stop at once instead of waiting for the lease. */
     void release() {
         if (overlay() != OVERLAY_OFF) return;
+        hunt(0);
         focused = false;
         for (Feed f : feeds) f.stop();
         Control.nearby.close();
@@ -467,7 +522,10 @@ final class NearbyFeeds {
                 if (f.slots >= 0 && f.slots <= 6) sb.append(" · ").append(f.slots).append(f.slots == 1 ? " spot open" : " spots open");
                 if (item.inGame() && !f.raidActive(now)) sb.append(" · no raid");  // the game's map knows every raid at the gyms it loaded
                 break;
-            default: sb.append("PokéStop"); break;
+            default:
+                sb.append("PokéStop");
+                if (f.kecleonActive(now)) sb.append(" · Kecleon here (ends in ").append(countdown(f.kecleonUntil - now)).append(")");
+                break;
         }
         appendDistance(sb, item);
         long end = item.endsAt(now);
@@ -509,7 +567,12 @@ final class NearbyFeeds {
                 return compact || f.stationEnd <= now ? level : level + " · " + countdown(f.stationEnd - now);
             }
             case GYM: return f.slots >= 0 && f.slots <= 6 ? f.slots + " open" : f.team;
-            default: return compact ? "" : "Stop";
+            default:
+                if (f.kecleonActive(now)) {
+                    String time = countdown(f.kecleonUntil - now);
+                    return compact ? time : "Kecleon · " + time;
+                }
+                return compact ? "" : "Stop";
         }
     }
 
