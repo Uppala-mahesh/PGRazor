@@ -115,7 +115,7 @@ struct Session {
 Session session;
 std::string quote(const std::string &s){std::string out="\"";for(unsigned char c:s){if(c=='"'||c=='\\')out+='\\';if(c>=32)out+=char(c);}return out+'"';}
 // Progress that is not a feed. An automatic pass only logs it: its status line belongs to Gym automation.
-void event(const char *phase,const std::string &message,const std::string &fields="{}");
+void event(const char *phase,const std::string &message,const std::string &fields="");
 void note(const std::string &message){
  if(session.automatic())__android_log_print(ANDROID_LOG_INFO,"PGRazorGym","Remote gyms: %s",message.c_str());
  else event("running",message);
