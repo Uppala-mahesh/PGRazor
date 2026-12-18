@@ -83,7 +83,7 @@ final class LiveShare {
             SharedPreferences p = prefs();
             if (p == null) return;
             synchronized (LOCK) { if (started) return; started = true; }
-            enabled = p.getBoolean("sharingOptIn", false);
+            enabled = Boolean.TRUE.equals(p.getAll().get("sharingOptIn"));
             displayName = p.getString("displayName", "");
             Thread loop = new Thread(LiveShare::loop, "pgrazor-live");
             loop.setDaemon(true);
