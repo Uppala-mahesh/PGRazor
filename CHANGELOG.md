@@ -2,63 +2,81 @@
 
 ## Unreleased
 
-- **Auto-walk → Record a walk** captures your in-game path. Mark stops as you go, then preview, save or export the whole walk or just those stops in either direction.
+### New features
 
-- **Catching → Berries → Golden Razz first in raids** prioritizes Golden Razz on raid bosses for hand throws and Auto Throw, falling back to your usual list. The toggle starts on and requires catch berries and a selected priority. Auto-Raid retains its own berry choices.
+- **Bulk transfer any Pokémon** (Pokémon & Transfer): The game's storage multi-select can now pick and transfer shiny, lucky, legendary and mythical Pokémon too. Favorites, your buddy, gym defenders and Pokémon the game never lets you transfer (such as Zygarde) stay out, and the game's own warning still asks before legendaries go.
+- **World Map** adds a full-screen layout, S2 layers, offline tile fallback and coordinate search. Review Favorites and imported places before saving.
+- **Walking** lets you compare stop orders, save drafts, resume a walk, add detours and [record a GPX](docs/SHARED_ROUTES.md#record-a-walk). Walk Routes records completed runs and lets you confirm daily cells.
+- **PokéStop Tour** adds a shared GPX library, named stops, multi-file import and Discord attachment links.
+- **Nearby** adds Smart Hunt, storage comparisons, catch and Stardust goals, private encounter history and alerts for feed-reported Kecleon. [Nests](docs/NESTS.md) uses dated reports.
+- **My gym defenders** shows time in each gym, estimated coins on return and time to the next coin. You can share a request with a cancellation code or plan visits from a pasted gym list in Auto Gym.
+- **Golden Razz first in raids** is optional for raids you join yourself. Auto-Raid keeps its own settings.
+- **Quick Menu** switches between Grid and List without changing shortcut order. Edit shortcuts directly from the menu. Settings backups let you review changes before restoring.
 
-- **Auto-walk → Upcoming stops** shows names, cumulative distances and estimated arrival times for the rest of a walk. Save the remainder to your routes or export a one-way GPX including pending detours and the current lap finish. Walks started from saved tour drafts now support the same resume controls as World Map walks.
+### Improvements & fixes
 
-- **PokéStop Tour → View progress** lets you search saved stops by name or number, filter missed visits and open the results in World Map or export them as GPX. Tours now follow the active profile. The first profile keeps prior tours. Stop names survive edits, route comparisons and draft recovery.
+- **Auto transfer:** Hatched Pokémon now follow your transfer rules too, the same as catches. Only Pokémon that hatch while Auto transfer is on are checked; ones already in storage are never touched.
+- **Auto Rocket:** Opening the PGRazor panel or a quick-menu item while it waits at a stop no longer ends the run.
+- **Smart healing:** No longer tries to heal Pokémon stored in a fusion or held for a trade, which the game refuses.
+- Live map sharing starts off, including after upgrades. Turn it on to share your activity.
+- Nearby keeps the Hunt preset when you close the panel. End hunt clears it. Missing despawn times stay unknown.
+- Completed routes and confirmed encounters save as they arrive. Removing a profile also removes its history, gym data and feed preferences.
+- Auto Max stops if leaving a Power Spot takes too long.
 
-- **Stamp rallies and Route library** now update shared GPX routes independently of GO Dex. Search for a stop by name, pick a subset across searches and preview the stops in file order. Maintainers can [publish a new library](docs/SHARED_ROUTES.md) without rebuilding the app.
+## v0.3.25
 
-- **Auto-walk → Round trip** plans a single walk through nearby stops within a time estimate, including the walk back. Preview checks the selected speed and starting location before you leave. The return leg can be resumed during the same session.
+[Full release notes](docs/releases/v0.3.25.md)
 
-- **World Map → Detour** adds one-time visits to an active walk and rejoins the next original stop. **Manage walk** can shorten, reorder or remove visits and stop a loop after the current lap. The route library and draft stay unchanged.
+### New features
 
-- **Auto-walk → Preview** compares walking orders for loaded nearby stops and gyms. Planning runs off the UI thread. Start now uses the available stops when fewer than requested are loaded, and checks for changed locations before walking.
+- **Catch on map: hold to open.** With Catch on map on, press and hold a Pokémon to open its normal encounter instead of catching it on the map. Once the hold counts, the Pokémon grows and your phone vibrates, so you know you can let go. Auto throw leaves that encounter to you.
 
-- **Live walk progress** shows the next stop, distance and estimated time left in the movable status overlay and World Map. Loop walks count a lap on returning to the first stop. **Next stop** centers the map without changing your walk.
+- **EZ Button Dailies: cycle buddies.** Buddy hearts can now go through every Pokémon with a tag (#buddy unless you change it): each one is swapped in, played with, fed treats and photographed, then the next. Swaps skip the swap screen, use at most 20 of the game's daily buddy swaps, and end with your own buddy back.
 
-- **Auto-walk** can resume an interrupted Nearby, GPX or World Map walk at its next stop during the same session. Review the distance first, then choose Resume or Forget. Returning to the app keeps you stationary.
+### Improvements & fixes
 
-- **Feeds → Nests** and **Nearby → Nests** automatically check for a shared GPX list and keep the last valid copy offline. Expired reports disappear automatically. Open a personal nest GPX or send an ordinary GPX to the map builder. See [publishing nest reports](docs/NESTS.md).
-- Maintainers can prepare the [release list](docs/NESTS.md) with an offline editor. Builds check the file with the same reader used on Android.
-- **Nearby → Targets** saves a species list for the overlay, Nests and walk planning. Combine it with **Stardust** to find species with an estimated catch bonus.
-- **Plan walk** builds a 5, 10 or 20 minute itinerary from filtered sightings. Choose nearest first or estimated Stardust per second. Review the route on the World Map before walking.
+- **Game update:** Supports Pokémon GO 0.441.2.
+- **Auto transfer:** Pokémon caught by tapping them on the map now follow your transfer rules instead of Keep all, whose button only shows on the catch screen. Turning off the Keep-all overlay button also turns Keep all off, so it can't stay on unseen.
+- **Google sign-in:** A browser sign-in is now kept, so when the game asks you to sign in again, PGRazor renews it in the background instead of opening the browser.
+- **Quick spin:** With a full bag, tapping a PokéStop opens it as usual instead of trying a spin that gives nothing.
 
-- Open **PokéStop Tour → Stamp rallies** to find rallies by location or reward. The GO Dex catalog works offline and checks for updates in the background. No import or account is needed to browse.
-- Choose a Poké Lid prefecture to compare its full tour with the shortest two-stop trip from your map position. Reopening the same set of stops restores the saved tour.
-- **Saved routes → Route library** in Auto-walk and the World Map includes community routes, a path preview and distance in listed order. Loading a route leaves travel stopped.
+## v0.3.24
 
-- Search Nearby for a Pokémon, Pokédex number or place. Tap **Nearest** to switch to **Ending soon**. Sightings with unknown end times appear last. The overlay keeps its distance order.
-- **Filters** groups categories, minimum IV and overlay controls. **Sources** shows map and feed updates. The list has more room in landscape.
-- Nearby details update while open. When a result disappears or goes stale, its movement buttons turn off. A late feed failure from a previous session no longer blocks fresh requests.
+[Full release notes](docs/releases/v0.3.24.md)
 
-- The running task label now covers Friends, Send & Open Gifts and Mass Evolve. Tap it for details or tap **View all** to see multiple active tasks. A recent trade result no longer hides a new task.
-- Dragged overlays stay within the available screen when the window or UI scale changes. Canceling a Nearby resize restores its previous size.
-- Open **Display & Performance > Interface > Overlay positions** to reset one moved overlay or all of them for the current profile. Undo is available until you close the panel.
+### New features
 
-- Review a settings backup before restoring. Select feature settings, speed, map layers, overlay positions and feed preferences separately. Missing values stay unchanged.
-- Keep your Favorites, add new places without overwriting matches, or confirm a full replacement. Restoring Favorites alone leaves an active walk alone.
-- Backups now include both S2 map layers. On Root, exports write a temporary file before replacing the previous backup.
+- **Ludicrous catch speed** (Autopilot > Catch speed): Autopilot throws each ball as soon as the server answers the last one, about 4 catches a second in busy areas.
 
-- The World Map route builder saves a draft for each profile. Reopen the builder to review the route and loop setting. Walking begins only when requested.
-- Tap **Nearest next** to compare route previews, distances and estimated walking times. The shortest order found is selected. You can also join a loop closer to you while keeping its sequence. Repeated GPX stops are kept.
-- Use **Stops** to move, remove, reverse or fit stops on the map. Undo restores previous edits, including a cleared draft, while the map stays open.
+### Improvements & fixes
 
-- World Map search now shows nearby Favorites as you type and reads coordinates from map links offline. Tap Search to look up a place online.
-- Return to the previous map view, clear a pin or recenter on your location without copying coordinates.
-- The map keeps older tiles visible while refreshing, retries temporary failures and shows a coordinate grid when imagery is unavailable.
+- **Auto transfer:** Keep costume now also keeps event Pokémon whose outfit is a special form, such as the anniversary and balloon Pikachu.
+- **Smart battling:** One set of battle tactics now runs every battle (Team Leader training, Rocket, gyms, raids and Max Battles), using only what fits each. It picks the better charged attack, saves its energy when fast attacks will finish the opponent and fires its strongest attack when about to faint. In Rocket battles and training it baits shields with the cheaper attack and only uses a Protect Shield when it helps; in gyms, raids and Max Battles it only dodges charged attacks that hurt.
+- **Account switching:** If an account's saved sign-in turns out to belong to another account, switching to it no longer keeps landing on that other account. PGRazor clears the bad sign-in and asks you to sign in to it once.
+- **Friends:** Adding friends from the PGRazor pool is about three times faster, and the status no longer reads "Done: Done:".
+- **EZ Button Dailies:** Team Leader training now starts after you've battled a Team Leader yourself, instead of stopping with "The training battle did not start".
+- **Mateo gift exchange:** Waits up to 30 seconds for the gift to send instead of 10, so slower phones no longer stop before opening Mateo's gift.
 
-- Favorites now supports searching by name, folder or coordinates, sorting by distance, copying coordinates and undoing a deletion. You can organize places even when location spoofing is off.
-- Review file imports before adding places. Favorites shows duplicate names, unreadable rows and the number of places over the limit.
-- Fixed lost edits when several Favorites windows save at once. Importing settings without a saved list now leaves your favorites alone.
+## v0.3.23
 
-- The R menu now opens as an icon grid. Hold an icon for its name or hold the Settings gear to reorder shortcuts, hide them or switch to a labeled list.
-- Open **Running now** in Settings to see active tasks and their progress. The Automation panel also has a **Running only** filter.
-- Going back from a Settings search result keeps the query and your place in the list.
-- Fixed restoring menu backups containing Mini window. The draggable automation status now stays inside the visible screen when its size changes.
+[Full release notes](docs/releases/v0.3.23.md)
+
+### New features
+
+- **Keep raid Pokémon** (Pokémon & Transfer > Always keep): Auto-transfer skips Pokémon caught in raids. Off by default.
+- **Area catch** (Catch & Collect > Auto throw): With Catch on map on, tapping a Pokémon also catches every wild, lure and incense Pokémon within 15, 30 or 50 m of it, with a ring and a sound. Off by default.
+- **Area spin** (Catch & Collect > PokéStops): Tapping a blue PokéStop in range spins it and every other PokéStop in range at once, without opening it, with a ring showing the range. With only Quick spin on, tapping a stop spins just that one, also without opening it. Purple and Team GO Rocket stops open as usual. Off by default.
+- **Show rewards** (Catch & Collect > PokéStops): Stops spun by tapping release the game's own item bubbles, and catches on the map show the game's own Stardust and Candy toasts at the top right. On by default.
+
+### Improvements & fixes
+
+- **Autopilot:** VGP+ is now called Autopilot and is the only mode. Plain VGP is gone, so the VGP+ checkbox is gone too, and Autopilot has its own settings page; your ball, berry and throw settings apply whenever the button is on.
+- **Settings:** Catching is now **Catch & Collect** and also holds PokéStops, Routes, Items and Boosts.
+- **Shiny Sniper:** The on checkbox is now a **Start Shiny Sniper** / **Stop Shiny Sniper** button. With a max distance set, the feed counts show only Pokémon within it ("3 within 10 km").
+- **Research auto-delete:** A ticked task that comes back after being deleted, like the Community Day "Catch 5 Pokémon while in a party", is now deleted again instead of staying until the game restarts.
+- **Catch on map:** Shows NO BALLS instead of STOPPED when you have no Poké, Great or Ultra Balls left.
+- **Account switching:** Waits up to 8 seconds for the old game to close before showing "Couldn't finish switching accounts", which appeared on most switches on some phones.
+- **IV display:** League crests and the Background badge no longer disappear partway through a session.
 
 ## v0.3.22
 

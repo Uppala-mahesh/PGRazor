@@ -14,13 +14,24 @@ public class SettingsBackupRulesTest {
     }
     public static void main(String[] args)throws Exception{
         SettingsBackupRules.validate(valid());
+        JSONObject itinerary=valid(),gyms=new JSONObject().put("entries","1.0,2.0,Station\n");
+        itinerary.getJSONObject("preferences").put("gym-itinerary-v1",gyms);SettingsBackupRules.validate(itinerary);
+        gyms.put("due",1);rejects(itinerary);gyms.remove("due");
+        for(Object bad:new Object[]{42,"NaN,0,X\n","91.0,2.0,X\n","bad","0,0,Unfinished"}){
+            gyms.put("entries",bad);rejects(itinerary);
+        }
         JSONObject conceal=valid();conceal.getJSONObject("settings").put("concealUsername","true").put("concealUsernameText","Player42");SettingsBackupRules.validate(conceal);
         for(String name:new String[]{"","bad name","bad|name","1234567890123456789012345"}){JSONObject invalid=valid();invalid.getJSONObject("settings").put("concealUsernameText",name);rejects(invalid);}
         JSONObject protect=valid();protect.getJSONObject("settings").put("transferProtect","255").put("transferProtectSplit","1");
         SettingsBackupRules.validate(protect);
         protect.getJSONObject("settings").put("transferProtect","2047").put("transferProtectShadow","1").put("transferProtectMax","1");
         SettingsBackupRules.validate(protect);
-        protect.getJSONObject("settings").put("transferProtect","2048");rejects(protect);
+        protect.getJSONObject("settings").put("transferProtect","4095");SettingsBackupRules.validate(protect);
+        protect.getJSONObject("settings").put("transferProtect","4096");rejects(protect);
+        JSONObject raidBerry=valid();raidBerry.getJSONObject("settings").put("raidGoldenRazz","true");
+        SettingsBackupRules.validate(raidBerry);
+        raidBerry.getJSONObject("settings").put("raidGoldenRazz","false");SettingsBackupRules.validate(raidBerry);
+        raidBerry.getJSONObject("settings").put("raidGoldenRazz","yes");rejects(raidBerry);
         protect.getJSONObject("settings").put("transferProtect","2047").put("transferProtectShadow","2");rejects(protect);
         protect.getJSONObject("settings").put("transferProtectShadow","1").put("transferProtectMax","2");rejects(protect);
         JSONObject autoThrow=valid();autoThrow.getJSONObject("settings").put("autoThrow","true").put("autoThrowOnMap","true");
@@ -86,6 +97,9 @@ public class SettingsBackupRulesTest {
         if(taps.doubleTap(40,-70,1000,1,300)||!taps.doubleTap(40.00001,-70,1200,1,300)||taps.doubleTap(40,-70,1300,1,300))throw new AssertionError("Tap pair/triple handling");
         if(taps.doubleTap(41,-70,1400,1,300)||taps.doubleTap(41,-70,1500,2,300)||taps.doubleTap(41,-70,1900,2,300))throw new AssertionError("Distant, expired, or old-generation tap paired");
         JSONObject tapSetting=valid();tapSetting.getJSONObject("settings").put("mapTap","3");SettingsBackupRules.validate(tapSetting);
+        JSONObject areaSetting=valid();areaSetting.getJSONObject("settings").put("areaCatch","30");SettingsBackupRules.validate(areaSetting);
+        areaSetting.getJSONObject("settings").put("areaCatch","0");SettingsBackupRules.validate(areaSetting);
+        areaSetting.getJSONObject("settings").put("radiusSpin","true");areaSetting.getJSONObject("settings").put("showRewards","false");SettingsBackupRules.validate(areaSetting);
         JSONObject quickMenu=valid();quickMenu.getJSONObject("settings").put("quickMenuHidden","524287");SettingsBackupRules.validate(quickMenu);
         quickMenu.getJSONObject("settings").put("quickMenuHidden","524288");rejects(quickMenu);
         JSONObject labels=valid();labels.getJSONObject("settings").put("quickMenuLabels","true");SettingsBackupRules.validate(labels);
@@ -105,6 +119,9 @@ public class SettingsBackupRulesTest {
         JSONObject rare=valid();rare.getJSONObject("settings").put("smartCatchPremiumRare","false");SettingsBackupRules.validate(rare);
         rare.getJSONObject("settings").put("smartCatchPremiumRare","1");rejects(rare);
         tapSetting.getJSONObject("settings").put("mapTap","4");rejects(tapSetting);
+        areaSetting.getJSONObject("settings").put("areaCatch","20");rejects(areaSetting);
+        areaSetting.getJSONObject("settings").put("areaCatch","-15");rejects(areaSetting);
+        areaSetting.getJSONObject("settings").put("areaCatch","0");areaSetting.getJSONObject("settings").put("radiusSpin","80");rejects(areaSetting);areaSetting.getJSONObject("settings").put("radiusSpin","true");areaSetting.getJSONObject("settings").put("showRewards","1");rejects(areaSetting);
         for(int scale:new int[]{100,75,50,25}){JSONObject scaled=valid();scaled.getJSONObject("settings").put("uiScalePercent",String.valueOf(scale));SettingsBackupRules.validate(scaled);}
         for(String scale:new String[]{"0","24","101","50.5","bad"}){JSONObject scaled=valid();scaled.getJSONObject("settings").put("uiScalePercent",scale);rejects(scaled);}
         for(int extra:new int[]{0,1,2,3,5}){JSONObject padded=valid();padded.getJSONObject("settings").put("cooldownExtraMin",String.valueOf(extra));SettingsBackupRules.validate(padded);}
@@ -159,6 +176,9 @@ public class SettingsBackupRulesTest {
         v=valid();v.getJSONObject("settings").put("gymAutomationFeedRemote","true").put("gymAutomationTag","g; \u00e9\ud83d\udee1");SettingsBackupRules.validate(v);
         v=valid();v.getJSONObject("settings").put("gymAutomationFeedRemote","1");rejects(v);
         for(String tag:new String[]{"","#Gym"," Gym","a|b","a\nb"}){v=valid();v.getJSONObject("settings").put("gymAutomationTag",tag);rejects(v);}
+        v=valid();v.getJSONObject("settings").put("ezBuddyCycle","true").put("ezBuddyTag","buddy");SettingsBackupRules.validate(v);
+        v=valid();v.getJSONObject("settings").put("ezBuddyCycle","1");rejects(v);
+        for(String tag:new String[]{"","#buddy","a|b","a\nb"}){v=valid();v.getJSONObject("settings").put("ezBuddyTag",tag);rejects(v);}
         v=valid();v.getJSONObject("settings").put("gymAutomationSpin","true");SettingsBackupRules.validate(v);
         v=valid();v.getJSONObject("settings").put("gymAutomationSpin","false");SettingsBackupRules.validate(v);
         v=valid();v.getJSONObject("settings").put("gymAutomationSpin","1");rejects(v);

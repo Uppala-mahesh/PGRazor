@@ -7,9 +7,18 @@ public final class ControlSettingsTest {
             public java.io.File getFilesDir(){return new java.io.File(args[1]);}
         };
         java.lang.reflect.Method load=Control.class.getDeclaredMethod("loadSettings",android.app.Application.class);
+        if(args[0].equals("legacy")){
+            java.nio.file.Files.write(new java.io.File(args[1],"pgrazor-settings-v1.properties").toPath(),
+                "berryPriority=705\nencounterBerry=true\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        }
         load.setAccessible(true); load.invoke(null,app);
+        if(args[0].equals("legacy")){
+            if(Control.raidGoldenRazz()||!"705".equals(Control.effectiveBerryPriority()))throw new AssertionError("Upgrade changed existing berry order");
+            return;
+        }
         Control.configureQuickBall(true); Control.configureQuickSummary(true); Control.configureCameraSteering(true);
         if(args[0].equals("save")) {
+            if(Control.raidGoldenRazz())throw new AssertionError("Raid berries must be opt-in");
             Control.setGiftOptions(7);
             Control.setSpawnBooster(true);Control.setIdleWalking(true);
             Control.setAutoBerry(705); Control.setEncounterBerryEnabled(true); Control.setBuddyBerry(703);
@@ -25,7 +34,7 @@ public final class ControlSettingsTest {
             Control.setEvolveTransferMode(5); Control.setEvolveTransferStages(9); Control.setEvolveTransferSpecies("1,abc"); // invalid: all ignored, prior choices kept
             if(Control.evolveTransferMode()!=1||Control.evolveTransferStages()!=2||!Control.evolveTransferSpecies().equals("1,4,25"))throw new AssertionError("Invalid evolve-transfer setter input was not ignored");
             Control.setQuickBallEnabled(true); Control.setQuickSummaryEnabled(true);
-            Control.setIvCatchEnabled(false); Control.setIvOwnedEnabled(true); Control.setStorageIvMode(3); Control.setStorageIvFormat(2); Control.setStorageIvEnabled(false); Control.setIvOwnedMode(3); Control.setIvCatchMode(1); Control.setIvCatchMode(0); Control.setCatchChanceShown(false); if(!Control.catchPreview())throw new AssertionError("Catch preview must default on"); Control.setCatchPreview(false); if(Control.autoLuckyEgg()||Control.autoStarPiece()||!Control.autoBoostConfig().equals("B1|0|0"))throw new AssertionError("Auto boosts must default off"); Control.setAutoLuckyEgg(true); if(Control.eggPreview()||!Control.eggPreviewConfig().equals("E1|0"))throw new AssertionError("Egg Preview must default off"); Control.setEggPreview(true); if(Control.concealUsername()||!Control.concealUsernameText().equals("PGRazor")||!Control.concealUsernameConfig().equals("U2|0|PGRazor"))throw new AssertionError("Conceal username must default off"); Control.setConcealUsername(true); Control.setConcealUsernameText("Player42"); Control.setConcealUsernameText(""); Control.setConcealUsernameText("bad name"); Control.setConcealUsernameText("bad|name"); Control.setConcealUsernameText("1234567890123456789012345"); Control.setAutoBall(true); Control.setAutoThrow(true); Control.setAutoThrowOnMap(true); Control.setBlockNonShiny(true); Control.setAutoBallTarget(85); Control.setPvpKeep(0,false); Control.setPvpKeep(2,true); Control.setPvpRank(1,25);
+            Control.setIvCatchEnabled(false); Control.setIvOwnedEnabled(true); Control.setStorageIvMode(3); Control.setStorageIvFormat(2); Control.setStorageIvEnabled(false); Control.setIvOwnedMode(3); Control.setIvCatchMode(1); Control.setIvCatchMode(0); Control.setCatchChanceShown(false); if(!Control.catchPreview())throw new AssertionError("Catch preview must default on"); Control.setCatchPreview(false); if(Control.autoLuckyEgg()||Control.autoStarPiece()||!Control.autoBoostConfig().equals("B1|0|0"))throw new AssertionError("Auto boosts must default off"); Control.setAutoLuckyEgg(true); if(Control.eggPreview()||!Control.eggPreviewConfig().equals("E1|0"))throw new AssertionError("Egg Preview must default off"); Control.setEggPreview(true); if(Control.concealUsername()||!Control.concealUsernameText().equals("PGRazor")||!Control.concealUsernameConfig().equals("U2|0|PGRazor"))throw new AssertionError("Conceal username must default off"); Control.setConcealUsername(true); Control.setConcealUsernameText("Player42"); Control.setBulkTransferSpecials(true); Control.setConcealUsernameText(""); Control.setConcealUsernameText("bad name"); Control.setConcealUsernameText("bad|name"); Control.setConcealUsernameText("1234567890123456789012345"); Control.setAutoBall(true); Control.setAutoThrow(true); Control.setAutoThrowOnMap(true); Control.setBlockNonShiny(true); Control.setAreaCatch(30); Control.setRadiusSpin(true);if(!Control.showRewards())throw new AssertionError("Show rewards should default on");Control.setShowRewards(false); Control.setAutoBallTarget(85); Control.setPvpKeep(0,false); Control.setPvpKeep(2,true); Control.setPvpRank(1,25);
             Control.setThrowGrade(3); Control.setThrowCurve(true); Control.setMapTapMode(2);
             if(Control.joystickRadius()!=0||!Control.joystickScalesWithUi()||Control.effectiveJoystickRadius()!=56)throw new AssertionError("Joystick radius must default to UI scale (56 dp)");
             Control.setJoystickRadius(32); if(Control.joystickRadius()!=32||Control.joystickScalesWithUi())throw new AssertionError("Minimum joystick radius 32 dp rejected");
@@ -42,6 +51,10 @@ public final class ControlSettingsTest {
         if(Control.buddyBerry()!=703||Control.buddyAllowed())throw new AssertionError("Buddy preference/readiness");
         if(!Control.encounterBerryEnabled()||!Control.berryPriority().equals("705")||Control.autoBerry()!=705)
             throw new AssertionError("Berry choice/overlay not persisted");
+        if(args[0].equals("save")){
+            if(!Control.effectiveBerryPriority().equals("705"))throw new AssertionError("Regular berries changed before opt-in");
+            Control.setRaidGoldenRazz(true);
+        }
         if(!Control.raidGoldenRazz()||!Control.effectiveBerryPriority().equals("705;raid=706"))throw new AssertionError("Raid override");
         Control.setRaidGoldenRazz(false);
         if(!Control.effectiveBerryPriority().equals("705"))throw new AssertionError("Normal priority");
@@ -66,9 +79,10 @@ public final class ControlSettingsTest {
         if(!Control.autoLuckyEgg()||Control.autoStarPiece()||!Control.autoBoostConfig().equals("B1|1|0"))throw new AssertionError("Auto boost settings lost across process restart");
         if(!Control.eggPreview()||!Control.eggPreviewConfig().equals("E1|1"))throw new AssertionError("Egg Preview setting lost across process restart");
         if(!Control.concealUsername()||!Control.concealUsernameText().equals("Player42")||!Control.concealUsernameConfig().equals("U2|1|Player42"))throw new AssertionError("Conceal username setting lost across process restart");
+        if(!Control.bulkTransferSpecials()||!Control.bulkTransferConfig().equals("B1|1"))throw new AssertionError("Bulk transfer setting lost across process restart");
         if(Control.joystickRadius()!=76||Control.joystickScalesWithUi()||Control.effectiveJoystickRadius()!=76)throw new AssertionError("Joystick radius lost across process restart");
         if(Control.vgpStatusOverlay())throw new AssertionError("VGP status overlay hide state lost across process restart");
-        if(!Control.autoThrow()||!Control.autoThrowOnMap()||!Control.blockNonShiny()||!Control.catchChanceConfig().endsWith("|1")||Control.catchChanceShown()||Control.catchPreview()||!Control.autoBall()||Control.autoBallTarget()!=85||!Control.catchChanceConfig().startsWith("C6|0|1|85|"))throw new AssertionError("Catch chance settings lost across process restart");
+        if(!Control.autoThrow()||!Control.autoThrowOnMap()||!Control.blockNonShiny()||!Control.catchChanceConfig().endsWith("|1|30|80|0")||Control.areaCatch()!=30||!Control.radiusSpin()||Control.showRewards()||Control.catchChanceShown()||Control.catchPreview()||!Control.autoBall()||Control.autoBallTarget()!=85||!Control.catchChanceConfig().startsWith("C9|0|1|85|"))throw new AssertionError("Catch chance settings lost across process restart");
         if(Control.pvpKeep(0)||!Control.pvpKeep(1)||Control.pvpRank(0)!=50||Control.pvpRank(1)!=25||!Control.pvpKeepConfig().equals("P2|0|25|10|150"))throw new AssertionError("PvP keep settings lost across process restart");
         // Pending off-thread writes must reach disk before this process exits, or the restart cannot see them.
         Control.flushSettings(5000);

@@ -56,6 +56,8 @@
 #include "nearby_snapshot.h"
 #include "battery.h"
 #include "conceal_username.h"
+#include "bulk_transfer.h"
+#include "hatch_transfer.h"
 #include "remote_gym.h"
 #include "gift_batch.h"
 #include "friends.h"
@@ -68,6 +70,7 @@
 #include "stamp_rally.h"
 #include "auto_throw.h"
 #include "map_auto_throw.h"
+#include "radius_spin.h"
 #include "research.h"
 #include "session_stats.h"
 #include "route_gift.h"
@@ -807,7 +810,7 @@ static void handle_vgp_transfer_ready(const PgrVgpControllerOut &out, uint64_t t
 
   void *pk_obj = g_exp.gchandle_get_target ? g_exp.gchandle_get_target(g_vgp_transfer.pokemon_handle) : nullptr;
   void *gm_obj = g_exp.gchandle_get_target ? g_exp.gchandle_get_target(g_vgp_transfer.gm_handle) : nullptr;
-  uint32_t protect_mask = g_opts.transfer_protect >= 0 ? static_cast<uint32_t>(g_opts.transfer_protect&2047) : 2047u;
+  uint32_t protect_mask = g_opts.transfer_protect >= 0 ? static_cast<uint32_t>(g_opts.transfer_protect&4095) : 2047u;
 
   PgrTransferFactsRequest req = {};
   req.version = PGR_TF_REQUEST_VERSION;
@@ -1136,12 +1139,12 @@ static const char *vgp_status_string(uint32_t code) {
     "Pokemon storage full","Item bag full","Waiting for Pokemon retry / new targets",
     "Nearby Pokemon outside 40m catch range","Watching nearby Pokemon and PokeStops","Catching nearby Pokemon",
     "Spinning nearby PokeStop","Pokemon caught","Pokemon not caught","PokeStop spun","Spin unsuccessful",
-    "Request rejected","Response timed out; resuming in 1 minute","Paused: native VGP error","Checking auto-transfer",
+    "Request rejected","Response timed out; resuming in 1 minute","Paused: native Autopilot error","Checking auto-transfer",
     "Transferring caught Pokemon","Transferred","Transfer error","Kept: protected","Caught; transfer inventory update timed out",
     "Cleaning inventory","Waiting for recent targets to expire","Initializing encounter support",
-    "Pokemon catching disabled","VGP native actions unavailable",
+    "Pokemon catching disabled","Autopilot actions unavailable",
     "Smart catch: waiting before throw","Smart catch: applying berry","Smart catch: no regular balls available"};
-  return code<32?kStatuses[code]:"Paused: invalid VGP status";
+  return code<32?kStatuses[code]:"Paused: invalid Autopilot status";
 }
 
 // Where a loaded stop is, for VGP's stop sweep (which skips the far ones). The caller holds the stop
@@ -1264,8 +1267,8 @@ static void tick_vgp_controller(uint64_t tid, uint64_t now_ms, uint64_t lease_ms
 
   if (out.flags & PGR_VGC_EV_CATCH_ISSUED) {
     emit_event("vgp-request", "{\"action\":\"catch\"}");
-    emit_event("cooldown-action", "{\"action\":\"VGP ball throw\"}");
-    notify_cooldown_action("VGP ball throw");
+    emit_event("cooldown-action", "{\"action\":\"Autopilot ball throw\"}");
+    notify_cooldown_action("Autopilot ball throw");
   }
   if(out.flags & PGR_VGC_EV_SMART_BERRY){
     emit_event("cooldown-action","{\"action\":\"Smart catch berry\"}");
@@ -1622,6 +1625,7 @@ static void sync_from_transport(uint64_t tid) {
       snprintf(g_last_berry_prio_str, sizeof(g_last_berry_prio_str), "%s", prio_buf);
       uint32_t cnt = 0;
       int32_t ids[3] = {0, 0, 0};
+      // Slot 2 can end in ;raid=706. Only the fallback list belongs in the normal berry options.
       if (char *policy = strstr(prio_buf, ";raid=")) *policy = '\0';
       const char *p = prio_buf;
       while (*p && cnt < 3) {
@@ -2608,8 +2612,8 @@ static int api_install(void) {
 
       return rc;
     } else {
-      emit_event("vgp-ready", "{\"ready\":false,\"reason\":\"VGP metadata unavailable\"}");
-      notify_vgp_ready(0, "VGP metadata unavailable");
+      emit_event("vgp-ready", "{\"ready\":false,\"reason\":\"Autopilot metadata unavailable\"}");
+      notify_vgp_ready(0, "Autopilot metadata unavailable");
     }
   }
 
@@ -2791,6 +2795,8 @@ static int api_tick(uint64_t proven_tid) {
   const bool travel_window=(rocket_block||max_block)&&!rocket_vgp_block;
   pgr_map_auto_throw_tick(os_tid,&g_md,(!map_block&&raid_block)||bird_block||rocket_vgp_block,travel_window);
   PGR_LAP(lap,"map_auto_throw");
+  pgr_radius_spin_tick(os_tid,&g_md);
+  PGR_LAP(lap,"radius_spin");
   tick_map_catch_marker(os_tid, now, rem_lease);
   PGR_LAP(lap,"map_catch_marker");
   if(!raid_block&&!rocket_block&&!max_block)pgr_incense_guard_open(os_tid);
@@ -2881,6 +2887,10 @@ static int api_tick(uint64_t proven_tid) {
   PGR_LAP(lap,"nearby");
   pgr_conceal_username_tick(os_tid, &g_md);
   PGR_LAP(lap,"conceal_username");
+  pgr_bulk_transfer_tick(os_tid, &g_md);
+  PGR_LAP(lap,"bulk_transfer");
+  pgr_hatch_transfer_tick(os_tid, &g_md);
+  PGR_LAP(lap,"hatch_transfer");
   if(!raid_block)pgr_buddy_emotion_tick(os_tid, &g_md);
   PGR_LAP(lap,"buddy_emotion");
 
@@ -2907,35 +2917,39 @@ static int api_stop(uint64_t proven_tid) {
     pgr_auto_gym_stop(tid);
     pgr_stamp_rally_stop(tid);
     pgr_map_auto_throw_stop();
+    pgr_radius_spin_stop(tid);
     if (g_berries && (g_active_caps & PGR_EH_CAP_BERRIES)) {
       g_berries->update(nullptr, 0, 0, tid);
       pump_berry_events_and_resume(tid, 1);
     }
+    // These jobs tick independently of VGP and must also stop when it is unavailable.
+    pgr_gift_batch_stop();
+    pgr_friends_stop();
+    pgr_trade_stop();
+    pgr_dailies_stop();
+    pgr_research_stop();
+    pgr_route_gift_stop();
+    pgr_storage_iv_stop();
+    pgr_cutscene_skip_stop(tid);
+    pgr_rocket_swap_stop();
+    pgr_smart_battle_stop(tid);
+    pgr_catch_chance_stop();
+    pgr_auto_throw_stop();
+    pgr_remote_gym_stop(tid);
+    pgr_incense_guard_stop(tid);
+    pgr_gym_stop(tid);
+    pgr_evolution_stop(tid);
+    pgr_evolve_transfer_stop(tid);
+    pgr_heal_stop(tid);pgr_auto_boost_stop(tid);pgr_egg_preview_stop(tid);
+    pgr_shundo_stop(tid);
+    pgr_shiny_scan_stop(tid);
+    pgr_nearby_stop(tid);
+    pgr_battery_stop(tid);
+    pgr_conceal_username_stop(tid);
+    pgr_bulk_transfer_stop(tid);
+    pgr_hatch_transfer_stop(tid);
+    pgr_buddy_emotion_stop(tid);
     if (g_vgc && (g_active_caps & PGR_EH_CAP_VGP)) {
-      pgr_gift_batch_stop();
-      pgr_friends_stop();
-      pgr_trade_stop();
-      pgr_dailies_stop();
-      pgr_research_stop();
-      pgr_route_gift_stop();
-      pgr_storage_iv_stop();
-      pgr_cutscene_skip_stop(tid);
-      pgr_rocket_swap_stop();
-      pgr_smart_battle_stop(tid);
-      pgr_catch_chance_stop();
-  pgr_auto_throw_stop();
-      pgr_remote_gym_stop(tid);
-      pgr_incense_guard_stop(tid);
-      pgr_gym_stop(tid);
-      pgr_evolution_stop(tid);
-      pgr_evolve_transfer_stop(tid);
-      pgr_heal_stop(tid);pgr_auto_boost_stop(tid);pgr_egg_preview_stop(tid);
-      pgr_shundo_stop(tid);
-      pgr_shiny_scan_stop(tid);
-      pgr_nearby_stop(tid);
-      pgr_battery_stop(tid);
-      pgr_conceal_username_stop(tid);
-      pgr_buddy_emotion_stop(tid);
       g_vgc->stop(tid);
       notify_vgp_target(0, 0.0, 0.0, 0);
     }

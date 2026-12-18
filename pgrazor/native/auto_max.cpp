@@ -488,7 +488,7 @@ void step_travel(const Permission &p,int64_t now){
    if(session.message!="Arriving at the Power Spot")status("arrived","Arriving at the Power Spot");return;
   }
   if(session.command.walk&&vgp_busy()&&now-session.close_ms<kVgpFinishMs){
-   if(session.message!="Waiting for VGP+ to finish")status("arrived","Waiting for VGP+ to finish");return;
+   if(session.message!="Waiting for Autopilot to finish")status("arrived","Waiting for Autopilot to finish");return;
   }
   session.vgp_closed=true;
  }
@@ -647,6 +647,7 @@ void step_lobby(const Permission &p,int64_t now){
  }
 }
 void step_leave(const Permission &p,int64_t now){
+ if(now-session.stage_ms>kLeaveTimeoutMs){finish("error","Stopped: could not leave the Power Spot screens; check the game");return;}
  // A confirmation the game asks after Back (for example "leave the lobby?") is answered with its OK.
  std::string title;
  if(Root m=open_modal(&title)){
@@ -661,7 +662,6 @@ void step_leave(const Permission &p,int64_t now){
   if(session.finish_after_leave){finish("stopped",session.leave_message);return;}
   next(now,session.leave_message);return;
  }
- if(now-session.stage_ms>kLeaveTimeoutMs){finish("error","Stopped: could not leave the Power Spot screens; check the game");}
 }
 void step_battle(int64_t now){
  if(resolve_screen()){enter(Stage::Resolve,now);return;}

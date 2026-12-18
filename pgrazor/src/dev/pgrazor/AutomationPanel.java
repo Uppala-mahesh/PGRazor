@@ -77,6 +77,8 @@ public final class AutomationPanel {
             StampRally::running,StampRally::status,StampRallyDialog::show),
         new Task("Exploring","auto-incense.png",false,true,"Daily Incense Session","Walks a straight line while Daily Adventure Incense is active",
             OneShotAutomation::incenseRunning,OneShotAutomation::incenseStatus,AutomationPanel::showIncense,Display.INCENSE),
+        new Task("Gyms, Friends & Pokémon","gym.png",false,false,"My gym defenders","Time in gym, coins and battle requests",
+            ()->false,()->"",DefenderPanel::show),
         new Task("Gyms, Friends & Pokémon","auto-gym-feed.png",false,false,"Remote Gym Feeding","Feeds the gyms you defend with surplus berries",
             OneShotAutomation::remoteFeedRunning,OneShotAutomation::remoteFeedStatus,AutomationPanel::showRemoteFeed),
         new Task("Gyms, Friends & Pokémon","auto-gifts.png",false,false,"Send & Open Gifts","Sends gifts to friends, then opens the ones you received",
@@ -265,7 +267,7 @@ public final class AutomationPanel {
         TextView description = new TextView(ui);
         description.setText("Activate Daily Adventure Incense in the game first. This steers a straight line at 10.5 km/h "
             + "for up to 15 minutes, or 30 when an event doubles the incense. Stop any time. "
-            + "Galarian birds open automatically for you to handle. Walking and VGP stop. Move the joystick to resume idle walking.");
+            + "Galarian birds open automatically for you to handle. Walking and Autopilot stop. Move the joystick to resume idle walking.");
         body.addView(description);
         TextView headingLabel = new TextView(ui); headingLabel.setText("Heading (0–359°)"); body.addView(headingLabel);
         EditText headingInput = new EditText(ui); headingInput.setSingleLine(true);

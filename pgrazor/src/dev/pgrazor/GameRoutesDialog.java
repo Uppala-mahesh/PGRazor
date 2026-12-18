@@ -62,6 +62,17 @@ public final class GameRoutesDialog {
         TextView nearby = label(ctx, "", 13);
         nearby.setPadding(0, MapTheme.dp(ctx, 8), 0, MapTheme.dp(ctx, 4));
         layout.addView(nearby);
+        TextView history = label(ctx, "", 13);
+        history.setPadding(0, MapTheme.dp(ctx, 8), 0, MapTheme.dp(ctx, 4));
+        layout.addView(history);
+
+        TextView cells = label(ctx, "", 13);
+        cells.setPadding(0, MapTheme.dp(ctx, 4), 0, MapTheme.dp(ctx, 4));
+        layout.addView(cells);
+        Button cellButton = new Button(ctx);
+        cellButton.setText("I collected a Zygarde Cell");
+        cellButton.setTextSize(13);
+        layout.addView(cellButton);
 
         AlertDialog dialog = new AlertDialog.Builder(ctx)
             .setTitle("Walk Routes")
@@ -71,7 +82,7 @@ public final class GameRoutesDialog {
             .setPositiveButton("Start walking routes", null)
             .create();
 
-        Controller controller = new Controller(activity, dialog, countField, status, nearby);
+        Controller controller = new Controller(activity, dialog, countField, status, nearby, history, cells, cellButton);
         DialogLifecycle.bind(activity, dialog, controller::close);
         dialog.setOnShowListener(d -> { MapTheme.style(layout); MapTheme.styleButtons(dialog); controller.attach(); });
         dialog.show();
@@ -80,18 +91,26 @@ public final class GameRoutesDialog {
 
     private static final class Controller {
         private final Activity activity; private final AlertDialog dialog;
-        private final EditText countField; private final TextView status, nearby;
+        private final EditText countField; private final TextView status, nearby, history, cells;
+        private final Button cellButton;
         private final Handler main = new Handler(Looper.getMainLooper());
         private final Runnable poll = this::poll;
         private boolean closed;
 
-        Controller(Activity a, AlertDialog d, EditText countField, TextView status, TextView nearby) {
-            this.activity = a; this.dialog = d; this.countField = countField; this.status = status; this.nearby = nearby;
+        Controller(Activity a, AlertDialog d, EditText countField, TextView status, TextView nearby, TextView history,
+                   TextView cells, Button cellButton) {
+            this.activity = a; this.dialog = d; this.countField = countField; this.status = status; this.nearby = nearby; this.history = history;
+            this.cells = cells; this.cellButton = cellButton;
         }
 
         void attach() {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> start());
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> stop());
+            cellButton.setOnClickListener(v -> {
+                DailyCellsStore.confirmCell();
+                Toast.makeText(activity, "Zygarde Cell recorded for today.", Toast.LENGTH_SHORT).show();
+                poll();
+            });
             poll();
         }
 
@@ -104,6 +123,8 @@ public final class GameRoutesDialog {
             status.setText((ready ? Control.gameRoutesStatus() : "Waiting for Route support…")
                 +(reward.isEmpty()?"":"\nLast rewards received: "+reward));
             nearby.setText(describeNearby(Control.gameRoutesSnapshot()));
+            history.setText(describeHistory());
+            cells.setText(DailyCellsStore.todayLine());
             Button start = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
             if (start != null) start.setEnabled(ready && !running);
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setEnabled(running);
@@ -137,6 +158,20 @@ public final class GameRoutesDialog {
             main.removeCallbacksAndMessages(null);
             Control.setGameRoutesPlanning(false);
         }
+    }
+
+    /** Newest recorded runs first; incomplete runs are kept and labelled, never dropped. */
+    private static String describeHistory() {
+        java.util.List<RoutePerformance.Entry> runs = RoutePerformanceStore.entries();
+        if (runs.isEmpty()) return "No recorded route runs yet. A run is recorded here when it stops.";
+        StringBuilder out = new StringBuilder("Recent route runs (measured from the game's counters):");
+        java.text.SimpleDateFormat day = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US);
+        for (int i = runs.size() - 1, shown = 0; i >= 0 && shown < 5; i--, shown++) {
+            RoutePerformance.Entry e = runs.get(i);
+            out.append("\n").append(day.format(new java.util.Date(e.endedAtMs))).append(" · ").append(RoutePerformance.summary(e));
+        }
+        if (runs.size() > 5) out.append("\n… ").append(runs.size() - 5).append(" earlier run(s)");
+        return out.toString();
     }
 
     /** Reads the native snapshot into a short, readable nearby list; never throws on bad data. */
