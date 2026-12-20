@@ -3,7 +3,6 @@ package dev.pgrazor;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import org.json.JSONArray;
@@ -56,9 +55,10 @@ final class Hunt {
         }
 
         boolean accept(int index,int count,boolean done,JSONArray rows){
+            // A final done chunk may carry only tags; an empty part chunk is invalid.
             if(captured!=0||index!=next||count<1||count>MAX_STOCK||index>=count||
                next!=0&&count!=parts||done!=(index+1==count)||rows==null||
-               rows.length()==0||rows.length()>MAX_STOCK-total)return false;
+               rows.length()==0&&!done||rows.length()>MAX_STOCK-total)return false;
             parts=count;
             for(int i=0;i<rows.length();i++){
                 JSONObject row=rows.optJSONObject(i);
@@ -161,85 +161,61 @@ final class Hunt {
     }
 
     static final class Alerts {
-        private static final long ALIAS_MS=10*60*1000L;
-        private final LinkedHashMap<String,Long> seen=new LinkedHashMap<>();
-        private final LinkedHashMap<String,Long> feedAliases=new LinkedHashMap<>();
-        private final LinkedHashMap<String,Long> feedIdAliases=new LinkedHashMap<>();
-        private final LinkedHashMap<String,Long> loadedAliases=new LinkedHashMap<>();
+        /** How long two sources may pair by place: a later spawn on the same spot alerts again. */
+        private static final long PLACE_MS=10*60*1000L;
+        /** One alert already raised: its identity and place, until the spawn ends. */
+        private static final class Sighting {
+            private final int dex;
+            private final double lat,lon;
+            private final long since;
+            private String id;
+            private boolean game;
+            private long until;
+            Sighting(int dex,double lat,double lon,String id,boolean game,long since,long until){
+                this.dex=dex; this.lat=lat; this.lon=lon; this.id=id; this.game=game;
+                this.since=since; this.until=until;
+            }
+            /** One spawn already alerted: equal id, or the same species and place inside the pairing window. */
+            boolean same(String id,boolean game,NearbyItem item,long now){
+                if(this.id!=null&&id!=null){
+                    if(this.id.equals(id))return true;
+                    // The game numbers every spawn on its own, so two ids it gave are two sightings.
+                    if(this.game&&game)return false;
+                }
+                if(dex!=item.dexId()||now-since>PLACE_MS)return false;
+                return NearbyData.distanceMeters(lat,lon,item.lat,item.lon)<=NearbyMerger.MATCH_METERS;
+            }
+            /** Feeds and the game use different id spaces; keep a game id once the spawn is loaded. */
+            void merge(String id,boolean game,long end){
+                if(id!=null&&(this.id==null||game&&!this.game)){this.id=id;this.game=game;}
+                until=Math.max(until,end);
+            }
+        }
+        private final ArrayList<Sighting> seen=new ArrayList<>();
         private long next;
-        void clear(){seen.clear();feedAliases.clear();feedIdAliases.clear();loadedAliases.clear();next=0;}
+        void clear(){seen.clear();next=0;}
         int count(){return seen.size();}
         List<NearbyItem> fresh(List<NearbyItem> items,long now,boolean ready){
             List<NearbyItem> fresh=new ArrayList<>();
             if(now<next)return fresh;
+            for(int i=seen.size()-1;i>=0;i--)if(seen.get(i).until<=now)seen.remove(i);
             for(NearbyItem item:items){
                 if(!item.isPokemon()||item.row!=null&&!ready)continue;
                 long end=item.endsAt(now);
                 if(end>0&&end<=now)continue;
-                boolean feed=item.row==null;
-                String id=feed?item.feed.encounterId:item.row.base.encounterId;
-                boolean anonymous=id==null||id.isEmpty();
-                String spatial=item.dexId()+"@"+Math.round(item.lat*100000)+","+Math.round(item.lon*100000);
-                String key=id!=null&&!id.isEmpty()?"e:"+id:(feed?"s:":"l:")+spatial;
-                Long previous=seen.get(key);
-                if(previous!=null&&previous>now)continue;
-                // A feed and the loaded encounter it becomes may carry different keys, and either can
-                // arrive first. Suppress the transition once, then remember the loaded key.
-                if(feed){
-                    if(anonymous){
-                        String alias=nearAlias(loadedAliases,item.dexId(),item.lat,item.lon,now);
-                        if(alias!=null){loadedAliases.remove(alias);remember(key,end);continue;}
-                    }
-                }else{
-                    String alias=nearAlias(feedAliases,item.dexId(),item.lat,item.lon,now);
-                    if(alias!=null){feedAliases.remove(alias);remember(key,end);continue;}
-                    if(anonymous){
-                        alias=nearAlias(feedIdAliases,item.dexId(),item.lat,item.lon,now);
-                        if(alias!=null){feedIdAliases.remove(alias);remember(key,end);continue;}
-                    }
-                }
-                remember(key,end);
-                // A feed with a trusted ID is only paired with an ID-less loaded row; a loaded row
-                // with a different trusted ID is never merged by position.
-                if(feed)putAlias(anonymous?feedAliases:feedIdAliases,spatial,aliasUntil(end,now),now);
-                else putAlias(loadedAliases,spatial,aliasUntil(end,now),now);
+                String id=item.row!=null?item.row.base.encounterId:item.feed.encounterId;
+                if(id!=null&&id.isEmpty())id=null;
+                boolean game=item.row!=null;
+                long until=end>0?end:Long.MAX_VALUE;
+                Sighting known=null;
+                for(Sighting sighting:seen)if(sighting.same(id,game,item,now)){known=sighting;break;}
+                if(known!=null){known.merge(id,game,until);continue;}
+                if(seen.size()>=MAX_ALERTS)seen.remove(0);
+                seen.add(new Sighting(item.dexId(),item.lat,item.lon,id,game,now,until));
                 fresh.add(item);
             }
             if(!fresh.isEmpty())next=now+QUIET_MS;
             return fresh;
-        }
-        private void remember(String key,long end){
-            if(seen.size()>=MAX_ALERTS)seen.remove(seen.keySet().iterator().next());
-            seen.put(key,end>0?end:Long.MAX_VALUE);
-        }
-        private static long aliasUntil(long end,long now){return Math.min(end>0?end:now+ALIAS_MS,now+ALIAS_MS);}
-        private static void putAlias(LinkedHashMap<String,Long> aliases,String spatial,long until,long now){
-            if(aliases.size()>=MAX_ALERTS){
-                java.util.Iterator<java.util.Map.Entry<String,Long>> it=aliases.entrySet().iterator();
-                while(it.hasNext()){
-                    if(it.next().getValue()<=now)it.remove();
-                }
-            }
-            if(aliases.size()>=MAX_ALERTS)aliases.remove(aliases.keySet().iterator().next());
-            aliases.put(spatial,until);
-        }
-        /** A feed without an encounter ID may report the same spawn within the merger's position tolerance. */
-        private static String nearAlias(LinkedHashMap<String,Long> aliases,int species,double lat,double lon,long now){
-            java.util.Iterator<java.util.Map.Entry<String,Long>> it=aliases.entrySet().iterator();
-            while(it.hasNext()){
-                java.util.Map.Entry<String,Long> entry=it.next();
-                if(entry.getValue()<=now){it.remove();continue;}
-                String alias=entry.getKey();
-                int at=alias.indexOf('@'),comma=alias.indexOf(',',at+1);
-                if(at<0||comma<0)continue;
-                try{
-                    int dex=Integer.parseInt(alias.substring(0,at));
-                    double alat=Long.parseLong(alias.substring(at+1,comma))/100000.0;
-                    double alon=Long.parseLong(alias.substring(comma+1))/100000.0;
-                    if(dex==species&&NearbyData.distanceMeters(lat,lon,alat,alon)<=NearbyMerger.MATCH_METERS)return alias;
-                }catch(NumberFormatException ignored){}
-            }
-            return null;
         }
     }
 }
