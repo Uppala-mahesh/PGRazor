@@ -36,6 +36,7 @@ public final class PokemonDumpSettings {
     private static Hunt.Inventory reading;
     private static volatile Hunt.Inventory inventory;
     private static volatile String owner="";
+    private static String exportOwner="";
     private static String problem="";
 
     static Hunt.Inventory inventory(){
@@ -62,10 +63,15 @@ public final class PokemonDumpSettings {
         if(!Control.nearbyLive()){toast(app,"Return to the game map to read storage.");return;}
         synchronized(LOCK){
             expireLocked(System.currentTimeMillis());
-            if(token!=0){toast(app,"A storage read is already running.");return;}
             String id=AccountProfiles.currentId();
             if(id==null||id.isEmpty()){toast(app,"Waiting for the active profile.");return;}
-            if(!owner.equals(id))inventory=null;
+            boolean sameOwner=owner.equals(id);
+            if(!sameOwner){inventory=null;problem="";owner=id;}
+            if(token!=0){
+                boolean mine=reading!=null?sameOwner:exportOwner.equals(id);
+                if(!mine)clearLocked();
+                else{toast(app,"A storage read is already running.");return;}
+            }
             owner=id;problem="";reading=new Hunt.Inventory();
             token=++nextToken;startedAt=System.currentTimeMillis();
         }
@@ -87,12 +93,22 @@ public final class PokemonDumpSettings {
     public static void request(Context app) {
         long now = System.currentTimeMillis();
         synchronized (LOCK) {
-            if (token != 0 && now - startedAt < TIMEOUT_MS) {
-                toast(app, "An export is already running.");
+            expireLocked(now);
+            String id = AccountProfiles.currentId();
+            if (id == null || id.isEmpty()) {
+                toast(app, "Waiting for the active profile.");
                 return;
             }
-            clearLocked();
+            if (token != 0) {
+                boolean mine = reading != null ? owner.equals(id) : exportOwner.equals(id);
+                if (mine && now - startedAt < TIMEOUT_MS) {
+                    toast(app, "An export is already running.");
+                    return;
+                }
+                clearLocked();
+            }
             context = app.getApplicationContext();
+            exportOwner = id;
             token = ++nextToken;
             startedAt = now;
         }
@@ -125,6 +141,11 @@ public final class PokemonDumpSettings {
                     return;
                 }
                 app = context;
+                if (!currentProfile(exportOwner)) {
+                    clearLocked();
+                    if (app != null) toast(app, "Export failed: account changed.");
+                    return;
+                }
                 if ("error".equals(phase)) {
                     clearLocked();
                     if (app != null) toast(app, "Export failed: " + event.optString("message", "unknown error"));
@@ -145,6 +166,11 @@ public final class PokemonDumpSettings {
             String tagsProblem = tags != null ? null : event.optString("tagsError", "the game sent no tag list");
             synchronized (LOCK) {
                 if (token == 0 || eventToken != token) return;
+                if (!currentProfile(exportOwner)) {
+                    clearLocked();
+                    toast(app, "Export failed: account changed.");
+                    return;
+                }
                 if (count < 1 || index != expectedIndex || index >= count || ("done".equals(phase) && index + 1 != count)) {
                     clearLocked();
                     toast(app, "Export failed: incomplete export data.");
@@ -174,9 +200,15 @@ public final class PokemonDumpSettings {
         }
     }
 
+    private static boolean currentProfile(String expected) {
+        String id = AccountProfiles.currentId();
+        return id != null && !id.isEmpty() && id.equals(expected);
+    }
+
     private static void clearLocked() {
         reading=null;
         token = 0; startedAt = 0; expectedIndex = 0; allNamed = true;
+        exportOwner="";
         accumulated.clear();
         context = null;
     }

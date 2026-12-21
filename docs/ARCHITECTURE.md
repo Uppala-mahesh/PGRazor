@@ -92,7 +92,7 @@ The map view owns projection, gestures, routes and selection. `MapTileSource` ow
 | Feed parsing/filtering, smart hunt rules, storage aggregation, alert deduplication and settings backup rules | `test/test_live_feed_java.py` |
 | Saved tour matching, progress filters, GPX subsets and failed writes | `test/test_stamp_rally_java.py` |
 | Walk recording, GPX parsing, validation, named draft recovery, round-trips and saved route storage | `test/test_gpx_java.py` |
-| Owned-Pokemon export rows, JSON fields, tag list and PvPoke CSV | `test/test_pokemon_dump_java.py` |
+| Owned-Pokemon export rows, JSON fields, tag list and PvPoke CSV; storage-read/export profile, file and timeout boundaries | `test/test_pokemon_dump_java.py`, `test/test_pokemon_dump_settings_java.py` |
 | Manifest, packaging, release assembly, private input, script bundles | Remaining `test/test_*.py` files |
 | Runtime behavior and bridge fixtures | Every `test/*-test.cjs` file |
 | Android compilation and saved-place validation | Full `build.py` (also run by CI) |

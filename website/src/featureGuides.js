@@ -734,7 +734,7 @@ export const featureGuides = [
     where: 'Quick Menu > Feeds > Nearby.',
     steps: [
       'Unreleased · Open Hunt, choose your species and select the conditions each sighting must meet. Start hunt filters Nearby, its overlay and walk planning. Tap Hunt again to end it.',
-      'For collection comparisons, tap Read storage while the game map is open. View collection lists your saved targets and stored species. This local snapshot excludes eggs. Read it again after catching or transferring.',
+      'For collection comparisons, tap Read storage while the game map is open. View collection lists your saved targets and stored species. This local snapshot excludes eggs. Read it again after catching or transferring. A storage read or owned Pokémon export stays with the active profile: switching profiles discards an unfinished one without writing files.',
       'Missing shiny finds species without a known shiny in storage. For a confirmed shiny sighting, also enable Shiny confirmed in my encounter. Unknown traits do not match. IV comparisons require all three stats and compare the total across forms of the same species.',
       'Enable alerts for new matches while Nearby or its overlay is open. Each sighting alerts once, even when several feeds report it or the game later loads the same spawn. Search only changes the list. To hunt zero IVs, first change Minimum IV to Any in Filters.',
       'Hunt settings and an optional catch goal are saved per profile. Closing Nearby pauses hunting and keeps the saved preset; choose End hunt in Hunt to clear it. The goal counts confirmed catches from the game counters since the hunt began, reported separately from encounters. If measurement history is shorter than the hunt, the count is labelled a lower bound.',
