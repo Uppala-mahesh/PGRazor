@@ -57,6 +57,23 @@ class LiveFeedJavaTests(unittest.TestCase):
         self.assertEqual(count('SettingsBackupRules.java'), count('Control.java'))
         self.assertEqual(len(ids) - 1, count('Control.java'))
 
+    def test_closing_nearby_keeps_saved_hunt_preset(self):
+        """release() may pause the live hunt, but must not overwrite the saved per-profile preset."""
+        source = lambda name: (ROOT / 'src/dev/pgrazor' / name).read_text(encoding='utf-8')
+        feeds = source('NearbyFeeds.java')
+        release = re.search(r'void release\(\)\s*\{(.*?)\n    \}', feeds, re.S).group(1)
+        suspend = re.search(r'void suspendHunt\(\)\s*\{(.*?)\n    \}', feeds, re.S).group(1)
+        self.assertNotIn('hunt(0)', release)
+        self.assertNotIn('prefs()', release)
+        self.assertIn('suspendHunt()', release)
+        self.assertIn('Control.nearbyHunt=0', suspend)
+        self.assertIn('alerts.clear()', suspend)
+        self.assertIn('huntStartedAt=0', suspend)
+        self.assertNotIn('KEY_HUNT', suspend)
+        self.assertNotIn('prefs()', suspend)
+        self.assertIn('void hunt(int rules)', feeds)
+        self.assertIn('prefs().edit().putInt(KEY_HUNT,rules).apply()', feeds)
+
     def test_nearby(self):
         """Nearby model, merger, fixture and iFlowGo parsers, controller; offline, fake clock, no network."""
         sdk = Path(os.environ.get('ANDROID_HOME', str(Path(os.environ.get('LOCALAPPDATA', str(Path.home()))) / 'Android/Sdk')))

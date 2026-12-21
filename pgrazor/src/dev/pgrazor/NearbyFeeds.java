@@ -61,6 +61,12 @@ final class NearbyFeeds {
         prefs().edit().putInt(KEY_HUNT,rules).apply();
         huntStartedAt=rules!=0?System.currentTimeMillis():0;
     }
+    /** Stops the live hunt when Nearby closes without overwriting the saved per-profile preset. */
+    private void suspendHunt(){
+        Control.nearbyHunt=0;
+        alerts.clear();
+        huntStartedAt=0;
+    }
     long huntStartedAt(){return huntStartedAt;}
     int huntGoal(){return Hunt.sanitizeGoal(readInt(KEY_HUNT_GOAL,0));}
     void setHuntGoal(int goal){prefs().edit().putInt(KEY_HUNT_GOAL,Hunt.sanitizeGoal(goal)).apply();}
@@ -259,7 +265,7 @@ final class NearbyFeeds {
     /** Nobody shows Nearby any more (the list closed and the overlay is off): stop at once instead of waiting for the lease. */
     void release() {
         if (overlay() != OVERLAY_OFF) return;
-        hunt(0);
+        suspendHunt();
         focused = false;
         for (Feed f : feeds) f.stop();
         Control.nearby.close();
