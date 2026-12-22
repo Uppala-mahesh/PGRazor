@@ -53,6 +53,9 @@ public final class PokemonDumpSettingsTest {
         scanProfileSwitchStartsNewRead();
         profileSwitchDoesNotBlockOtherOperations();
         scanFailedRefreshKeepsNoSnapshot();
+        sameProfileFailedRefreshLabelsPreviousSnapshot();
+        sameProfileTimeoutLabelsPreviousSnapshot();
+        snapshotLabelsMarkPreviousRefresh();
         exportWritesForActiveProfile();
         exportRejectsProfileSwitch();
         exportRejectsMissingProfileAndErrors();
@@ -176,6 +179,79 @@ public final class PokemonDumpSettingsTest {
         expect(PokemonDumpSettings.inventory() == null, "a failed scan leaves the new profile without a snapshot");
         AccountProfiles.id = "A";
         expect(PokemonDumpSettings.inventory() == null, "the old profile snapshot does not reappear after a failed refresh");
+    }
+
+    private static void sameProfileFailedRefreshLabelsPreviousSnapshot() {
+        clear();
+        PokemonDumpSettings.scan(APP);
+        long first = armedToken();
+        PokemonDumpSettings.publish(chunk(first, "done", 0, 1, row(25, 100)));
+        Hunt.Inventory snapshot = PokemonDumpSettings.inventory();
+        expect(snapshot != null && !PokemonDumpSettings.snapshotStale(), "a completed read is current");
+        PokemonDumpSettings.scan(APP);
+        long refresh = armedToken();
+        expect(PokemonDumpSettings.inventory() == snapshot, "the previous snapshot stays available while refreshing");
+        expect(PokemonDumpSettings.snapshotStale(), "the old snapshot is marked previous during a refresh");
+        expect(PokemonDumpSettings.scanStatus().contains("Reading storage"), "the refresh progress is reported");
+        PokemonDumpSettings.publish(chunk(refresh, "part", 1, 2, row(1, 50)));
+        expect(PokemonDumpSettings.scanStatus().contains("verify the full storage list"), "the failed refresh reports an error");
+        expect(PokemonDumpSettings.inventory() == snapshot, "a failed refresh leaves the previous snapshot available");
+        expect(PokemonDumpSettings.snapshotStale(), "the kept snapshot is labelled previous after a failed refresh");
+        expect(Hunt.snapshotLine(snapshot, PokemonDumpSettings.snapshotStale(), System.currentTimeMillis())
+            .startsWith("Previous snapshot · "), "the status line marks the previous snapshot");
+        PokemonDumpSettings.publish(chunk(refresh, "done", 0, 1, row(1, 50)));
+        expect(PokemonDumpSettings.inventory() == snapshot, "a late chunk for the failed refresh is ignored");
+        expect(AndroidStubs.writes.isEmpty() && AndroidStubs.deletes.isEmpty(), "a failed refresh writes no files");
+        PokemonDumpSettings.scan(APP);
+        long retry = armedToken();
+        PokemonDumpSettings.publish(chunk(retry, "done", 0, 1, row(1, 50)));
+        Hunt.Inventory fresh = PokemonDumpSettings.inventory();
+        expect(fresh != null && fresh != snapshot && fresh.get(1) != null && fresh.get(25) == null,
+            "a completed refresh replaces the previous snapshot");
+        expect(!PokemonDumpSettings.snapshotStale(), "the replaced snapshot is current again");
+        expect(PokemonDumpSettings.scanStatus().isEmpty(), "scan status clears after the retry completes");
+    }
+
+    private static void sameProfileTimeoutLabelsPreviousSnapshot() throws Exception {
+        clear();
+        PokemonDumpSettings.scan(APP);
+        long first = armedToken();
+        PokemonDumpSettings.publish(chunk(first, "done", 0, 1, row(25, 100)));
+        Hunt.Inventory snapshot = PokemonDumpSettings.inventory();
+        PokemonDumpSettings.scan(APP);
+        long refresh = armedToken();
+        setStartedAt(System.currentTimeMillis() - 60001L);
+        expect(PokemonDumpSettings.scanStatus().contains("timed out"), "the timed-out refresh reports a timeout");
+        expect(PokemonDumpSettings.inventory() == snapshot, "a timed-out refresh keeps the previous snapshot available");
+        expect(PokemonDumpSettings.snapshotStale(), "the kept snapshot is labelled previous after a timeout");
+        expect(PokemonDumpSettings.config().isEmpty(), "the timed-out refresh is disarmed");
+        PokemonDumpSettings.publish(chunk(refresh, "done", 0, 1, row(1, 50)));
+        expect(PokemonDumpSettings.inventory() == snapshot, "a late chunk after a timeout is ignored");
+        PokemonDumpSettings.scan(APP);
+        long retry = armedToken();
+        PokemonDumpSettings.publish(chunk(retry, "done", 0, 1, row(1, 50)));
+        expect(PokemonDumpSettings.inventory() != snapshot, "a scan after a timeout replaces the snapshot");
+        expect(!PokemonDumpSettings.snapshotStale(), "the snapshot after a timeout retry is current");
+    }
+
+    private static void snapshotLabelsMarkPreviousRefresh() {
+        long now = 10_000_000L;
+        Hunt.Inventory bag = new Hunt.Inventory();
+        bag.total = 3;
+        bag.shiny = 1;
+        bag.perfect = 1;
+        bag.captured = now - 5 * 60_000L;
+        expect("5 minutes ago".equals(Hunt.snapshotAge(bag.captured, now)), "age shows elapsed minutes");
+        expect("just now".equals(Hunt.snapshotAge(now - 20_000L, now)), "recent captures read as just now");
+        expect("3 stored · 0 species · 5 minutes ago".equals(Hunt.snapshotLine(bag, false, now)),
+            "a current snapshot line has no previous label");
+        expect("Previous snapshot · 3 stored · 0 species · 5 minutes ago".equals(Hunt.snapshotLine(bag, true, now)),
+            "a stale snapshot line is marked previous");
+        String header = Hunt.collectionSnapshotLine(bag, true, now);
+        expect(header.contains("Previous snapshot captured 5 minutes ago — latest refresh incomplete.") &&
+            header.contains("3 stored · 1 shiny · 1 perfect"), "collection header marks the previous snapshot");
+        expect(Hunt.collectionSnapshotLine(bag, false, now).startsWith("Snapshot captured 5 minutes ago."),
+            "collection header labels a current snapshot");
     }
 
     private static void exportWritesForActiveProfile() {

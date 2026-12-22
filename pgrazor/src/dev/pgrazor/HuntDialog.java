@@ -62,7 +62,8 @@ final class HuntDialog {
         scan.setOnClickListener(v->{if(sameProfile()){PokemonDumpSettings.scan(activity);refresh();}});
         browse.setOnClickListener(v->{
             Hunt.Inventory bag=PokemonDumpSettings.inventory();
-            if(bag!=null&&sameProfile())CollectionDialog.show(ui,feeds,children,bag,targets);
+            boolean stale=PokemonDumpSettings.snapshotStale();
+            if(bag!=null&&sameProfile())CollectionDialog.show(ui,feeds,children,bag,targets,stale);
         });
         Button history=button("Encounter history");
         body.addView(history,-1,-2);
@@ -122,12 +123,11 @@ final class HuntDialog {
         if(!sameProfile()){dialog.dismiss();return;}
         String message=PokemonDumpSettings.scanStatus();
         Hunt.Inventory bag=PokemonDumpSettings.inventory();
+        boolean stale=PokemonDumpSettings.snapshotStale();
         browse.setEnabled(bag!=null);
         if(bag!=null){
-            String time=System.currentTimeMillis()-bag.captured<60000?"just now":
-                android.text.format.DateUtils.getRelativeTimeSpanString(bag.captured,System.currentTimeMillis(),
-                android.text.format.DateUtils.MINUTE_IN_MILLIS).toString();
-            message=(message.isEmpty()?"":message+"\n")+bag.total+" stored · "+bag.size()+" species · "+time;
+            String snapshot=Hunt.snapshotLine(bag,stale,System.currentTimeMillis());
+            message=(message.isEmpty()?"":message+"\n")+snapshot;
         }
         long started=feeds.huntStartedAt();
         if(started>0){

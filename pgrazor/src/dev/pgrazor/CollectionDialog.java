@@ -29,11 +29,11 @@ final class CollectionDialog extends BaseAdapter {
     private final CheckBox targets;
     private final EditText query;
 
-    static void show(Context ui,NearbyFeeds feeds,List<AlertDialog> children,Hunt.Inventory bag,String ids){
-        new CollectionDialog(ui,feeds,bag,ids,children);
+    static void show(Context ui,NearbyFeeds feeds,List<AlertDialog> children,Hunt.Inventory bag,String ids,boolean stale){
+        new CollectionDialog(ui,feeds,bag,ids,children,stale);
     }
 
-    private CollectionDialog(Context ui,NearbyFeeds feeds,Hunt.Inventory bag,String ids,List<AlertDialog> children){
+    private CollectionDialog(Context ui,NearbyFeeds feeds,Hunt.Inventory bag,String ids,List<AlertDialog> children,boolean stale){
         this.ui=ui;this.feeds=feeds;this.bag=bag;
         if(!ids.isEmpty())for(String id:ids.split(","))try{wanted.add(Integer.parseInt(id));}catch(NumberFormatException ignored){}
         TreeSet<Integer> union=new TreeSet<>(bag.ids());union.addAll(wanted);
@@ -41,7 +41,8 @@ final class CollectionDialog extends BaseAdapter {
         Collections.sort(all,(a,b)->Boolean.compare(bag.get(a)!=null,bag.get(b)!=null));
         LinearLayout panel=new LinearLayout(ui);panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(16),dp(8),dp(16),dp(8));
-        panel.addView(SettingsUi.caption(ui,bag.total+" stored · "+bag.shiny+" shiny · "+bag.perfect+" perfect\nCounts include known traits only. This snapshot excludes eggs."));
+        panel.addView(SettingsUi.caption(ui,Hunt.collectionSnapshotLine(bag,stale,System.currentTimeMillis())
+            +"\nCounts include known traits only. This snapshot excludes eggs."));
         query=new EditText(ui);query.setHint("Species or # number");query.setSingleLine(true);
         query.setPadding(dp(12),0,dp(12),0);panel.addView(query,-1,dp(48));
         targets=new CheckBox(ui);targets.setText("Saved targets only");targets.setVisibility(wanted.isEmpty()?View.GONE:View.VISIBLE);

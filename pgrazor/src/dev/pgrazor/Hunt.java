@@ -135,6 +135,33 @@ final class Hunt {
         return goalText+partial+counts+" since this hunt began.";
     }
 
+    /** Short local age label for a completed storage snapshot. */
+    static String snapshotAge(long captured,long now){
+        if(captured<=0)return "unknown time";
+        long seconds=Math.max(0,(now-captured)/1000);
+        if(seconds<60)return "just now";
+        long minutes=seconds/60;
+        if(minutes<60)return minutes+(minutes==1?" minute ago":" minutes ago");
+        long hours=minutes/60;
+        if(hours<24)return hours+(hours==1?" hour ago":" hours ago");
+        long days=hours/24;
+        return days+(days==1?" day ago":" days ago");
+    }
+
+    /** Status line for the collection snapshot, marking it previous while a refresh is incomplete. */
+    static String snapshotLine(Inventory bag,boolean stale,long now){
+        String age=snapshotAge(bag.captured,now);
+        return (stale?"Previous snapshot · ":"")+bag.total+" stored · "+bag.size()+" species · "+age;
+    }
+
+    /** Header for the collection list, marking a previous snapshot while a refresh is incomplete. */
+    static String collectionSnapshotLine(Inventory bag,boolean stale,long now){
+        String age=snapshotAge(bag.captured,now);
+        return (stale?"Previous snapshot captured ":"Snapshot captured ")+age+
+            (stale?" — latest refresh incomplete.":".")+
+            "\n"+bag.total+" stored · "+bag.shiny+" shiny · "+bag.perfect+" perfect";
+    }
+
     static boolean matches(int rules,NearbyItem item,Inventory bag){
         if((rules&ACTIVE)==0)return true;
         if(!item.isPokemon()||item.dexId()<=0)return false;

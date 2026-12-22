@@ -40,8 +40,19 @@ public final class PokemonDumpSettings {
     private static String problem="";
 
     static Hunt.Inventory inventory(){
-        Hunt.Inventory snapshot=inventory;
-        return owner.equals(AccountProfiles.currentId())?snapshot:null;
+        synchronized(LOCK){
+            expireLocked(System.currentTimeMillis());
+            Hunt.Inventory snapshot=inventory;
+            return owner.equals(AccountProfiles.currentId())?snapshot:null;
+        }
+    }
+
+    /** True when an existing snapshot belongs to the active profile but the latest read was unfinished or failed. */
+    static boolean snapshotStale(){
+        synchronized(LOCK){
+            expireLocked(System.currentTimeMillis());
+            return inventory!=null&&owner.equals(AccountProfiles.currentId())&&(reading!=null||!problem.isEmpty());
+        }
     }
 
     static String scanStatus(){
