@@ -6,6 +6,7 @@
 
 - **Buddy Emotion Engine** adds an optional **Background buddy battles** switch (off by default).
 - **EZ Button Dailies** adds **Battle hearts (background)** under **Buddy hearts** and **Fast background training** under **Team Leader training** (both off by default).
+- **Invert shown** in the species pickers swaps ticked and unticked Pokémon in the list, so you can tick the few you don't want and invert. Autopilot's **Catch only** list now holds every species.
 
 ### Improvements & fixes
 
