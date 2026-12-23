@@ -2,6 +2,8 @@ package dev.pgrazor;
 
 import android.app.AlertDialog;
 import android.content.Context;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.View;
@@ -16,33 +18,36 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.TreeSet;
 
 final class CollectionDialog extends BaseAdapter {
     private final Context ui;
     private final NearbyFeeds feeds;
-    private final Hunt.Inventory bag;
-    private final List<Integer> all;
+    private final String profile=AccountProfiles.currentId();
+    private final Handler handler=new Handler(Looper.getMainLooper());
+    private Hunt.Inventory bag;
+    private boolean stale;
+    private final List<Integer> all=new ArrayList<>();
     private final List<Integer> shown=new ArrayList<>();
     private final TreeSet<Integer> wanted=new TreeSet<>();
+    private final TextView header;
     private final TextView summary;
     private final CheckBox targets;
     private final EditText query;
+    private AlertDialog dialog;
 
     static void show(Context ui,NearbyFeeds feeds,List<AlertDialog> children,Hunt.Inventory bag,String ids,boolean stale){
         new CollectionDialog(ui,feeds,bag,ids,children,stale);
     }
 
     private CollectionDialog(Context ui,NearbyFeeds feeds,Hunt.Inventory bag,String ids,List<AlertDialog> children,boolean stale){
-        this.ui=ui;this.feeds=feeds;this.bag=bag;
+        this.ui=ui;this.feeds=feeds;this.bag=bag;this.stale=stale;
         if(!ids.isEmpty())for(String id:ids.split(","))try{wanted.add(Integer.parseInt(id));}catch(NumberFormatException ignored){}
-        TreeSet<Integer> union=new TreeSet<>(bag.ids());union.addAll(wanted);
-        all=new ArrayList<>(union);
-        Collections.sort(all,(a,b)->Boolean.compare(bag.get(a)!=null,bag.get(b)!=null));
+        rebuild();
         LinearLayout panel=new LinearLayout(ui);panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(16),dp(8),dp(16),dp(8));
-        panel.addView(SettingsUi.caption(ui,Hunt.collectionSnapshotLine(bag,stale,System.currentTimeMillis())
-            +"\nCounts include known traits only. This snapshot excludes eggs."));
+        header=SettingsUi.caption(ui,snapshotHeader());panel.addView(header);
         query=new EditText(ui);query.setHint("Species or # number");query.setSingleLine(true);
         query.setPadding(dp(12),0,dp(12),0);panel.addView(query,-1,dp(48));
         targets=new CheckBox(ui);targets.setText("Saved targets only");targets.setVisibility(wanted.isEmpty()?View.GONE:View.VISIBLE);
@@ -55,12 +60,43 @@ final class CollectionDialog extends BaseAdapter {
             public void afterTextChanged(Editable text){filter();}
         });
         targets.setOnCheckedChangeListener((v,on)->filter());
-        AlertDialog dialog=new AlertDialog.Builder(ui).setTitle("Collection").setView(panel).setPositiveButton("Close",null).create();
+        dialog=new AlertDialog.Builder(ui).setTitle("Collection").setView(panel).setPositiveButton("Close",null).create();
+        dialog.setOnDismissListener(d->handler.removeCallbacksAndMessages(null));
         dialog.setOnShowListener(d->{
             MapTheme.fullScreen(dialog);MapTheme.style(panel);MapTheme.styleButtons(dialog);
-            query.setBackground(SettingsUi.fieldBackground(ui));filter();
+            query.setBackground(SettingsUi.fieldBackground(ui));filter();refresh();
         });
         NearbyDetails.track(children,dialog);dialog.show();
+    }
+
+    /** Rechecks the kept snapshot so an open list does not show last refresh's previous label or rows. */
+    private void refresh(){
+        handler.removeCallbacksAndMessages(null);
+        if(!Objects.equals(profile,AccountProfiles.currentId())){dismiss();return;}
+        Hunt.Inventory current=PokemonDumpSettings.inventory();
+        if(current==null){dismiss();return;}
+        boolean nowStale=PokemonDumpSettings.snapshotStale();
+        if(current!=bag||nowStale!=stale){
+            bag=current;stale=nowStale;rebuild();filter();
+        }
+        String text=snapshotHeader();
+        if(!text.contentEquals(header.getText()))header.setText(text);
+        handler.postDelayed(this::refresh,1000);
+    }
+
+    private String snapshotHeader(){
+        return Hunt.collectionSnapshotLine(bag,stale,System.currentTimeMillis())
+            +"\nCounts include known traits only. This snapshot excludes eggs.";
+    }
+
+    private void rebuild(){
+        TreeSet<Integer> union=new TreeSet<>(bag.ids());union.addAll(wanted);
+        all.clear();all.addAll(union);
+        Collections.sort(all,(a,b)->Boolean.compare(bag.get(a)!=null,bag.get(b)!=null));
+    }
+
+    private void dismiss(){
+        if(dialog!=null&&dialog.isShowing())dialog.dismiss();
     }
 
     private void filter(){
