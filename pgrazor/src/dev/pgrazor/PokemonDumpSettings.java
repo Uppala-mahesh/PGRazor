@@ -38,6 +38,8 @@ public final class PokemonDumpSettings {
     private static volatile String owner="";
     private static String exportOwner="";
     private static String problem="";
+    private static String observedProfile="";
+    private static boolean snapshotPrevious;
 
     static Hunt.Inventory inventory(){
         synchronized(LOCK){
@@ -47,11 +49,12 @@ public final class PokemonDumpSettings {
         }
     }
 
-    /** True when an existing snapshot belongs to the active profile but the latest read was unfinished or failed. */
+    /** True when an existing snapshot belongs to the active profile but the latest read was unfinished, failed or the profile changed since. */
     static boolean snapshotStale(){
         synchronized(LOCK){
             expireLocked(System.currentTimeMillis());
-            return inventory!=null&&owner.equals(AccountProfiles.currentId())&&(reading!=null||!problem.isEmpty());
+            return inventory!=null&&owner.equals(AccountProfiles.currentId())&&
+                (reading!=null||!problem.isEmpty()||snapshotPrevious);
         }
     }
 
@@ -63,7 +66,17 @@ public final class PokemonDumpSettings {
         }
     }
 
+    /** Keeps an earlier snapshot until the profile returns, but remembers that it predates a profile switch. */
+    private static void observeProfileLocked(){
+        String id=AccountProfiles.currentId();
+        if(id==null)id="";
+        if(observedProfile.equals(id))return;
+        if(inventory!=null&&!owner.equals(id))snapshotPrevious=true;
+        observedProfile=id;
+    }
+
     private static void expireLocked(long now){
+        observeProfileLocked();
         if(token!=0&&now-startedAt>=TIMEOUT_MS){
             if(reading!=null)problem="Storage read timed out. Try again on the map.";
             clearLocked();
@@ -77,7 +90,7 @@ public final class PokemonDumpSettings {
             String id=AccountProfiles.currentId();
             if(id==null||id.isEmpty()){toast(app,"Waiting for the active profile.");return;}
             boolean sameOwner=owner.equals(id);
-            if(!sameOwner){inventory=null;problem="";owner=id;}
+            if(!sameOwner){inventory=null;problem="";owner=id;snapshotPrevious=false;}
             if(token!=0){
                 boolean mine=reading!=null?sameOwner:exportOwner.equals(id);
                 if(!mine)clearLocked();
@@ -98,7 +111,7 @@ public final class PokemonDumpSettings {
     }
 
     public static void reset() {
-        synchronized (LOCK) { clearLocked(); inventory=null;owner="";problem=""; }
+        synchronized (LOCK) { clearLocked(); inventory=null;owner="";problem="";observedProfile="";snapshotPrevious=false; }
     }
 
     public static void request(Context app) {
@@ -148,7 +161,7 @@ public final class PokemonDumpSettings {
                         clearLocked();return;
                     }
                     startedAt=System.currentTimeMillis();
-                    if(done){reading.captured=startedAt;inventory=reading;clearLocked();}
+                    if(done){reading.captured=startedAt;inventory=reading;snapshotPrevious=false;clearLocked();}
                     return;
                 }
                 app = context;

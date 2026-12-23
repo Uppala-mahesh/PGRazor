@@ -55,6 +55,7 @@ public final class PokemonDumpSettingsTest {
         scanFailedRefreshKeepsNoSnapshot();
         sameProfileFailedRefreshLabelsPreviousSnapshot();
         sameProfileTimeoutLabelsPreviousSnapshot();
+        profileSwitchBackLabelsPreviousSnapshot();
         snapshotLabelsMarkPreviousRefresh();
         exportWritesForActiveProfile();
         exportRejectsProfileSwitch();
@@ -232,6 +233,39 @@ public final class PokemonDumpSettingsTest {
         PokemonDumpSettings.publish(chunk(retry, "done", 0, 1, row(1, 50)));
         expect(PokemonDumpSettings.inventory() != snapshot, "a scan after a timeout replaces the snapshot");
         expect(!PokemonDumpSettings.snapshotStale(), "the snapshot after a timeout retry is current");
+    }
+
+    private static void profileSwitchBackLabelsPreviousSnapshot() {
+        clear();
+        PokemonDumpSettings.scan(APP);
+        long first = armedToken();
+        PokemonDumpSettings.publish(chunk(first, "done", 0, 1, row(25, 100)));
+        Hunt.Inventory snapshot = PokemonDumpSettings.inventory();
+        expect(snapshot != null && !PokemonDumpSettings.snapshotStale(), "a completed read is current");
+        AccountProfiles.id = "B";
+        expect(PokemonDumpSettings.inventory() == null, "another profile cannot see the snapshot");
+        expect(!PokemonDumpSettings.snapshotStale(), "the other profile has no previous snapshot");
+        expect(PokemonDumpSettings.scanStatus().isEmpty(), "the other profile gets no scan status");
+        AccountProfiles.id = "A";
+        expect(PokemonDumpSettings.inventory() == snapshot,
+            "switching back without a new read keeps the earlier profile snapshot available");
+        expect(PokemonDumpSettings.snapshotStale(), "the kept snapshot is marked previous after switching profiles");
+        expect(PokemonDumpSettings.scanStatus().isEmpty(), "no refresh failure is reported for the kept snapshot");
+        expect(Hunt.snapshotLine(snapshot, PokemonDumpSettings.snapshotStale(), System.currentTimeMillis())
+            .startsWith("Previous snapshot · "), "the status line marks the switched-back snapshot previous");
+        expect(Hunt.collectionSnapshotLine(snapshot, PokemonDumpSettings.snapshotStale(), System.currentTimeMillis())
+            .startsWith("Previous snapshot captured "), "the collection header marks the switched-back snapshot previous");
+        PokemonDumpSettings.scan(APP);
+        long refresh = armedToken();
+        expect(PokemonDumpSettings.snapshotStale(), "a new read keeps the previous label while it runs");
+        PokemonDumpSettings.publish(chunk(refresh, "done", 0, 1, row(1, 50)));
+        Hunt.Inventory fresh = PokemonDumpSettings.inventory();
+        expect(fresh != null && fresh != snapshot && fresh.get(1) != null && fresh.get(25) == null,
+            "a completed read after returning replaces the previous snapshot");
+        expect(!PokemonDumpSettings.snapshotStale(), "the replaced snapshot is current again");
+        expect(PokemonDumpSettings.scanStatus().isEmpty(), "scan status clears after the new read");
+        expect(AndroidStubs.writes.isEmpty() && AndroidStubs.deletes.isEmpty(),
+            "switching profiles and reading storage writes no files");
     }
 
     private static void snapshotLabelsMarkPreviousRefresh() {
