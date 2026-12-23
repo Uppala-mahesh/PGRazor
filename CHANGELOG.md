@@ -12,6 +12,7 @@
 
 - **EZ Button Dailies** and the **Buddy Emotion Engine** now display awarded Stardust and items when a background training battle grants the daily reward.
 - **EZ Button Dailies** buddy cycling now reports unconfirmed heart categories separately instead of counting them as done, and **Settings backups** save and restore the new background battle options.
+- **Field research** encounters use Autopilot's standard ball, throw rating and curveball setting again instead of always throwing Excellent curveballs with Poké Balls.
 
 ## v0.3.33
 
