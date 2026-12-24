@@ -74,6 +74,30 @@ class LiveFeedJavaTests(unittest.TestCase):
         self.assertIn('void hunt(int rules)', feeds)
         self.assertIn('prefs().edit().putInt(KEY_HUNT,rules).apply()', feeds)
 
+    def test_smart_hunt_storage_rules_wait_for_a_current_snapshot(self):
+        """Nearby, details and Hunt dialogs must label or wait while the kept snapshot is previous."""
+        source = lambda name: (ROOT / 'src/dev/pgrazor' / name).read_text(encoding='utf-8')
+        feeds = source('NearbyFeeds.java')
+        expect = self.assertIn
+        expect('Hunt.matches(Control.nearbyHunt,item,PokemonDumpSettings.inventory(),PokemonDumpSettings.snapshotStale())', feeds)
+        expect('Hunt.usesStorage(Control.nearbyHunt)&&PokemonDumpSettings.snapshotStale()', feeds)
+        expect('blockedByPreviousStorage', feeds)
+        dialog = source('NearbyDialog.java')
+        expect('" · Storage previous"', dialog)
+        expect('Storage snapshot is previous. Open Hunt and tap Read storage.', dialog)
+        details = source('NearbyDetails.java')
+        expect('blockedByPreviousStorage(live)', details)
+        expect('Storage snapshot is previous, so storage rules can', details)
+        hunt = source('HuntDialog.java')
+        expect('PokemonDumpSettings.snapshotStale()){message("Read storage again: the snapshot is previous.");return;}', hunt)
+        expect('a Previous snapshot cannot confirm them', hunt)
+        collection = source('CollectionDialog.java')
+        expect('Absent from previous snapshot', collection)
+        expect('targets absent from previous snapshot', collection)
+        hunt_test = (ROOT / 'test/HuntTest.java').read_text(encoding='utf-8')
+        expect('stale snapshot confirms no storage rule', hunt_test)
+        expect('stale snapshot does not block non-storage rules', hunt_test)
+
     def test_nearby(self):
         """Nearby model, merger, fixture and iFlowGo parsers, controller; offline, fake clock, no network."""
         sdk = Path(os.environ.get('ANDROID_HOME', str(Path(os.environ.get('LOCALAPPDATA', str(Path.home()))) / 'Android/Sdk')))

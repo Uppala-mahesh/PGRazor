@@ -68,7 +68,7 @@ final class HuntDialog {
         Button history=button("Encounter history");
         body.addView(history,-1,-2);
         history.setOnClickListener(v->{if(sameProfile())EncounterHistoryDialog.show(ui,feeds,children);});
-        note("Read storage for a local snapshot. No files are exported. Read again after catching or transferring.");
+        note("Read storage for a local snapshot. No files are exported. Read again after catching or transferring. Storage rules wait for a current read; a Previous snapshot cannot confirm them.");
         rule(Hunt.MISSING,"Species absent from storage");
         rule(Hunt.MISSING_SHINY,"No shiny of this species in storage");
         rule(Hunt.UPGRADE,"Better IVs than my best of this species");
@@ -150,6 +150,7 @@ final class HuntDialog {
         for(Map.Entry<Integer,CheckBox> entry:rules.entrySet())if(entry.getValue().isChecked())mask|=entry.getKey();
         if(focus.isChecked()&&targets.isEmpty()){message("Choose target species first.");return;}
         if((mask&Hunt.STORAGE)!=0&&PokemonDumpSettings.inventory()==null){message("Read storage first.");return;}
+        if((mask&Hunt.STORAGE)!=0&&PokemonDumpSettings.snapshotStale()){message("Read storage again: the snapshot is previous.");return;}
         if((mask&Hunt.ZERO)!=0&&feeds.minIv()>0){message("Set Minimum IV to Any in Filters first.");return;}
         if((feeds.show()&NearbyItem.SHOW_POKEMON)==0){message("Enable Pokémon in Nearby filters first.");return;}
         if(!targets.equals(Control.nearbyTargets))feeds.saveTargets(targets);

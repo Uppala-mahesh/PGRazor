@@ -426,12 +426,16 @@ final class NearbyDialog {
                 feedStatus.setText(feeds.feedStatus(view));
             }
             boolean stale = view.state == NearbyController.NativeState.STALE;
+            boolean storageStale = feeds.storageStale();
             String minimum = feeds.minIv() > 0 ? " · IV " + feeds.minIv() + "%+" : "";
-            countLine.setText(items.size() + (Control.nearbyHunt==0?" shown":items.size()==1?" match":" matches") + (stale ? " · Map stale" : minimum));
-            countLine.setTextColor(stale ? SettingsUi.warn() : MapTheme.muted());
+            countLine.setText(items.size() + (Control.nearbyHunt==0?" shown":items.size()==1?" match":" matches")
+                + (stale ? " · Map stale" : minimum) + (storageStale ? " · Storage previous" : ""));
+            countLine.setTextColor(stale || storageStale ? SettingsUi.warn() : MapTheme.muted());
             if (items.isEmpty()) {
                 empty.setText(feeds.show() == 0 ? "Choose a category in Filters."
                     : (dust || feeds.focused()) && (feeds.show() & NearbyItem.SHOW_POKEMON) == 0 ? "Turn on Pokémon in Filters."
+                    : Control.nearbyHunt!=0 && storageStale && shown.isEmpty()
+                        ? "Storage snapshot is previous. Open Hunt and tap Read storage."
                     : Control.nearbyHunt!=0 && shown.isEmpty() ? "No hunt matches yet. Tap Hunt to review your rules."
                     : feeds.focused() && shown.isEmpty() ? "No targets nearby. Tap Targets to show all."
                     : dust && !shown.isEmpty() ? "No bonus Stardust matches. Tap Stardust to show all."

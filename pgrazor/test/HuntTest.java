@@ -31,6 +31,11 @@ public final class HuntTest {
         check(!matches(ACTIVE|UPGRADE,item(415,"5",14,null,null),bag),"equal is not an upgrade");
         check(matches(ACTIVE|ZERO,plain,bag)&&!matches(ACTIVE|SHINY,plain,bag),"zero");
         check(matches(ACTIVE|MISSING_SHINY,bee,bag)&&!matches(ACTIVE|MISSING_SHINY,plain,bag),"missing shiny");
+        check(!matches(ACTIVE|MISSING,item(42,"4",5,false,null),bag,true)
+            &&!matches(ACTIVE|UPGRADE,item(415,"5",15,null,null),bag,true)
+            &&!matches(ACTIVE|MISSING_SHINY,bee,bag,true),"stale snapshot confirms no storage rule");
+        check(matches(ACTIVE|DUST|PERFECT,bee,bag,true)&&!usesStorage(ACTIVE|DUST|PERFECT)
+            &&usesStorage(ACTIVE|MISSING|UPGRADE|MISSING_SHINY),"stale snapshot does not block non-storage rules");
         for(int flag:new int[]{SHINY,MISSING_SHINY,ZERO,COSTUME,PERFECT,UPGRADE})
             check(!matches(ACTIVE|flag,unknown,bag),"unknown trait "+flag);
         check(matches(ACTIVE|MISSING,item(42,"4",5,false,null),bag)&&!matches(ACTIVE|MISSING,plain,bag),"absent");

@@ -88,13 +88,13 @@ public final class CollectionDialogTest {
         BaseAdapter adapter = list.getAdapter();
         expect(header.getText().toString().startsWith("Previous snapshot captured "),
             "an open dialog kept the previous label: " + header.getText());
-        expect(summary.getText().toString().equals("2 species \u00b7 1 targets absent"),
-            "saved target and stored species are listed: " + summary.getText());
+        expect(summary.getText().toString().equals("2 species \u00b7 1 targets absent from previous snapshot"),
+            "saved target and absent species are labelled previous: " + summary.getText());
         String oldRows = rowsText(adapter);
-        expect(hasRow(oldRows, "Pikachu  #25", "Best IV", "Absent from storage"),
+        expect(hasRow(oldRows, "Pikachu  #25", "Best IV", "Absent from previous snapshot"),
             "the old snapshot lists the stored species: " + oldRows);
-        expect(hasRow(oldRows, "Bulbasaur  #1", "Absent from storage", null),
-            "the old snapshot lists the missing saved target: " + oldRows);
+        expect(hasRow(oldRows, "Bulbasaur  #1", "Absent from previous snapshot", null),
+            "the old snapshot marks the missing saved target as previous: " + oldRows);
 
         PokemonDumpSettings.publish(chunk(refresh, "done", 0, 1, row(1, 50)));
         expect(!PokemonDumpSettings.snapshotStale(), "the completed refresh is current");
@@ -122,8 +122,8 @@ public final class CollectionDialogTest {
         tick.run();
         expect(header.getText().toString().startsWith("Previous snapshot captured "),
             "a failed refresh keeps the previous label and rows: " + header.getText());
-        expect(rowsText(adapter).contains("Bulbasaur  #1"),
-            "a failed refresh leaves the verified rows visible");
+        expect(rowsText(adapter).contains("Bulbasaur  #1") && rowsText(adapter).contains("Absent from previous snapshot"),
+            "a failed refresh leaves the verified rows visible and labels absence previous");
 
         AccountProfiles.id = "B";
         tick = android.os.Handler.next();

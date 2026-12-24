@@ -162,7 +162,18 @@ final class Hunt {
             "\n"+bag.total+" stored · "+bag.shiny+" shiny · "+bag.perfect+" perfect";
     }
 
+    /** True when the active rules include a collection comparison, which needs a current storage snapshot. */
+    static boolean usesStorage(int rules){return (rules&STORAGE)!=0;}
+
     static boolean matches(int rules,NearbyItem item,Inventory bag){
+        return matches(rules,item,bag,false);
+    }
+
+    /**
+     * @param stale true while the kept snapshot is marked previous (refresh incomplete, failed or profile
+     * switched). Storage rules wait for a current read instead of matching the previous collection.
+     */
+    static boolean matches(int rules,NearbyItem item,Inventory bag,boolean stale){
         if((rules&ACTIVE)==0)return true;
         if(!item.isPokemon()||item.dexId()<=0)return false;
         if((rules&LOADED)!=0&&item.row==null)return false;
@@ -180,7 +191,7 @@ final class Hunt {
             if((rules&PERFECT)!=0&&sum!=45||(rules&ZERO)!=0&&sum!=0)return false;
         }
         if((rules&STORAGE)==0)return true;
-        if(bag==null||bag.captured==0)return false;
+        if(stale||bag==null||bag.captured==0)return false;
         Owned owned=bag.get(item.dexId());
         if((rules&MISSING)!=0&&owned!=null)return false;
         if((rules&MISSING_SHINY)!=0&&owned!=null&&!owned.needsShiny())return false;

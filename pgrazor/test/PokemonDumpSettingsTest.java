@@ -21,6 +21,13 @@ public final class PokemonDumpSettingsTest {
             + ",\"count\":" + count + ",\"pokemon\":[" + rows + "]}";
     }
 
+    private static NearbyItem species(int dex, int stat) {
+        NearbyData.Details own = new NearbyData.Details(NearbyData.Source.OWN_ENCOUNTER, null, null,
+            NearbyData.Ivs.of(stat, stat, stat), false, null);
+        NearbyData.NativeRow row = new NearbyData.NativeRow("hunt", dex, null, null, null, 1, 2, null, 0, 50000, own);
+        return NearbyItem.loaded(new NearbyData.Row(row, NearbyData.Match.NONE, null, false));
+    }
+
     private static long armedToken() {
         String config = PokemonDumpSettings.config();
         expect(config.startsWith("D|"), "config should arm a token, was: " + config);
@@ -188,16 +195,22 @@ public final class PokemonDumpSettingsTest {
         long first = armedToken();
         PokemonDumpSettings.publish(chunk(first, "done", 0, 1, row(25, 100)));
         Hunt.Inventory snapshot = PokemonDumpSettings.inventory();
+        NearbyItem absent = species(415, 15);
         expect(snapshot != null && !PokemonDumpSettings.snapshotStale(), "a completed read is current");
+        expect(Hunt.matches(Hunt.ACTIVE | Hunt.MISSING, absent, snapshot), "current snapshot checks species absence");
         PokemonDumpSettings.scan(APP);
         long refresh = armedToken();
         expect(PokemonDumpSettings.inventory() == snapshot, "the previous snapshot stays available while refreshing");
         expect(PokemonDumpSettings.snapshotStale(), "the old snapshot is marked previous during a refresh");
+        expect(!Hunt.matches(Hunt.ACTIVE | Hunt.MISSING, absent, PokemonDumpSettings.inventory(),
+            PokemonDumpSettings.snapshotStale()), "storage rules wait while the refresh is pending");
         expect(PokemonDumpSettings.scanStatus().contains("Reading storage"), "the refresh progress is reported");
         PokemonDumpSettings.publish(chunk(refresh, "part", 1, 2, row(1, 50)));
         expect(PokemonDumpSettings.scanStatus().contains("verify the full storage list"), "the failed refresh reports an error");
         expect(PokemonDumpSettings.inventory() == snapshot, "a failed refresh leaves the previous snapshot available");
         expect(PokemonDumpSettings.snapshotStale(), "the kept snapshot is labelled previous after a failed refresh");
+        expect(!Hunt.matches(Hunt.ACTIVE | Hunt.MISSING, absent, PokemonDumpSettings.inventory(),
+            PokemonDumpSettings.snapshotStale()), "storage rules stay blocked after a failed refresh");
         expect(Hunt.snapshotLine(snapshot, PokemonDumpSettings.snapshotStale(), System.currentTimeMillis())
             .startsWith("Previous snapshot · "), "the status line marks the previous snapshot");
         PokemonDumpSettings.publish(chunk(refresh, "done", 0, 1, row(1, 50)));
@@ -210,6 +223,10 @@ public final class PokemonDumpSettingsTest {
         expect(fresh != null && fresh != snapshot && fresh.get(1) != null && fresh.get(25) == null,
             "a completed refresh replaces the previous snapshot");
         expect(!PokemonDumpSettings.snapshotStale(), "the replaced snapshot is current again");
+        expect(Hunt.matches(Hunt.ACTIVE | Hunt.MISSING, absent, PokemonDumpSettings.inventory(),
+            PokemonDumpSettings.snapshotStale()), "storage rules resume with the current snapshot");
+        expect(Hunt.matches(Hunt.ACTIVE | Hunt.MISSING, species(1, 15), PokemonDumpSettings.inventory(),
+            PokemonDumpSettings.snapshotStale()) == false, "the new snapshot still excludes stored species");
         expect(PokemonDumpSettings.scanStatus().isEmpty(), "scan status clears after the retry completes");
     }
 
@@ -250,6 +267,8 @@ public final class PokemonDumpSettingsTest {
         expect(PokemonDumpSettings.inventory() == snapshot,
             "switching back without a new read keeps the earlier profile snapshot available");
         expect(PokemonDumpSettings.snapshotStale(), "the kept snapshot is marked previous after switching profiles");
+        expect(!Hunt.matches(Hunt.ACTIVE | Hunt.MISSING, species(415, 15), PokemonDumpSettings.inventory(),
+            PokemonDumpSettings.snapshotStale()), "storage rules wait for a current read after switching back");
         expect(PokemonDumpSettings.scanStatus().isEmpty(), "no refresh failure is reported for the kept snapshot");
         expect(Hunt.snapshotLine(snapshot, PokemonDumpSettings.snapshotStale(), System.currentTimeMillis())
             .startsWith("Previous snapshot · "), "the status line marks the switched-back snapshot previous");
@@ -263,6 +282,8 @@ public final class PokemonDumpSettingsTest {
         expect(fresh != null && fresh != snapshot && fresh.get(1) != null && fresh.get(25) == null,
             "a completed read after returning replaces the previous snapshot");
         expect(!PokemonDumpSettings.snapshotStale(), "the replaced snapshot is current again");
+        expect(Hunt.matches(Hunt.ACTIVE | Hunt.MISSING, species(25, 15), PokemonDumpSettings.inventory(),
+            PokemonDumpSettings.snapshotStale()), "storage rules resume after the read completes");
         expect(PokemonDumpSettings.scanStatus().isEmpty(), "scan status clears after the new read");
         expect(AndroidStubs.writes.isEmpty() && AndroidStubs.deletes.isEmpty(),
             "switching profiles and reading storage writes no files");

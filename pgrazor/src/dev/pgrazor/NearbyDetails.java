@@ -72,7 +72,10 @@ final class NearbyDetails {
                     if (image != icon.getTag()) { icon.setImageBitmap(image); icon.setTag(image); }
                     icon.setVisibility(image == null ? View.GONE : View.VISIBLE);
                 } else icon.setVisibility(View.GONE);
-                String info = valid ? text(feeds, live, time) : "This result is no longer current. Return to Nearby for the latest sightings.";
+                String info = valid ? text(feeds, live, time)
+                    : live != null && feeds.blockedByPreviousStorage(live)
+                        ? "Storage snapshot is previous, so storage rules can’t be checked. Open Hunt and tap Read storage, then try again."
+                        : "This result is no longer current. Return to Nearby for the latest sightings.";
                 if (!info.contentEquals(text.getText())) text.setText(info);
                 body.postDelayed(this, 1000);
             }

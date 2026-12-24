@@ -196,7 +196,15 @@ final class NearbyFeeds {
     boolean matches(int dex) { return !focused || dex > 0 && targets.get(dex); }
     boolean includes(NearbyItem item) {
         return (!focused||item.isPokemon()&&matches(item.dexId()))&&
-            Hunt.matches(Control.nearbyHunt,item,PokemonDumpSettings.inventory());
+            Hunt.matches(Control.nearbyHunt,item,PokemonDumpSettings.inventory(),PokemonDumpSettings.snapshotStale());
+    }
+    /** True while the active hunt's collection rules must wait for a current storage snapshot. */
+    boolean storageStale() {
+        return Hunt.usesStorage(Control.nearbyHunt)&&PokemonDumpSettings.snapshotStale();
+    }
+    /** True when this item passes every other rule and only the previous storage snapshot blocks it. */
+    boolean blockedByPreviousStorage(NearbyItem item) {
+        return storageStale()&&Hunt.matches(Control.nearbyHunt,item,PokemonDumpSettings.inventory());
     }
 
     int show() { return readInt(KEY_SHOW, NearbyItem.SHOW_DEFAULT) & NearbyItem.SHOW_ALL; }

@@ -108,7 +108,8 @@ final class CollectionDialog extends BaseAdapter {
             if(!text.isEmpty()&&!Integer.toString(id).equals(number)&&!feeds.speciesName(id).toLowerCase(Locale.ROOT).contains(text))continue;
             shown.add(id);if(bag.get(id)==null)missing++;
         }
-        summary.setText(shown.isEmpty()?"No matching species":shown.size()+" species · "+missing+" targets absent");
+        summary.setText(shown.isEmpty()?"No matching species":shown.size()+" species · "+missing
+            +(stale?" targets absent from previous snapshot":" targets absent"));
         notifyDataSetChanged();
     }
 
@@ -122,7 +123,7 @@ final class CollectionDialog extends BaseAdapter {
         int id=getItem(index);
         Hunt.Owned owned=bag.get(id);
         StringBuilder row=new StringBuilder(feeds.speciesName(id)).append("  #").append(id);
-        if(owned==null)row.append("\nAbsent from storage");
+        if(owned==null)row.append(stale?"\nAbsent from previous snapshot":"\nAbsent from storage");
         else{
             row.append("  ×").append(owned.count).append("\nBest IV ").append(owned.best).append("/45");
             String forms=owned.formsText();
