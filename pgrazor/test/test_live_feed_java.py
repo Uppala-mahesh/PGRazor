@@ -84,6 +84,22 @@ class LiveFeedJavaTests(unittest.TestCase):
         self.assertIn('future saved start falls back to now', hunt_test)
         self.assertIn('preset without a saved start begins now', hunt_test)
 
+    def test_hunt_status_shows_saved_goal_window_start(self):
+        """Hunt status shows the saved goal-window start in local time, with restore tests and guide coverage."""
+        source = lambda name: (ROOT / 'src/dev/pgrazor' / name).read_text(encoding='utf-8')
+        hunt = source('Hunt.java')
+        self.assertIn('static String windowStartLine(long startedAt,long now,boolean use24Hour,TimeZone zone,Locale locale)', hunt)
+        self.assertIn('Goal window started ', hunt)
+        dialog = source('HuntDialog.java')
+        self.assertIn('Hunt.windowStartLine(started,now,DateFormat.is24HourFormat(ui))', dialog)
+        self.assertIn('The status above shows the saved window start in local time.', dialog)
+        hunt_test = (ROOT / 'test/HuntTest.java').read_text(encoding='utf-8')
+        self.assertIn('window start formats local 24-hour time', hunt_test)
+        self.assertIn('window start formats local 12-hour time', hunt_test)
+        self.assertIn('restored window start formats original saved time', hunt_test)
+        guide = (ROOT.parent / 'website/src/featureGuides.js').read_text(encoding='utf-8')
+        self.assertIn('Hunt status shows the saved window start in local time', guide)
+
     def test_smart_hunt_storage_rules_wait_for_a_current_snapshot(self):
         """Nearby, details and Hunt dialogs must label or wait while the kept snapshot is previous."""
         source = lambda name: (ROOT / 'src/dev/pgrazor' / name).read_text(encoding='utf-8')

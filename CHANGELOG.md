@@ -8,6 +8,8 @@
 
 - Closing Nearby pauses an active Smart Hunt without clearing its saved per-profile preset; reopening Nearby, or applying rule changes while active, keeps the same catch and Stardust goal-window start. Choose End hunt in Hunt to clear the preset and reset the window. A missing or future saved start falls back to now.
 
+- Smart Hunt status shows the saved goal-window start in local time so you can confirm when catch and Stardust counts began.
+
 - Smart Hunt now rejects storage reads containing fractional, text or overflowing IV and species values before they can change collection comparisons. A complete read holding only eggs, or ending with a tags-only chunk, is still accepted.
 
 - Smart Hunt storage reads and owned Pokémon exports stay with the active profile: switching profiles cancels an unfinished read or export, the new profile can start Read storage immediately, and late chunks from the previous profile are ignored without writing files.

@@ -1,7 +1,10 @@
 package dev.pgrazor;
 
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
+import java.util.TimeZone;
 import org.json.JSONArray;
 import static dev.pgrazor.Hunt.*;
 
@@ -176,6 +179,13 @@ public final class HuntTest {
         check(masked.rules==ALL&&widened.rules==ALL&&widened.started==1000&&widened.saves==1,"unknown rule flags dropped without changing start");
         SavedWindow invalid=new SavedWindow(MISSING,1000);
         check(Hunt.Window.apply(invalid,SHINY,true,0,4000).startedAt==4000&&invalid.started==4000,"active apply without a start begins now");
+        long windowStart=Instant.parse("2026-12-25T09:02:00Z").toEpochMilli();
+        TimeZone kolkata=TimeZone.getTimeZone("Asia/Kolkata");
+        check(Hunt.windowStartLine(windowStart,windowStart+60000,true,kolkata,Locale.US).equals("Goal window started Fri, Dec 25 · 14:32 (local time)."),"window start formats local 24-hour time");
+        check(Hunt.windowStartLine(windowStart,windowStart+60000,false,kolkata,Locale.US).equals("Goal window started Fri, Dec 25 · 2:32 PM (local time)."),"window start formats local 12-hour time");
+        check(Hunt.windowStartLine(0,windowStart,true,kolkata,Locale.US).isEmpty(),"no window hides start line");
+        check(Hunt.windowStartLine(windowStart+60000,windowStart,true,kolkata,Locale.US).isEmpty(),"future window start hides start line");
+        check(Hunt.windowStartLine(reopened.startedAt,6000,true,TimeZone.getTimeZone("UTC"),Locale.US).equals("Goal window started Thu, Jan 1 · 00:00 (local time)."),"restored window start formats original saved time");
         Inventory forms=new Inventory();
         JSONArray fr=new JSONArray("[{dex:26,atk:1,def:1,hp:1,form:'RAICHU_ALOLA'},{dex:26,atk:1,def:1,hp:1,form:'raichu_alola'},{dex:26,atk:1,def:1,hp:1,form:''},{dex:26,atk:1,def:1,hp:1,form:'RAICHU_NORMAL'},{dex:26,atk:1,def:1,hp:1}]");
         check(forms.accept(0,1,true,fr),"form chunk");

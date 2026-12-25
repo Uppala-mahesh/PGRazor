@@ -1,10 +1,13 @@
 package dev.pgrazor;
 
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.TimeZone;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -137,6 +140,20 @@ final class Hunt {
             storage.save(rules,started);
             return new Window(rules,started);
         }
+    }
+
+    /**
+     * Local start line for the saved catch and Stardust goal window. Empty when no window is
+     * current or the saved start is not in the past, matching restore's fallback rule.
+     */
+    static String windowStartLine(long startedAt,long now,boolean use24Hour,TimeZone zone,Locale locale){
+        if(startedAt<=0||startedAt>now)return "";
+        SimpleDateFormat format=new SimpleDateFormat(use24Hour?"EEE, MMM d · HH:mm":"EEE, MMM d · h:mm a",locale);
+        format.setTimeZone(zone);
+        return "Goal window started "+format.format(new Date(startedAt))+" (local time).";
+    }
+    static String windowStartLine(long startedAt,long now,boolean use24Hour){
+        return windowStartLine(startedAt,now,use24Hour,TimeZone.getDefault(),Locale.getDefault());
     }
 
     static int sanitizeGoal(int goal){return Math.max(0,Math.min(MAX_GOAL,goal));}

@@ -5,6 +5,7 @@ import android.app.AlertDialog;
 import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.format.DateFormat;
 import android.view.View;
 import android.widget.Button;
 import android.widget.CheckBox;
@@ -91,7 +92,7 @@ final class HuntDialog {
         goalInput.setSingleLine(true);
         goalInput.setTextSize(15);
         body.addView(goalInput,-1,-2);
-        note("Counts only confirmed catches since this hunt began. Closing Nearby or applying rule changes keeps this window; End hunt resets it. Encounters are shown separately and never count toward the goal. Your hunt rules and goal are saved for this account profile.");
+        note("Counts only confirmed catches since this hunt began. The status above shows the saved window start in local time. Closing Nearby or applying rule changes keeps this window; End hunt resets it. Encounters are shown separately and never count toward the goal. Your hunt rules and goal are saved for this account profile.");
         section("Stardust goal");
         dustInput=new EditText(ui);
         dustInput.setText(String.valueOf(feeds.dustGoal()));
@@ -132,6 +133,8 @@ final class HuntDialog {
         long started=feeds.huntStartedAt();
         if(started>0){
             long now=System.currentTimeMillis();
+            String startLine=Hunt.windowStartLine(started,now,DateFormat.is24HourFormat(ui));
+            if(!startLine.isEmpty())message=(message.isEmpty()?"":message+"\n")+startLine;
             SessionStatsHistory.Change change=SessionStats.change(now-started);
             String goal=change==null?"Catch and Stardust not measured yet (no session readings).":
                 Hunt.goalLine(change.get(SessionStatsHistory.CAUGHT),change.get(SessionStatsHistory.SEEN),
