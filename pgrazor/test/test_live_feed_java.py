@@ -72,7 +72,17 @@ class LiveFeedJavaTests(unittest.TestCase):
         self.assertNotIn('KEY_HUNT', suspend)
         self.assertNotIn('prefs()', suspend)
         self.assertIn('void hunt(int rules)', feeds)
-        self.assertIn('prefs().edit().putInt(KEY_HUNT,rules).apply()', feeds)
+        self.assertIn('prefs().edit().putInt(KEY_HUNT,rules).putLong(KEY_HUNT_STARTED,started).apply()', feeds)
+        self.assertIn('Hunt.Window.apply(huntStorage(),rules,active,huntStartedAt,System.currentTimeMillis())', feeds)
+        self.assertIn('Hunt.Window.restore(huntStorage(),System.currentTimeMillis())', feeds)
+        reload = re.search(r'void reloadTargets\(\)\s*\{(.*?)\n    \}', feeds, re.S).group(1)
+        self.assertEqual(reload.count('restoreHunt()'), 2)
+        self.assertNotIn('hunt(readInt(KEY_HUNT', reload)
+        hunt_test = (ROOT / 'test/HuntTest.java').read_text(encoding='utf-8')
+        self.assertIn('reopen keeps hunt window start', hunt_test)
+        self.assertIn('apply rules keeps hunt window start', hunt_test)
+        self.assertIn('future saved start falls back to now', hunt_test)
+        self.assertIn('preset without a saved start begins now', hunt_test)
 
     def test_smart_hunt_storage_rules_wait_for_a_current_snapshot(self):
         """Nearby, details and Hunt dialogs must label or wait while the kept snapshot is previous."""

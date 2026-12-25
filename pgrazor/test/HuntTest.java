@@ -13,6 +13,15 @@ public final class HuntTest {
         NearbyData.NativeRow row=new NearbyData.NativeRow(id,species,null,costume,null,1,2,null,0,50000,own);
         return NearbyItem.loaded(new NearbyData.Row(row,NearbyData.Match.NONE,null,false));
     }
+    static final class SavedWindow implements Hunt.Window.Storage {
+        int rules;
+        long started;
+        int saves;
+        SavedWindow(int rules,long started){this.rules=rules;this.started=started;}
+        public int rules(){return rules;}
+        public long started(){return started;}
+        public void save(int rules,long started){this.rules=rules;this.started=started;saves++;}
+    }
     static NearbyItem at(int species,String id,double lat,double lon,long expires){
         NearbyData.Details own=new NearbyData.Details(NearbyData.Source.OWN_ENCOUNTER,null,null,null,true,null);
         NearbyData.NativeRow row=new NearbyData.NativeRow(id,species,null,null,null,lat,lon,null,0,expires,own);
@@ -142,6 +151,31 @@ public final class HuntTest {
         check(Hunt.dustLine(1200,300,1000,60000,60000).startsWith("Dust goal reached: 1000 earned."),"dust line goal met on earned");
         check(Hunt.dustLine(900,300,1000,60000,60000).startsWith("Dust goal: 1000 earned."),"dust line goal unmet");
         check(Hunt.dustLine(1200,300,0,10000,60000).startsWith("Measured part only: "),"dust line partial coverage labelled");
+        SavedWindow store=new SavedWindow(0,0);
+        Hunt.Window begun=Hunt.Window.apply(store,MISSING,false,0,1000);
+        check(begun.rules==MISSING&&begun.startedAt==1000&&store.rules==MISSING&&store.started==1000&&store.saves==1,"start hunt window");
+        Hunt.Window reopened=Hunt.Window.restore(store,5000);
+        check(reopened.rules==MISSING&&reopened.startedAt==1000&&store.saves==1,"reopen keeps hunt window start");
+        Hunt.Window applied=Hunt.Window.apply(store,MISSING|SHINY,true,reopened.startedAt,6000);
+        check(applied.rules==(MISSING|SHINY)&&applied.startedAt==1000&&store.started==1000&&store.saves==2,"apply rules keeps hunt window start");
+        SavedWindow other=new SavedWindow(MISSING,2000);
+        check(Hunt.Window.restore(other,9000).startedAt==2000&&other.saves==0,"profile restores its own window start");
+        check(Hunt.Window.restore(store,9500).startedAt==1000&&store.saves==2,"returning profile keeps window start");
+        Hunt.Window ended=Hunt.Window.apply(store,0,true,1000,7000);
+        check(ended.rules==0&&ended.startedAt==0&&store.rules==0&&store.started==0&&store.saves==3,"end hunt clears window");
+        check(Hunt.Window.restore(store,8000).startedAt==0&&store.saves==3,"ended hunt stays off");
+        SavedWindow legacy=new SavedWindow(MISSING,0);
+        Hunt.Window fresh=Hunt.Window.restore(legacy,3000);
+        check(fresh.startedAt==3000&&legacy.started==3000&&legacy.saves==1,"preset without a saved start begins now");
+        SavedWindow future=new SavedWindow(MISSING,9000);
+        check(Hunt.Window.restore(future,3000).startedAt==3000&&future.started==3000&&future.saves==1,"future saved start falls back to now");
+        SavedWindow negative=new SavedWindow(MISSING,-5);
+        check(Hunt.Window.restore(negative,3000).startedAt==3000&&negative.started==3000,"negative saved start falls back to now");
+        SavedWindow widened=new SavedWindow(-1,1000);
+        Hunt.Window masked=Hunt.Window.restore(widened,2000);
+        check(masked.rules==ALL&&widened.rules==ALL&&widened.started==1000&&widened.saves==1,"unknown rule flags dropped without changing start");
+        SavedWindow invalid=new SavedWindow(MISSING,1000);
+        check(Hunt.Window.apply(invalid,SHINY,true,0,4000).startedAt==4000&&invalid.started==4000,"active apply without a start begins now");
         Inventory forms=new Inventory();
         JSONArray fr=new JSONArray("[{dex:26,atk:1,def:1,hp:1,form:'RAICHU_ALOLA'},{dex:26,atk:1,def:1,hp:1,form:'raichu_alola'},{dex:26,atk:1,def:1,hp:1,form:''},{dex:26,atk:1,def:1,hp:1,form:'RAICHU_NORMAL'},{dex:26,atk:1,def:1,hp:1}]");
         check(forms.accept(0,1,true,fr),"form chunk");

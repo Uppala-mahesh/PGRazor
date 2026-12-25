@@ -102,6 +102,43 @@ final class Hunt {
         }
     }
 
+    /**
+     * One account's Smart Hunt preset and the start of its catch/Stardust goal window. Pure Java:
+     * NearbyFeeds stores the rules and start in that profile's preferences, while reopening Nearby
+     * or returning to the profile restores the same window. A missing, future or malformed saved
+     * start falls back to now so measurements never claim to cover more time than they do.
+     */
+    static final class Window {
+        interface Storage {
+            int rules();
+            long started();
+            void save(int rules,long started);
+        }
+        final int rules;
+        final long startedAt;
+        private Window(int rules,long startedAt){this.rules=rules;this.startedAt=startedAt;}
+
+        /** Restores the saved preset; a saved start in the past is kept, otherwise the window starts now. */
+        static Window restore(Storage storage,long now){
+            int raw=storage.rules(),rules=raw&ALL;
+            long saved=storage.started();
+            long started=rules==0?0:saved>0&&saved<=now?saved:now;
+            if(raw!=rules||saved!=started)storage.save(rules,started);
+            return new Window(rules,started);
+        }
+
+        /**
+         * Applies the user's hunt action. A new window starts only when hunting was inactive;
+         * applying rule changes to an active hunt keeps its window. Zero rules ends the hunt and clears both.
+         */
+        static Window apply(Storage storage,int rules,boolean active,long currentStart,long now){
+            rules&=ALL;
+            long started=rules==0?0:active&&currentStart>0&&currentStart<=now?currentStart:now;
+            storage.save(rules,started);
+            return new Window(rules,started);
+        }
+    }
+
     static int sanitizeGoal(int goal){return Math.max(0,Math.min(MAX_GOAL,goal));}
 
     /**

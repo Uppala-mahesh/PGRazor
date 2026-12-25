@@ -91,7 +91,7 @@ final class HuntDialog {
         goalInput.setSingleLine(true);
         goalInput.setTextSize(15);
         body.addView(goalInput,-1,-2);
-        note("Counts only confirmed catches since this hunt began. Encounters are shown separately and never count toward the goal. Your hunt rules and goal are saved for this account profile.");
+        note("Counts only confirmed catches since this hunt began. Closing Nearby or applying rule changes keeps this window; End hunt resets it. Encounters are shown separately and never count toward the goal. Your hunt rules and goal are saved for this account profile.");
         section("Stardust goal");
         dustInput=new EditText(ui);
         dustInput.setText(String.valueOf(feeds.dustGoal()));
@@ -100,7 +100,7 @@ final class HuntDialog {
         dustInput.setSingleLine(true);
         dustInput.setTextSize(15);
         body.addView(dustInput,-1,-2);
-        note("Counts measured Stardust earned since this hunt began; spending and net are shown separately. Per-species bonus estimates are not counted toward the goal.");
+        note("Counts measured Stardust earned since this hunt began; spending and net are shown separately. Closing Nearby keeps this window; End hunt resets it. Per-species bonus estimates are not counted toward the goal.");
         ScrollView scroll=new ScrollView(ui);scroll.addView(body);
         AlertDialog.Builder builder=new AlertDialog.Builder(ui).setTitle("Smart hunt").setView(scroll)
             .setPositiveButton(active?"Apply":"Start hunt",null).setNegativeButton("Cancel",null);
