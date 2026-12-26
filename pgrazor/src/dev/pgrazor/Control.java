@@ -318,7 +318,23 @@ public final class Control {
     /** A guard reason (cooldown pause/refusal), or the VGP+ auto off trigger's reason, is shown in place of a generic native status. */
     /** True while VGP+ is refused, paused or held for a reason the player needs to see. */
     public static boolean vgpStatusNeedsAttention(){return vgp.hasGuardReason()||(vgpEnabled&&!SmartCatchSettings.vgpHeldStatus().isEmpty());}
-    public static String vgpStatus(){String held=vgpEnabled?SmartCatchSettings.vgpHeldStatus(vgpOptions):"";return held.isEmpty()?vgp.status():held;}
+    public static String vgpStatus(){
+        String held=vgpEnabled?SmartCatchSettings.vgpHeldStatus(vgpOptions):"";
+        if(!held.isEmpty())return held;
+        String status=vgp.status();
+        if(vgpEnabled&&"Waiting for game readiness".equals(status)){
+            String reason=automationWait(false);
+            if(!reason.isEmpty())return reason;
+            if(!vgpReady)return "Waiting for Autopilot support.";
+            if(ShundoSniper.active())return "Paused for Shiny Sniper.";
+            if(AutoRaid.running())return "Paused for Auto Raid.";
+            if(AutoRocket.pausesVgp())return "Paused for Auto Rocket.";
+            if(AutoMax.pausesVgp())return "Paused for Auto Max.";
+            if(AutoGym.pausesVgp())return "Paused for Auto Gym.";
+            if(StampRally.pausesVgp())return "Paused for Stamp Rally.";
+        }
+        return status;
+    }
     /**
      * When the guard is armed, a live cooldown trips VGP off before the next request and it stays
      * off (no auto-resume). Driven by the vgpEnabled()/vgpAllowed() heartbeat; the Cooldown read
@@ -383,6 +399,19 @@ public final class Control {
     /** Auto Gym places defenders through Gym automation, only while no cooldown is running. */
     public static String gymAutomationConfig(){boolean deploy=AutoGym.deploys(),feed=AutoGym.feeds();return (deploy||feed)&&Cooldown.remaining()<=0?GymAutomationSettings.autoGymConfig(deploy,feed):GymAutomationSettings.config();}
     public static String buddyEmotionConfig(){return BuddyEmotionSettings.config();}
+    static String automationWait(){return automationWait(true);}
+    private static String automationWait(boolean requireActive){
+        if(preview)return "Controls preview only. Game features are unavailable.";
+        if(!foreground)return "Waiting for the game to resume.";
+        if(!backendReady)return "Waiting for the game adapter.";
+        if(!connected())return "Waiting for the adapter heartbeat.";
+        if(!AccountProfiles.allowed())return "Waiting for account verification.";
+        if(!locationKnown()||(requireActive&&!active()))return desiredEnabled?"Waiting for location controls.":"Waiting for a device location fix.";
+        if(!quickSummaryConfigured)return "Catch support was not configured for this build.";
+        if(!quickSummaryReady())return "Waiting for catch support.";
+        if(!itemTransferReady)return "Waiting for inventory.";
+        return "";
+    }
     public static boolean automationReady(){return hostLive()&&active()&&itemAccessAllowed();}
     /** For automations that walk or teleport: they need Location spoofing. */
     public static boolean travelReady(){return desiredEnabled&&automationReady();}
@@ -1187,6 +1216,12 @@ public final class Control {
         if (text == null || text.length() == 0) text = "Camera diagnostic ready";
         cameraDiagnosticStatus = text.length() > 320 ? text.substring(0, 320) : text;
     }
+    static String locationUnavailable(){
+        if(!desiredEnabled)return NEEDS_SPOOFING;
+        if(!connected())return "Location connection interrupted. Waiting for the adapter.";
+        if(!foreground)return "Return to the game before starting travel.";
+        return "Location adapter is starting. Try again once connected.";
+    }
     public static boolean canEnable() { return desiredEnabled && connected() && (preview || backendReady); }
     public static void connect() {
         engine.pause();
@@ -1250,11 +1285,19 @@ public final class Control {
     }
     /** Opens the attached overlay's settings panel; the standalone preview shortcut uses this. */
     static void openSettings() { if (pad != null) pad.openSettings(); }
+    static boolean panelHost(Class<?> type) {
+        for(Class<?> c=type;c!=null;c=c.getSuperclass()){
+            String name=c.getName();
+            if(name.equals("dev.pgrazor.PreviewActivity") ||
+               name.equals("com.nianticproject.holoholo.libholoholo.unity.UnityMainActivity"))return true;
+        }
+        return false;
+    }
     public static void attach(Activity activity) {
-        if (activity instanceof LogActivity || activity instanceof GoogleAuthActivity) return;
+        if (!panelHost(activity.getClass())) return;
         if (activity.isFinishing() || activity.isDestroyed()) return;
         if (pad != null && pad.activity == activity) return;
-        if (pad != null) pad.close();
+        if (pad != null) { pad.close(); pad=null; }
         foreground = true;
         restoreRuntime("foreground");
         try { pad = new Pad(activity); event("panel-ready", activity.getClass().getName()); }
@@ -1434,6 +1477,7 @@ public final class Control {
     public static final int QUICK_MENU_ENTRIES=19;
     private static volatile int[] quickMenuOrder=parseQuickMenuOrder("");
     public static int[] quickMenuOrder(){return quickMenuOrder.clone();}
+    static boolean matchesQuickMenuOrder(int[] shown){return java.util.Arrays.equals(shown,quickMenuOrder);}
     public static void setQuickMenuOrder(int[] order){quickMenuOrder=normalQuickMenuOrder(order);saveSettings();}
     /** Parses a saved order. Unknown or repeated IDs are dropped; missing ones (new entries) follow in default order. */
     static int[] parseQuickMenuOrder(String saved){

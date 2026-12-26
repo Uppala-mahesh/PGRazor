@@ -315,13 +315,6 @@ public final class BootstrapProvider extends ContentProvider {
         if(translated)System.load(gameplayCore.getAbsolutePath());
         // Feature 52 binary transport: typed settings/event exchange and the sole 50 ms cadence.
         NativeRuntimeTransport transport=NativeRuntimeTransport.create(500,2048,1048576,1048576);
-        transport.tick();
-        if(transport.isStopped())throw new IOException("Native transport initialization failed");
-        nativeTransport=transport;NativeCore.touchBound=true;
-        transport.ownLifecycle();
-        transport.start();
-        if(transport.isStopped())throw new IOException("Native transport scheduling failed");
-        Control.event("native-transport-ready","Compiled ARM JNI settings/event exchange active");
         // Settings the compiled gameplay hosts read through the transport snapshot. Quick Catch
         // auto-dismiss follows quick-close; sampling stays off; interaction diagnostics stay opt-in.
         Control.configureQuickSummary(true);
@@ -330,6 +323,13 @@ public final class BootstrapProvider extends ContentProvider {
         Control.configureCameraSteering(cameraSteering);
         Control.configureCameraDiagnostics(cameraSample);
         Control.configureInteractionDiagnostics(interactionProbe);
+        transport.tick();
+        if(transport.isStopped())throw new IOException("Native transport initialization failed");
+        nativeTransport=transport;NativeCore.touchBound=true;
+        transport.ownLifecycle();
+        transport.start();
+        if(transport.isStopped())throw new IOException("Native transport scheduling failed");
+        Control.event("native-transport-ready","Compiled ARM JNI settings/event exchange active");
         Control.event("compiled-host-ready","Java lifecycle, Location and settings transport initialized");
         // Attest exclusive gameplay ownership; the compiled DEX render bridge drives onRendered().
         NativeRuntimeBootstrap.startGameplay();

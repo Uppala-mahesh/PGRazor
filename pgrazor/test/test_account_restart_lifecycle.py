@@ -95,6 +95,9 @@ static void checkHistory()throws Exception{
 }
 public static void main(String[] args)throws Exception{
 checkHistory();
+reset();field("switching",false);AccountProfiles.identity("old","Previous");AccountProfiles.sessionEnded();
+Handler.next();require(Control.events.isEmpty()&&!AccountProfiles.allowed());
+Handler.next();require(Control.events.size()==1&&AccountProfiles.status().contains("Signed out"));
 reset();restart(true);require(!AccountProfiles.allowed()&&AccountRestartActivity.launches==0&&Handler.queue.size()==1);
 restart(false);require(Handler.queue.size()==1); // duplicate request cannot replace session intent
 Control.activity=new Activity();Handler.next();require(AccountRestartActivity.launches==1&&AccountRestartActivity.lastSwitch&&Handler.queue.isEmpty());

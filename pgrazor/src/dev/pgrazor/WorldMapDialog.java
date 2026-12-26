@@ -267,7 +267,10 @@ public final class WorldMapDialog {
             MapTheme.style(layout);
             if (pinTitle != null) map.select(latitude,longitude,pinTitle,16);
             else if (routes == null) map.select(latitude,longitude);
-            if (routes != null) routes.attach(dialog,incoming);
+            if (routes != null) {
+                if(incoming==null&&!Control.locationKnown())map.worldView();
+                routes.attach(dialog,incoming);
+            }
         });
         dialog.show();
         return dialog;
@@ -319,8 +322,7 @@ public final class WorldMapDialog {
         LinearLayout copy = new LinearLayout(ui);
         list.addView(copy);
         action(copy, "Copy my location").setOnClickListener(v -> {
-            map.centerCurrentLocation();
-            CoordinateClipboard.copy(activity, Control.engine.latitude, Control.engine.longitude, "Your location copied");
+            map.locate(true);
             menu.dismiss();
         });
         Button copyPin = action(copy, "Copy pin");
@@ -815,8 +817,8 @@ public final class WorldMapDialog {
             double lastLat, lastLon;
             public void run() {
                 if(closed) return;
-                double lat=Control.engine.latitude, lon=Control.engine.longitude;
-                if (lastLat!=lat || lastLon!=lon) {
+                double lat=Control.currentLatitude(), lon=Control.currentLongitude();
+                if (Double.compare(lastLat,lat)!=0 || Double.compare(lastLon,lon)!=0) {
                     lastLat=lat; lastLon=lon;
                     invalidate();
                 }
@@ -982,7 +984,16 @@ public final class WorldMapDialog {
             centerX=MapProjection.x(lon);centerY=MapProjection.y(lat);
             updateSelection(false);viewportChanged();
         }
-        void centerCurrentLocation() { center(Control.engine.latitude, Control.engine.longitude); }
+        void centerCurrentLocation() { locate(false); }
+        void locate(boolean copy) {
+            double lat=Control.currentLatitude(),lon=Control.currentLongitude();
+            if(!Double.isFinite(lat)||!Double.isFinite(lon)){
+                Toast.makeText(getContext(),"Waiting for your location.",Toast.LENGTH_SHORT).show();
+                return;
+            }
+            center(lat,lon);
+            if(copy)CoordinateClipboard.copy((Activity)getContext(),lat,lon,"Your location copied");
+        }
         void centerSelection() { if (hasSelection) center(latitude,longitude); }
         private void center(double lat, double lon) {
             if(!Double.isFinite(lat)||!Double.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180)return;
@@ -1147,7 +1158,7 @@ public final class WorldMapDialog {
 
         /** Independent of the destination: selecting or searching never changes this position. */
         private void drawCurrentLocation(Canvas canvas) {
-            double lat=Control.engine.latitude,lon=Control.engine.longitude;
+            double lat=Control.currentLatitude(),lon=Control.currentLongitude();
             if(!Double.isFinite(lat)||!Double.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180)return;
             float x=projectX(lon),y=projectY(lat),radius=dp(getContext(),5);
             if(x < -radius*3 || x > getWidth()+radius*3 || y < -radius*3 || y > getHeight()+radius*3)return;

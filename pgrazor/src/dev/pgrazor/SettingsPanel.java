@@ -1533,7 +1533,8 @@ final class SettingsPanel {
         else if (route.total>1 && route.visited==route.total) movement="ON  ·  route complete";
         set(homeStatus,!Control.desiredEnabled()?"Device location":movement);
         if(homeDot!=null)homeDot.setColor(telemetryColor());
-        set(state,Control.connection + "\n" + movement + "  ·  coordinate reads " + Control.latitudeReads + "/" + Control.longitudeReads);
+        String waiting=Control.automationWait();
+        set(state,Control.connection + "\n" + (waiting.isEmpty()?"Location, account and inventory ready":waiting) + "\n" + movement + "  ·  coordinate reads " + Control.latitudeReads + "/" + Control.longitudeReads);
         set(steeringStatus,Control.cameraSteeringConfigured() ? Control.cameraSteeringStatus() : "Joystick follows the camera");
     }
 

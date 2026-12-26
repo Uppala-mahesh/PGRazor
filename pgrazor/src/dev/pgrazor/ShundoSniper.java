@@ -618,6 +618,10 @@ public final class ShundoSniper {
     private static boolean checkReadiness() {
         String wait = ShundoPacing.waitReason(Control.canEnable(), Control.locationKnown(), Control.active(),
                 AccountProfiles.allowed(), Control.automationReady());
+        if ("Waiting for game readiness".equals(wait)) {
+            String reason = Control.automationWait();
+            if (!reason.isEmpty()) wait = reason;
+        }
         if (!wait.equals(readinessWait)) {
             readinessWait = wait;
             Control.event("shundo-sniper", wait.isEmpty() ? "readiness restored" : wait);

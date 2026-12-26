@@ -129,6 +129,7 @@ public final class QuickMenu {
     }
     private void selectLayout(boolean list){
         if(Control.quickMenuLabels()==list)return;
+        viewport.scrollTo(0,0);
         Control.setQuickMenuLabels(list);
         position();
     }
@@ -273,7 +274,7 @@ public final class QuickMenu {
     private void schedulePosition(){card.removeCallbacks(reposition);card.post(reposition);}
     public void onRefresh(){
         if(!isShowing())return;
-        if(hidden!=Control.quickMenuHidden()||labels!=Control.quickMenuLabels())schedulePosition();
+        if(hidden!=Control.quickMenuHidden()||labels!=Control.quickMenuLabels()||!Control.matchesQuickMenuOrder(order))schedulePosition();
         updateControls();
     }
     public void applyScale(float scale){viewport.setPivotX(0);viewport.setPivotY(0);viewport.setScaleX(scale);viewport.setScaleY(scale);if(isShowing())card.post(this::position);}
@@ -282,8 +283,11 @@ public final class QuickMenu {
     public void hide() { card.removeCallbacks(reposition);root.setVisibility(View.GONE); }
     public void show() {
         nextCount=0;updateControls();
+        viewport.scrollTo(0,0);
+        viewport.setVisibility(View.INVISIBLE);
         root.setVisibility(View.VISIBLE);root.bringToFront();
-        schedulePosition();
+        if(root.getWidth()>0&&root.getHeight()>0)position();
+        else schedulePosition();
     }
     private void position() {
         if(!isShowing()||root.getWidth()<=0||root.getHeight()<=0)return;
@@ -305,6 +309,7 @@ public final class QuickMenu {
         if(y+ch>safe.bottom)y=anchor.getY()-ch-gap;
         viewport.setX(UiViewportPolicy.clamp(x,safe.left,safe.right,cw));
         viewport.setY(UiViewportPolicy.clamp(y,safe.top,safe.bottom,ch));
+        viewport.setVisibility(View.VISIBLE);
     }
     public void destroy() {
         hide();

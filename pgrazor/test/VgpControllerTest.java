@@ -117,7 +117,11 @@ public final class VgpControllerTest {
         check(Control.vgpAllowed(),"Off-map foreground may run VGP");
         foreground(false); check(!Control.vgpAllowed(),"Background blocks permission"); foreground(true);
         Control.setVgpReady(false,"Unavailable"); check(!Control.vgpAllowed(),"Native readiness blocks permission");
+        Control.setVgpStatus("Waiting for game readiness");
+        check(Control.vgpStatus().contains("Autopilot support"),"Explain missing native readiness");
         Control.setVgpReady(true,"Ready");
+        Control.setVgpStatus("Waiting for game readiness");
+        check(!Control.vgpStatus().contains("location controls"),"Autopilot does not require movement");
         java.lang.reflect.Field desired=Control.class.getDeclaredField("desiredEnabled"); desired.setAccessible(true);
         desired.setBoolean(null,false); check(!Control.vgpAllowed(),"Unknown location blocks permission"); desired.setBoolean(null,true);
         Control.setVgpStopOnCooldown(true); Cooldown.remaining=5000;

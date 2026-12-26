@@ -28,7 +28,7 @@ final class AccountProfiles {
     private static long restartGeneration = -1;
     private static volatile String message = "Waiting for game account";
     private static final AccountCommandState commands = new AccountCommandState();
-    private static String observed = "";
+    private static volatile String observed = "";
 
     /**
      * Bounded account-lifecycle diagnostics. Routed through the shared event log so a user report
@@ -153,14 +153,16 @@ final class AccountProfiles {
     }
     static void identity(String id,String trainer) {
         if(id==null||id.isEmpty()||id.length()>256||trainer==null||trainer.isEmpty()||trainer.length()>128)return;
+        final long epoch=generation;
         main.post(()->{
+            if(epoch!=generation)return;
             if(store==null){if(!storageMissingNoted){storageMissingNoted=true;diag("account-storage","identity ignored: storage unavailable");}return;}
             if(switching||restarting||deleting||id.equals(observed))return;
             storageMissingNoted=false;
             verified=false; observed=id;
-            final long epoch=generation;
             io.execute(()->{
                 try {
+                    if(epoch!=generation||!id.equals(observed))return;
                     final int known=store.list().size();
                     AccountProfileStore.Profile found=store.observeIdentity(id,trainer);
                     // A profile created here starts with default settings; a matched one keeps its own.
@@ -170,7 +172,7 @@ final class AccountProfiles {
                     }
                     final AccountProfileStore.Profile actual=found;
                     main.post(()->{
-                        if(epoch!=generation)return;
+                        if(epoch!=generation||!id.equals(observed))return;
                         if(actual.id.equals(startupId)){verified=true;message=actual.label;diag("account-state","active account verified");saveLevel();showNotice();io.execute(AccountSessions::clearApplied);return;}
                         switching=true;message="Restoring " + actual.label;diag("account-state",created?"new account profile created; restarting with default settings":"restoring a saved account");
                         // Switched into startupId with its saved sign-in, yet the game signed in as another
@@ -186,7 +188,7 @@ final class AccountProfiles {
                             catch(Exception error){main.post(()->fail("Could not restore account. Reopen the game."));}
                         });
                     });
-                }catch(Exception error){main.post(()->{observed="";verified=false;message="Could not save this account. Automation is paused.";diag("account-state","identity save failed; automation paused");});}
+                }catch(Exception error){main.post(()->{if(epoch!=generation||!id.equals(observed))return;observed="";verified=false;message="Could not save this account. Automation is paused.";diag("account-state","identity save failed; automation paused");});}
             });
         });
     }

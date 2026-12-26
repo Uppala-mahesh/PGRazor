@@ -286,7 +286,19 @@ final class MapTileSource {
         }
 
         private Bitmap download() throws IOException {
-            HttpURLConnection request = connection.open(new URL(base + tile.zoom + "/" + tile.x + "/" + tile.y + "@2x.png"));
+            String path = base + tile.zoom + "/" + tile.x + "/" + tile.y;
+            Bitmap result = fetch(path + "@2x.png");
+            if (result == null && MapTileRetry.tryStandard(response) && !cancelled && !closed
+                    && SERVICE_READY.get() <= SystemClock.elapsedRealtime()) {
+                temporary = true;
+                return fetch(path + ".png");
+            }
+            return result;
+        }
+
+        private int response;
+        private Bitmap fetch(String address) throws IOException {
+            HttpURLConnection request = connection.open(new URL(address));
             http = request;
             boolean reusable = false;
             try {
@@ -295,7 +307,7 @@ final class MapTileSource {
                 request.setInstanceFollowRedirects(false);
                 request.setRequestProperty("User-Agent", "PGRazor (+https://github.com/jpitty03/PGRazor)");
                 request.setRequestProperty("Accept", "image/png");
-                int code = request.getResponseCode();
+                int code = response = request.getResponseCode();
                 if (code == 429 || code == 503) {
                     long delay = MapTileRetry.retryDelay(request.getHeaderField("Retry-After"),
                         request.getHeaderFieldDate("Retry-After", 0), System.currentTimeMillis());

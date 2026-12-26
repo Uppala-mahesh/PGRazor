@@ -130,7 +130,7 @@ final class MapTileCache {
     static Bitmap decode(byte[] bytes) throws IOException {
         BitmapFactory.Options bounds = new BitmapFactory.Options(); bounds.inJustDecodeBounds = true;
         BitmapFactory.decodeByteArray(bytes, 0, bytes.length, bounds);
-        if (bounds.outWidth != 512 || bounds.outHeight != 512) throw new IOException("Invalid tile dimensions");
+        if (bounds.outWidth != bounds.outHeight || (bounds.outWidth != 512 && bounds.outWidth != 256)) throw new IOException("Invalid tile dimensions");
         Bitmap bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
         if (bitmap == null) throw new IOException("Invalid map tile");
         return bitmap;

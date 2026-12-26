@@ -688,15 +688,17 @@ public final class Pad {
         if(quickMenu!=null)quickMenu.hide();
         stick.release(true);
         Control.event("map-open", "Browsing does not apply a destination; current walk=" + Control.engine.walking);
-        WorldMapDialog.show(activity, Control.engine.latitude, Control.engine.longitude, (lat, lon) -> {
-            if (!Control.canEnable()) { Toast.makeText(activity,"Location adapter is not ready",Toast.LENGTH_SHORT).show(); return false; }
+        double hereLat=Control.currentLatitude(),hereLon=Control.currentLongitude();
+        boolean known=Double.isFinite(hereLat)&&Double.isFinite(hereLon);
+        WorldMapDialog.show(activity, known?hereLat:0, known?hereLon:0, (lat, lon) -> {
+            if (!Control.canEnable()) { Toast.makeText(activity,Control.locationUnavailable(),Toast.LENGTH_SHORT).show(); return false; }
             try {
                 stick.release(); Control.teleport(lat, lon);
                 Control.event("map-teleport", String.format(Locale.US,"lat=%.7f lon=%.7f",lat,lon));
                 refresh(); return true;
             } catch (IllegalArgumentException error) { Toast.makeText(activity,"Select valid coordinates",Toast.LENGTH_SHORT).show(); return false; }
         }, (lat, lon) -> {
-            if (!Control.canEnable()) { Toast.makeText(activity,"Location adapter is not ready",Toast.LENGTH_SHORT).show(); return false; }
+            if (!Control.canEnable()) { Toast.makeText(activity,Control.locationUnavailable(),Toast.LENGTH_SHORT).show(); return false; }
             try {
                 stick.release(); Control.walkTo(lat, lon);
                 Control.event("walk-started", String.format(Locale.US,"targetLat=%.7f targetLon=%.7f speedKmh=%.2f",lat,lon,Control.engine.speedKmh));
@@ -704,7 +706,7 @@ public final class Pad {
                 refresh(); return true;
             } catch (IllegalArgumentException error) { Toast.makeText(activity,"Select valid coordinates",Toast.LENGTH_SHORT).show(); return false; }
         }, (waypoints, loop) -> {
-            if (!Control.canEnable()) { Toast.makeText(activity,"Location adapter is not ready",Toast.LENGTH_SHORT).show(); return false; }
+            if (!Control.canEnable()) { Toast.makeText(activity,Control.locationUnavailable(),Toast.LENGTH_SHORT).show(); return false; }
             try {
                 stick.release(true); Control.startAutoWalk(waypoints, loop);
                 MotionEngine.RouteProgress progress=Control.engine.routeProgress();
@@ -723,7 +725,7 @@ public final class Pad {
     }
     /** Shared quick teleport for the Favorites and Teleport modals; validates readiness. */
     private boolean quickTeleport(double latitude, double longitude) {
-        if (!Control.canEnable()) { Toast.makeText(activity,"Location adapter is not ready",Toast.LENGTH_SHORT).show(); return false; }
+        if (!Control.canEnable()) { Toast.makeText(activity,Control.locationUnavailable(),Toast.LENGTH_SHORT).show(); return false; }
         try {
             stick.release(); Control.teleport(latitude, longitude);
             Control.event("quick-teleport", String.format(Locale.US,"lat=%.7f lon=%.7f",latitude,longitude));
@@ -740,7 +742,7 @@ public final class Pad {
         });
     }
     private boolean quickWalk(double latitude,double longitude) {
-        if(!Control.canEnable()){Toast.makeText(activity,"Location adapter is not ready",Toast.LENGTH_SHORT).show();return false;}
+        if(!Control.canEnable()){Toast.makeText(activity,Control.locationUnavailable(),Toast.LENGTH_SHORT).show();return false;}
         try {
             stick.release();Control.walkTo(latitude,longitude);
             Control.event("quick-walk",String.format(Locale.US,"lat=%.7f lon=%.7f",latitude,longitude));

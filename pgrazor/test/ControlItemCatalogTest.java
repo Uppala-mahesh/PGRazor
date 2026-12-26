@@ -3,8 +3,22 @@ public final class ControlItemCatalogTest {
     static void check(boolean value,String message){if(!value)throw new AssertionError(message);}
     static void flag(String name,boolean value)throws Exception{java.lang.reflect.Field f=Control.class.getDeclaredField(name);f.setAccessible(true);f.setBoolean(null,value);}
     public static void main(String[] args)throws Exception{
-        Control.configureQuickSummary(true);Control.setQuickSummaryReady(true,"Ready");
-        flag("foreground",true);Control.connect();Control.setItemReady(true,"Ready");
+        Control.connect();
+        check(Control.automationWait().contains("resume"),"Background readiness");
+        flag("foreground",true);AccountProfiles.verified=false;
+        check(!Control.automationReady()&&Control.automationWait().contains("verification"),"Account verification required");
+        AccountProfiles.verified=true;
+        check(Control.automationWait().contains("location controls"),"Await stationary activation");
+        Control.engine.enabled=true;
+        Control.configureQuickSummary(true);
+        check(!Control.automationReady()&&Control.automationWait().contains("catch support"),"Catch initialization");
+        Control.setQuickSummaryReady(true,"Ready");
+        check(!Control.automationReady()&&Control.automationWait().contains("inventory"),"Inventory initialization");
+        Control.setItemReady(true,"Ready");
+        check(Control.automationReady()&&Control.automationWait().isEmpty(),"Ready after final signal");
+        android.os.SystemClock.now+=8001;
+        check(!Control.automationReady()&&Control.automationWait().contains("heartbeat"),"Expired heartbeat");
+        Control.renewLease();
         check(Control.itemAccessAllowed(),"Shared item readiness remains available with auto-discard off");
         check(!Control.itemTransferEnabled()&&Control.itemCatalogMode()==0,"Idle disabled transfer requests no bag scan");
         Control.requestItemCatalog();check(Control.itemCatalogMode()==2,"Opening inventory settings explicitly requests catalog");
