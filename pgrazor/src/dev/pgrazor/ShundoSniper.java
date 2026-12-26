@@ -38,8 +38,14 @@ import org.json.JSONObject;
  */
 public final class ShundoSniper {
     private ShundoSniper() {}
-    static final long MIN_LEFT_MS = 150_000, RESULT_TIMEOUT_MS = 180_000, POGO_MS = 30_000,
+    // Native Shundo allows 75 s to find the encounter plus 10 berry/throw cycles of 10 s + 15 s
+    // and 9 retry gaps of 1.2 s (~351 s worst case). Keep the watchdog beyond that full budget so
+    // a slow but still valid catch is not reported as an unknown result.
+    static final long MIN_LEFT_MS = 150_000, RESULT_TIMEOUT_MS = 360_000, POGO_MS = 30_000,
         SETTLE_MS = 2_000, RETRY_MS = 60_000;
+    // Local freshness bound for a sighting whose feed sent no despawn time. It is not a despawn
+    // estimate: the row is only re-queued when a later successful refresh lists it again.
+    static final long UNKNOWN_FRESH_MS = 10 * 60_000L;
     // Every start waits this long before the first move, whatever the gap, so the card can show where
     // the first spawn is (and the player can stop) before anything moves.
     static final long START_DELAY_MS = 3_000;
@@ -74,12 +80,14 @@ public final class ShundoSniper {
      */
     static final class Target {
         final String key, encounter, name, source, revealCode; final int dex; final long expiresAt; final boolean spot; double lat, lon;
+        long seenAt;
         Target(String key, String encounter, int dex, String name, String source, double lat, double lon, long expiresAt, String revealCode) {
             this(key, encounter, dex, name, source, lat, lon, expiresAt, revealCode, false);
         }
         Target(String key, String encounter, int dex, String name, String source, double lat, double lon, long expiresAt, String revealCode, boolean spot) {
             this.key = key; this.encounter = encounter; this.dex = dex; this.name = name; this.source = source;
             this.lat = lat; this.lon = lon; this.expiresAt = expiresAt; this.revealCode = revealCode; this.spot = spot;
+            this.seenAt = System.currentTimeMillis();
         }
         boolean located() { return CooldownState.valid(lat, lon); }
     }
@@ -1103,6 +1111,7 @@ public final class ShundoSniper {
             if (!wanted(dex)) return 0;
             Target known = candidates.get(encounter);
             if (known != null) {
+                known.seenAt = System.currentTimeMillis();
                 if (!known.located() && CooldownState.valid(lat, lon)) { known.lat = lat; known.lon = lon; }
                 if (known.located() && outOfRange(known.lat, known.lon)) { candidates.remove(encounter); return 0; }
                 return 1;
@@ -1264,7 +1273,9 @@ public final class ShundoSniper {
         Target best = null, spot = null; double bestKm = Double.MAX_VALUE, spotKm = Double.MAX_VALUE;
         for (Iterator<Target> it = candidates.values().iterator(); it.hasNext(); ) {
             Target t = it.next();
-            if (attempted.containsKey(t.encounter) || !wanted(t.dex) || (t.expiresAt > 0 && t.expiresAt - now < MIN_LEFT_MS)) { it.remove(); continue; }
+            if (attempted.containsKey(t.encounter) || !wanted(t.dex)
+                    || (t.expiresAt > 0 && t.expiresAt - now < MIN_LEFT_MS)
+                    || (t.expiresAt <= 0 && now - t.seenAt > UNKNOWN_FRESH_MS)) { it.remove(); continue; }
             if (!t.located()) { if (reveal != null && reveal[0] == null && t.revealCode != null) reveal[0] = t; continue; }
             // Queued before the start was known; changing the limit re-reads the feeds.
             if (outOfRange(t.lat, t.lon)) { it.remove(); continue; }

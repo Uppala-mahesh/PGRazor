@@ -27,8 +27,10 @@ import android.widget.Toast;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -119,7 +121,9 @@ public final class PogoFeedDialog {
         private final AlertDialog dialog;
         private final LinearLayout root;
         private final SharedPreferences prefs;
-        private final HashMap<String,org.json.JSONObject> catalogs = new HashMap<>();
+        private final PogoFeedCatalogs catalogs = new PogoFeedCatalogs();
+        /** Ids returned by the current search's snapshots (all PvP league pages), for pruning unknown timers. */
+        private final Set<String> searchIds = new HashSet<>();
         private final Handler main = new Handler(Looper.getMainLooper());
         private final ExecutorService net = Executors.newSingleThreadExecutor(task -> {
             Thread t = new Thread(task, "pgrazor-pogofeed"); t.setDaemon(true); return t;
@@ -787,7 +791,7 @@ public final class PogoFeedDialog {
         /** Filters of the other modes: loads the mode's option catalog (cached) and opens its dialog. */
         private void openModeFilters(PogoFeedModes.Mode m) {
             final String catalog = PogoFeedModeFilterDialog.catalogPath(m);
-            if (catalog != null && !catalogs.containsKey(catalog)) {
+            if (catalogs.needsLoad(catalog)) {
                 toast("Loading " + m.label + " options…");
                 net.execute(() -> {
                     org.json.JSONObject data = null;
@@ -795,7 +799,7 @@ public final class PogoFeedDialog {
                     final org.json.JSONObject got = data;
                     main.post(() -> {
                         if (closed || mode != m) return;
-                        if (got != null) catalogs.put(catalog, got);
+                        catalogs.store(catalog, got);
                         showModeFilters(m);
                     });
                 });
@@ -986,20 +990,8 @@ public final class PogoFeedDialog {
             long now = System.currentTimeMillis();
             int added = 0;
             final List<PogoFeedData.Entry> store = STORE; // Pokémon rows, even if another mode is showing
-            if (snap != null && snap.entries != null) {
-                // Unknown timers belong only to the current search, never to a later session.
-                store.removeIf(e -> e==null || e.expired(now) || (e.expiresAt==0 && first));
-                HashMap<String, Integer> index = new HashMap<>();
-                for (int i = 0; i < store.size(); i++) index.put(store.get(i).id, i);
-                for (PogoFeedData.Entry in : snap.entries) {
-                    if (in == null || in.expired(now)) continue;
-                    Integer at = index.get(in.id);
-                    if (at == null) { index.put(in.id, store.size()); store.add(in); NEW_IDS.add(in.id); added++; continue; }
-                    PogoFeedData.Entry old = store.get(at);
-                    PogoFeedData.Entry merged = in.withPvpFrom(old); // same Pokémon in GL and UL: keep both ranks
-                    store.set(at, old.hasCoords() && !merged.hasCoords() ? merged.withCoords(old.lat, old.lon) : merged);
-                }
-            }
+            if (snap != null && snap.entries != null)
+                added = PogoFeedMerge.merge(store, snap.entries, first, last, searchIds, now, NEW_IDS);
             int excess=store.size()-PogoFeedData.MAX_ENTRIES;
             if(excess>0){
                 for(int i=0;i<excess;i++)NEW_IDS.remove(store.get(i).id);

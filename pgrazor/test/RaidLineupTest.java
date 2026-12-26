@@ -1,5 +1,6 @@
 package dev.pgrazor;
 
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -73,6 +74,58 @@ public final class RaidLineupTest {
         eq(0, RaidLineup.tier("Max Battles", "Gigantamax Pikachu"));
         eq(6, RaidLineup.dex("Mega Charizard X", "", n -> n.equals("charizard") ? 6 : null));
         eq(0, RaidLineup.dex("Nobody", "https://x/none.png", n -> null));
+
+        // A later event for the same species must not lend its shiny/CP metadata to the current boss.
+        RaidLineup.Boss current = new RaidLineup.Boss(150, AutoRaidPreferences.TIER_FIVE_STAR, "Mewtwo", 0, false, null, null);
+        RaidLineup.Boss later = new RaidLineup.Boss(150, AutoRaidPreferences.TIER_FIVE_STAR, "Mewtwo", 1000, true,
+            new int[]{100, 200}, new int[]{300, 400});
+        List<RaidLineup.Boss> combined = new RaidLineup.Result(Arrays.asList(later, current), now, true)
+            .forTiers(AutoRaidPreferences.TIER_FIVE_STAR);
+        eq(1, combined.size());
+        eq(false, combined.get(0).shiny);
+        eq(null, combined.get(0).cpNormal);
+        eq(null, combined.get(0).cpBoosted);
+        eq("", RaidLineup.detail(combined.get(0)));
+
+        // Concurrent variants of one species starting together may fill each other's missing fields.
+        RaidLineup.Boss normal = new RaidLineup.Boss(6, AutoRaidPreferences.TIER_FIVE_STAR, "Charizard", 0, false,
+            new int[]{10, 20}, null);
+        RaidLineup.Boss megaBoss = new RaidLineup.Boss(6, AutoRaidPreferences.TIER_MEGA, "Mega Charizard", 0, true,
+            null, new int[]{30, 40});
+        List<RaidLineup.Boss> variants = new RaidLineup.Result(Arrays.asList(normal, megaBoss), now, true)
+            .forTiers(AutoRaidPreferences.TIER_FIVE_STAR | AutoRaidPreferences.TIER_MEGA);
+        eq(1, variants.size());
+        eq(true, variants.get(0).shiny);
+        eq("shiny, CP 10–20 (30–40 boosted)", RaidLineup.detail(variants.get(0)));
+
+        // Conditional request semantics against a local HTTP server (304 must reuse the ETag).
+        com.sun.net.httpserver.HttpServer server = com.sun.net.httpserver.HttpServer.create(
+            new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        final String[] sawIfNone = new String[1];
+        server.createContext("/raids", exchange -> {
+            String inm = exchange.getRequestHeaders().getFirst("If-None-Match");
+            sawIfNone[0] = inm;
+            if ("\"v1\"".equals(inm)) {
+                exchange.getResponseHeaders().add("ETag", "\"v1\"");
+                exchange.sendResponseHeaders(304, -1);
+            } else {
+                byte[] body = "[]".getBytes("UTF-8");
+                exchange.getResponseHeaders().add("ETag", "\"v1\"");
+                exchange.sendResponseHeaders(200, body.length);
+                exchange.getResponseBody().write(body);
+            }
+            exchange.close();
+        });
+        server.start();
+        try {
+            String url = "http://127.0.0.1:" + server.getAddress().getPort() + "/raids";
+            RaidLineup.Fetched first = RaidLineup.get(url, "");
+            eq("[]", first.body); eq("\"v1\"", first.etag); eq(false, first.notModified);
+            eq(null, sawIfNone[0]);
+            RaidLineup.Fetched notModified = RaidLineup.get(url, first.etag);
+            eq(null, notModified.body); eq("\"v1\"", notModified.etag); eq(true, notModified.notModified);
+            eq("\"v1\"", sawIfNone[0]);
+        } finally { server.stop(0); }
         System.out.println("RaidLineup: " + checks + " checks passed");
     }
 

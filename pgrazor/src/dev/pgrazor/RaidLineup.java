@@ -69,13 +69,18 @@ final class RaidLineup {
         }
     }
 
-    /** The earlier of two entries for one Dex id, with shiny/CP metadata from either. */
+    /** The earlier of two entries for one Dex id; metadata from a later event must not leak into it. */
     private static Boss combine(Boss a, Boss b) {
         Boss first = b.from < a.from ? b : a, other = first == b ? a : b;
         String name = first.name == null || first.name.isEmpty() ? other.name : first.name;
         int tier = first.tierMask != 0 ? first.tierMask : other.tierMask;
-        return new Boss(first.dex, tier, name == null ? "" : name, first.from, a.shiny || b.shiny,
-            a.cpNormal != null ? a.cpNormal : b.cpNormal, a.cpBoosted != null ? a.cpBoosted : b.cpBoosted);
+        // Entries starting together are concurrently active variants of one species (e.g. Mega and
+        // normal): they may share metadata. A later event must not alter the current boss's details.
+        boolean sameStart = first.from == other.from;
+        boolean shiny = sameStart ? a.shiny || b.shiny : first.shiny;
+        int[] cpNormal = first.cpNormal != null ? first.cpNormal : sameStart ? other.cpNormal : null;
+        int[] cpBoosted = first.cpBoosted != null ? first.cpBoosted : sameStart ? other.cpBoosted : null;
+        return new Boss(first.dex, tier, name == null ? "" : name, first.from, shiny, cpNormal, cpBoosted);
     }
 
     /** A compact suffix for the picker: shiny availability and the weather-boosted catch-CP range. */
@@ -98,11 +103,16 @@ final class RaidLineup {
         JSONObject saved = null;
         try (InputStream in = new FileInputStream(cache)) { saved = new JSONObject(read(in, CACHE_LIMIT)); }
         catch (Exception ignored) {}
+        String savedRaids = savedString(saved, "raids"), savedEvents = savedString(saved, "events");
         try {
-            Fetched fetchedRaids = get(RAIDS_URL, saved == null ? "" : saved.optString("raidsEtag", ""));
-            Fetched fetchedEvents = get(EVENTS_URL, saved == null ? "" : saved.optString("eventsEtag", ""));
-            String raids = fetchedRaids.notModified ? saved.getString("raids") : fetchedRaids.body;
-            String events = fetchedEvents.notModified ? saved.getString("events") : fetchedEvents.body;
+            // Only send a conditional ETag when its cached body exists, so a malformed cache can
+            // never turn a 304 into a missing body or block a fresh download.
+            Fetched fetchedRaids = get(RAIDS_URL, savedRaids == null ? "" : saved.optString("raidsEtag", ""));
+            if (fetchedRaids.notModified && savedRaids == null) fetchedRaids = get(RAIDS_URL, "");
+            Fetched fetchedEvents = get(EVENTS_URL, savedEvents == null ? "" : saved.optString("eventsEtag", ""));
+            if (fetchedEvents.notModified && savedEvents == null) fetchedEvents = get(EVENTS_URL, "");
+            String raids = fetchedRaids.notModified ? savedRaids : fetchedRaids.body;
+            String events = fetchedEvents.notModified ? savedEvents : fetchedEvents.body;
             List<Boss> parsed = parse(raids, events, now, TimeZone.getDefault(), dexByName);
             try {
                 JSONObject data = new JSONObject().put("fetched", now).put("raids", raids).put("events", events)
@@ -117,6 +127,10 @@ final class RaidLineup {
                     TimeZone.getDefault(), dexByName), saved.getLong("fetched"), false);
             } catch (Exception ignored) { return null; }
         }
+    }
+
+    private static String savedString(JSONObject saved, String key) {
+        return saved == null || !saved.has(key) || saved.isNull(key) ? null : saved.optString(key, null);
     }
 
     // Two bounded responses plus JSON escaping and metadata.
