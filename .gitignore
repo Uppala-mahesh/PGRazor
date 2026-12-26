@@ -45,3 +45,4 @@ Thumbs.db
 !/pgrazor/assets/tours/community.gpx
 !/pgrazor/research/README.txt
 /user-reports
+*.csv

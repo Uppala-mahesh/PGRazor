@@ -40,10 +40,10 @@ final class NearbyDialog {
 
     static void show(Activity activity) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
-        Context ui = MapTheme.wrap(activity);
+        Context ui = Theme.wrap(activity);
         LinearLayout root = new LinearLayout(ui);
         root.setOrientation(LinearLayout.VERTICAL);
-        AlertDialog dialog = new AlertDialog.Builder(ui).setView(root).create();
+        AlertDialog dialog = Theme.builder(ui).setView(root).create();
         Screen screen = new Screen(activity, ui, dialog, root);
         DialogLifecycle.bind(activity, dialog, screen::close);
         dialog.setOnShowListener(d -> screen.attach());
@@ -79,10 +79,10 @@ final class NearbyDialog {
 
         void attach() {
             feeds.reloadTargets();
-            MapTheme.fullScreen(dialog);
+            Theme.fullScreen(dialog);
             build();
-            MapTheme.style(root);
-            MapTheme.styleButtons(dialog);
+            Theme.style(root);
+            Theme.chrome(dialog);
             highlight();
             tick();
         }
@@ -213,8 +213,8 @@ final class NearbyDialog {
             children.add(d);
             d.setOnDismissListener(x -> { children.remove(d); cleanup.run(); });
             d.setOnShowListener(x -> {
-                d.findViewById(android.R.id.content).setBackgroundColor(MapTheme.surface());
-                MapTheme.style(panel); MapTheme.styleButtons(d); highlight(); render();
+                d.findViewById(android.R.id.content).setBackgroundColor(Theme.surface());
+                Theme.style(panel); Theme.buttons(panel); highlight(); render();
             });
             d.show();
         }
@@ -292,12 +292,12 @@ final class NearbyDialog {
             mark(targets, feeds.focused());
             targets.setSelected(feeds.focused());
             targets.setText(feeds.focused() ? "Targets " + feeds.targetCount() : "Targets");
-            targets.setBackground(feeds.focused() ? SettingsUi.accentPill(ui) : MapTheme.buttonBackground(ui));
+            targets.setBackground(feeds.focused() ? SettingsUi.accentPill(ui) : Theme.buttonBackground(ui));
             targets.setContentDescription("Target species, " + feeds.targetCount() + " saved, " + (feeds.focused() ? "on" : "off"));
             mark(stardust, dust);
             stardust.setSelected(dust);
             stardust.setContentDescription("Bonus Stardust only, " + (dust ? "on" : "off"));
-            stardust.setBackground(dust ? SettingsUi.accentPill(ui) : MapTheme.buttonBackground(ui));
+            stardust.setBackground(dust ? SettingsUi.accentPill(ui) : Theme.buttonBackground(ui));
             mark(order, ending); mark(filters, minIv > 0 || show != NearbyItem.SHOW_DEFAULT);
             filters.setContentDescription("Filters, " + Integer.bitCount(show) + " categories, "
                 + (minIv > 0 ? "minimum IV " + minIv + "%" : "any IV"));
@@ -313,8 +313,7 @@ final class NearbyDialog {
         }
 
         private static void mark(Button b, boolean on) {
-            b.setTextColor(on ? MapTheme.accent() : MapTheme.muted());
-            b.setTypeface(null, on ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
+            Theme.selected(b, on);
         }
 
         private void pickTargets() {
@@ -329,7 +328,7 @@ final class NearbyDialog {
                 int v = NearbyFeeds.MIN_IV_CHOICES[i];
                 labels[i] = v == 0 ? "Any\nPokémon with unknown IVs are listed too" : v + "% or better\nPokémon with unknown IVs are hidden";
             }
-            AlertDialog d = new AlertDialog.Builder(ui).setTitle("Minimum IV").setNegativeButton("Cancel", null).create();
+            AlertDialog d = Theme.builder(ui).setTitle("Minimum IV").setNegativeButton("Cancel", null).create();
             ChoiceList.attach(d, labels, i -> { if (closed) return; feeds.setMinIv(NearbyFeeds.MIN_IV_CHOICES[i]); changed(); });
             children.add(d); d.setOnDismissListener(x -> children.remove(d));
             d.show();
@@ -370,11 +369,11 @@ final class NearbyDialog {
             body.addView(value);
             body.addView(slider, new LinearLayout.LayoutParams(-1, dp(48)));
             body.addView(label("0% shows only the icons and text over the map; 100% is a solid background.", 12));
-            AlertDialog d = new AlertDialog.Builder(ui).setTitle("Overlay background").setView(body)
+            AlertDialog d = Theme.builder(ui).setTitle("Overlay background").setView(body)
                 .setPositiveButton("Save", (x, w) -> { if (!closed) { feeds.setOverlayAlpha(slider.getProgress() * 5); highlight(); } })
                 .setNeutralButton("Default", (x, w) -> { if (!closed) { feeds.setOverlayAlpha(NearbyFeeds.OVERLAY_ALPHA_DEFAULT); highlight(); } })
                 .setNegativeButton("Cancel", null).create();
-            d.setOnShowListener(x -> { MapTheme.style(body); MapTheme.styleButtons(d); });
+            d.setOnShowListener(x -> { Theme.style(body); Theme.chrome(d); });
             children.add(d); d.setOnDismissListener(x -> children.remove(d));
             d.show();
         }
@@ -410,7 +409,7 @@ final class NearbyDialog {
             boolean stale = view.state == NearbyController.NativeState.STALE;
             String minimum = feeds.minIv() > 0 ? " · IV " + feeds.minIv() + "%+" : "";
             countLine.setText(items.size() + " shown" + (stale ? " · Map stale" : minimum));
-            countLine.setTextColor(stale ? SettingsUi.warn() : MapTheme.muted());
+            countLine.setTextColor(stale ? Theme.warn() : Theme.muted());
             if (items.isEmpty()) {
                 empty.setText(feeds.show() == 0 ? "Choose a category in Filters."
                     : (dust || feeds.focused()) && (feeds.show() & NearbyItem.SHOW_POKEMON) == 0 ? "Turn on Pokémon in Filters."
@@ -457,7 +456,7 @@ final class NearbyDialog {
             int pad = dp(10); row.setPadding(pad, pad, pad, pad);
             FrameLayout iconHolder = new FrameLayout(context);
             h.fallback = new TextView(context); h.fallback.setGravity(Gravity.CENTER); h.fallback.setTextColor(Color.WHITE); h.fallback.setTextSize(14);
-            h.fallbackShape = new GradientDrawable(); h.fallbackShape.setShape(GradientDrawable.OVAL); h.fallbackShape.setColor(Color.rgb(46, 160, 100));
+            h.fallbackShape = new GradientDrawable(); h.fallbackShape.setShape(GradientDrawable.OVAL); h.fallbackShape.setColor(Theme.MARK_POKEMON);
             h.fallback.setBackground(h.fallbackShape);
             iconHolder.addView(h.fallback, new FrameLayout.LayoutParams(-1, -1));
             h.icon = new ImageView(context); h.icon.setScaleType(ImageView.ScaleType.FIT_CENTER); h.icon.setAdjustViewBounds(true);
@@ -465,8 +464,8 @@ final class NearbyDialog {
             LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(44), dp(44)); iconLp.rightMargin = dp(12);
             row.addView(iconHolder, iconLp);
             LinearLayout text = new LinearLayout(context); text.setOrientation(LinearLayout.VERTICAL);
-            h.title = new TextView(context); h.title.setTextSize(15.5f); h.title.setTextColor(MapTheme.ink());
-            h.subtitle = new TextView(context); h.subtitle.setTextSize(12.5f); h.subtitle.setTextColor(MapTheme.muted());
+            h.title = new TextView(context); h.title.setTextSize(15.5f); h.title.setTextColor(Theme.ink());
+            h.subtitle = new TextView(context); h.subtitle.setTextSize(12.5f); h.subtitle.setTextColor(Theme.muted());
             text.addView(h.title); text.addView(h.subtitle);
             row.addView(text, new LinearLayout.LayoutParams(0, -2, 1));
             row.setTag(h); h.view = row;
@@ -486,7 +485,7 @@ final class NearbyDialog {
             children.clear();
         }
 
-        private int dp(float v) { return MapTheme.dp(ui, v); }
+        private int dp(float v) { return Theme.dp(ui, v); }
         private TextView label(String text, int size) { TextView v = new TextView(ui); v.setText(text); v.setTextSize(size); return v; }
         private Button button(String text) {
             Button b = new Button(ui); b.setText(text); b.setAllCaps(false); b.setTextSize(12.5f);

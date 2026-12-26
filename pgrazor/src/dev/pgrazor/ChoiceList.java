@@ -25,6 +25,11 @@ public final class ChoiceList {
     private ChoiceList() {}
 
     public static AlertDialog attach(AlertDialog dialog, String[] labels, IntConsumer pick) {
+        attachScrollable(dialog, labels, pick);
+        return dialog;
+    }
+
+    static ScrollView attachScrollable(AlertDialog dialog, String[] labels, IntConsumer pick) {
         Context c = dialog.getContext();
         LinearLayout list = new LinearLayout(c); list.setOrientation(LinearLayout.VERTICAL);
         list.setPadding(dp(c, 20), dp(c, 8), dp(c, 20), dp(c, 4));
@@ -36,9 +41,9 @@ public final class ChoiceList {
             option.setMinHeight(dp(c, 52));
             option.setPadding(dp(c, 16), dp(c, 10), dp(c, 16), dp(c, 10));
             GradientDrawable card = new GradientDrawable();
-            card.setColor(MapTheme.dark() ? 0xff202b39 : 0xffedf2f6); card.setCornerRadius(dp(c, 10));
-            card.setStroke(dp(c, 1), MapTheme.dark() ? 0xff3a4d63 : 0xffc9d5df);
-            option.setBackground(new RippleDrawable(ColorStateList.valueOf(0x3345e1ba), card, null));
+            card.setColor(Theme.raised()); card.setCornerRadius(dp(c, 10));
+            card.setStroke(dp(c, 1), Theme.border());
+            option.setBackground(new RippleDrawable(ColorStateList.valueOf(Theme.rippleColor()), card, null));
             option.setClickable(true); option.setFocusable(true);
             option.setOnClickListener(v -> { dialog.dismiss(); pick.accept(index); });
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.bottomMargin = dp(c, 8);
@@ -46,21 +51,21 @@ public final class ChoiceList {
         }
         ScrollView scroll = new ScrollView(c); scroll.addView(list);
         dialog.setView(scroll);
-        return dialog;
+        return scroll;
     }
 
     /** First line in the ink color, the rest smaller and muted. */
     private static CharSequence label(Context c, String text) {
         int split = text.indexOf('\n');
         SpannableStringBuilder s = new SpannableStringBuilder(text);
-        s.setSpan(new ForegroundColorSpan(MapTheme.ink()), 0, split < 0 ? text.length() : split, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        s.setSpan(new ForegroundColorSpan(Theme.ink()), 0, split < 0 ? text.length() : split, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         s.setSpan(new AbsoluteSizeSpan(15, true), 0, split < 0 ? text.length() : split, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         if (split >= 0) {
-            s.setSpan(new ForegroundColorSpan(MapTheme.muted()), split, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            s.setSpan(new ForegroundColorSpan(Theme.muted()), split, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             s.setSpan(new AbsoluteSizeSpan(13, true), split, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
         return s;
     }
 
-    private static int dp(Context c, float value) { return MapTheme.dp(c, value); }
+    private static int dp(Context c, float value) { return Theme.dp(c, value); }
 }

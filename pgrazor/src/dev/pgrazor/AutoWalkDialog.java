@@ -54,16 +54,15 @@ public final class AutoWalkDialog {
         java.util.concurrent.Executors.newSingleThreadExecutor(r -> new Thread(r, "pgrazor-nearby-walk"));
 
     /**
-     * Route imported or picked through {@link GpxRouteDialog}. The system file picker pauses the
-     * host and dismisses this dialog, so the choice is stashed here and restored the next time the
-     * dialog is shown. Cleared when a route is started or the user returns to Nearby mode.
+     * Route imported or picked through {@link GpxRouteDialog}. Cleared when a route is
+     * started or the user returns to Nearby mode.
      */
     private static volatile GpxRoute pendingGpx;
 
     /** Bound to one dialog lifetime; all timers and the snapshot request stop on dismiss/destroy. */
     public static AlertDialog show(Activity activity) {
         if(activity.isFinishing()||activity.isDestroyed())return null;
-        Context ctx = MapTheme.wrap(activity);
+        Context ctx = Theme.wrap(activity);
 
         LinearLayout layout = new LinearLayout(ctx);
         layout.setOrientation(LinearLayout.VERTICAL);
@@ -150,7 +149,7 @@ public final class AutoWalkDialog {
         Button saveGpx = new Button(ctx);saveGpx.setText("Save GPX");saveGpx.setAllCaps(false);saveGpx.setVisibility(View.GONE);layout.addView(saveGpx);
         ScrollView scroll = new ScrollView(ctx);
         scroll.addView(layout);
-        AlertDialog dialog = new AlertDialog.Builder(ctx)
+        AlertDialog dialog = Theme.builder(ctx)
             .setTitle("Auto-walk")
             .setView(scroll)
             .setNegativeButton("Close", null)
@@ -161,16 +160,17 @@ public final class AutoWalkDialog {
         Controller controller = new Controller(activity, dialog, descr, countLabel, countRow, countField, loop,
             status, gpxInfo, running, importBtn, savedBtn, nearbyBtn, saveGpx, resume, preview, manage, upcoming, timed);
         recorder.setOnClickListener(v->{dialog.dismiss();WalkRecorderDialog.show(activity);});
-        DialogLifecycle.bind(activity,dialog,controller::close);
+        // Auto-walk owns its fields and listeners independently of the disposable overlay.
+        // Keep the form, but release the nearby snapshot and stop polling in the background.
+        DialogLifecycle.bind(activity, dialog, controller::close, controller::valid, controller::pause, controller::resume);
         dialog.setOnShowListener(d -> {
-            dialog.getWindow().setBackgroundDrawable(SettingsUi.shape(ctx,MapTheme.surface(),12,SettingsUi.border()));
-            MapTheme.style(layout);
-            MapTheme.styleButtons(dialog);
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(SettingsUi.textColors());
-            status.setTextColor(MapTheme.muted());
-            resume.setTextColor(SettingsUi.accent());
+            Theme.applyPanelMinimumWidth(dialog);
+            Theme.style(layout); Theme.buttons(layout); Theme.chrome(dialog);
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(Theme.accent());
+            status.setTextColor(Theme.muted());
+            resume.setTextColor(Theme.accent());
             resume.setBackground(SettingsUi.accentPill(ctx));
-            upcoming.setTextColor(MapTheme.accent());
+            upcoming.setTextColor(Theme.accent());
             controller.attach();
         });
         dialog.show();
@@ -194,9 +194,12 @@ public final class AutoWalkDialog {
         private boolean loading, planning;
         private final Handler main = new Handler(Looper.getMainLooper());
         private final Runnable poll = this::poll;
+        private final String profile = AccountProfiles.currentId();
+        private final GpxRouteDialog.SavedRoutes saved;
+        private GpxRouteDialog.SavedState browser;
         private GpxRoute selectedGpx;
         private int selectedCount;
-        private boolean closed;
+        private boolean closed, paused;
 
         Controller(Activity activity, AlertDialog dialog, TextView descr, TextView countLabel, LinearLayout countRow, EditText countField,
                    CheckBox loop, TextView status, TextView gpxInfo, TextView running,
@@ -205,6 +208,7 @@ public final class AutoWalkDialog {
             this.countLabel = countLabel; this.countField = countField; this.loop = loop; this.status = status; this.gpxInfo = gpxInfo;
             this.resume=resume;this.preview=preview;this.manage=manage;this.upcoming=upcoming;this.timed=timed;
             this.saveGpx=saveGpx;this.running = running; this.importBtn = importBtn; this.savedBtn = savedBtn; this.nearbyBtn = nearbyBtn;
+            saved = new GpxRouteDialog.SavedRoutes(activity, dialog, this::onGpxChosen);
         }
 
         void attach() {
@@ -240,9 +244,35 @@ public final class AutoWalkDialog {
 
         /** Delivered on the main thread from {@link GpxRouteDialog}; safe to ignore once closed. */
         private void onGpxChosen(GpxRoute route) {
-            if(route==null)return;
-            if(closed){GpxRouteDialog.whenResumed(activity,()->AutoWalkDialog.show(activity));return;}
+            if (route == null || !valid() || !dialog.isShowing()) return;
+            pendingGpx = route;
             setSelected(route);
+        }
+
+        boolean valid() {
+            return !closed && !activity.isFinishing() && !activity.isDestroyed()
+                    && !Control.overlaysHidden() && profile.equals(AccountProfiles.currentId());
+        }
+
+        void pause() {
+            if (paused || closed) return;
+            paused = true;
+            browser = saved.save();
+            saved.close();
+            main.removeCallbacks(poll);
+            Control.setAutoWalkPlanning(false);
+        }
+
+        void resume() {
+            if (!valid()) { dialog.dismiss(); return; }
+            if (!paused) return;
+            paused = false;
+            poll();
+            if (browser != null) {
+                saved.open(browser);
+                browser = null;
+            }
+            Control.event("dialog-restored", "AUTOWALK");
         }
 
         private void returnToNearby() {
@@ -279,7 +309,7 @@ public final class AutoWalkDialog {
         }
 
         private void poll() {
-            if (closed) return;
+            if (closed || paused) return;
             if (activity.isFinishing() || activity.isDestroyed()) {
                 if (dialog.isShowing()) dialog.dismiss(); else close();
                 return;
@@ -548,10 +578,10 @@ public final class AutoWalkDialog {
                 walkGpx(route, points, looping, 0);
                 return true;
             }));
-            AlertDialog choose = ChoiceList.attach(new AlertDialog.Builder(MapTheme.wrap(activity)).setTitle("Start “" + route.name + "”")
+            AlertDialog choose = ChoiceList.attach(Theme.builder(Theme.wrap(activity)).setTitle("Start “" + route.name + "”")
                 .setNegativeButton("Cancel", null).create(), labels.toArray(new String[0]), which -> actions.get(which).run());
             DialogLifecycle.bind(activity, choose, null);
-            choose.setOnShowListener(d -> MapTheme.styleButtons(choose));
+            choose.setOnShowListener(d -> Theme.chrome(choose));
             choose.show();
         }
 
@@ -586,6 +616,8 @@ public final class AutoWalkDialog {
         void close() {
             if (closed) return;
             closed = true;
+            saved.close();
+            browser = null;
             if (review != null) review.dismiss();
             if (comparison != null) comparison.dismiss();
             if (walkEdit != null) walkEdit.dismiss();
@@ -620,5 +652,5 @@ public final class AutoWalkDialog {
 
     private static int dp(Activity a, float value) { return Math.round(value * a.getResources().getDisplayMetrics().density); }
     private static TextView label(Context c, String text, int size) { TextView v = new TextView(c); v.setText(text); v.setTextSize(size); return v; }
-    private static Button button(Context c, String text) { Button b = new Button(c); b.setText(text); b.setAllCaps(false); b.setTextSize(13); b.setMinWidth(0); b.setMinimumWidth(0); b.setPadding(MapTheme.dp(c,5),0,MapTheme.dp(c,5),0); return b; }
+    private static Button button(Context c, String text) { Button b = new Button(c); b.setText(text); b.setAllCaps(false); b.setTextSize(13); b.setMinWidth(0); b.setMinimumWidth(0); b.setPadding(Theme.dp(c,5),0,Theme.dp(c,5),0); return b; }
 }

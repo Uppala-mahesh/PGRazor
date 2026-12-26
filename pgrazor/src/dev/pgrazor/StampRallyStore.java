@@ -8,6 +8,8 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.HashMap;
@@ -32,7 +34,7 @@ public final class StampRallyStore {
     private final File file;
     private boolean damaged;
     private final List<StampRallyData> rallies = new ArrayList<>();
-    private boolean walk, catchRewards, spinStops, stampStops = true, listOpen = true;
+    private boolean walk, catchRewards, spinStops, stampStops = true, listOpen = true, visitOnly;
 
     private StampRallyStore(File file) { this.file = file; }
 
@@ -74,6 +76,9 @@ public final class StampRallyStore {
     /** Also spin the PokéStop at each point, waiting out the cooldown first. */
     public boolean spinStops() { synchronized (LOCK) { return spinStops; } }
     public void setSpinStops(boolean value) throws IOException { synchronized (LOCK) { boolean old = spinStops; spinStops = value; commit(() -> spinStops = old); } }
+    /** Visit every point with its own count, independent of stamps, spins and rewards. */
+    public boolean visitOnly() { synchronized (LOCK) { return visitOnly; } }
+    public void setVisitOnly(boolean value) throws IOException { synchronized (LOCK) { boolean old = visitOnly; visitOnly = value; commit(() -> visitOnly = old); } }
 
     StampRallyData useRoute(GpxRoute route) throws IOException {
         double[][] points = route.points();
@@ -146,6 +151,17 @@ public final class StampRallyStore {
             commit(() -> r.restore(before,completed));
         }
     }
+    public void reset(String id, boolean visitOnly) throws IOException {
+        if (!visitOnly) { reset(id); return; }
+        synchronized (LOCK) {
+            StampRallyData r = need(id);
+            int before = r.visitOnlyCount();
+            r.setVisitOnlyCount(0);
+            commit(() -> r.setVisitOnlyCount(before));
+        }
+    }
+    /** Flush once on stop or finish, without rewriting every GPX on each arrival. */
+    void saveVisits() throws IOException { synchronized (LOCK) { save(); } }
     public void setState(String id, int point, char state) throws IOException {
         synchronized (LOCK) {
             StampRallyData r = need(id);
@@ -182,6 +198,7 @@ public final class StampRallyStore {
             catchRewards = root.has("catchRewards") ? root.optBoolean("catchRewards", false)
                 : walk ? root.optBoolean("catchWalk", true) : root.optBoolean("catchTeleport", false);
             spinStops = root.optBoolean("spinStops", false);
+            visitOnly = root.optBoolean("visitOnly", false);
             stampStops = root.optBoolean("stampStops", true);
             listOpen = root.optBoolean("listOpen", true);
             JSONArray list = root.getJSONArray("rallies");
@@ -206,6 +223,7 @@ public final class StampRallyStore {
                         for (int j = 0; j < labels.length; j++) labels[j] = saved.getString(j);
                         tour.labels(labels);
                     }
+                    tour.setVisitOnlyCount(o.optInt("visitOnlyCount", 0));
                     rallies.add(tour);
                 } catch (JSONException | IllegalArgumentException skipped) {
                     damaged = true;
@@ -227,6 +245,7 @@ public final class StampRallyStore {
             root.put("walk", walk);
             root.put("catchRewards", catchRewards);
             root.put("spinStops", spinStops);
+            root.put("visitOnly", visitOnly);
             root.put("stampStops", stampStops);
             root.put("listOpen", listOpen);
             JSONArray list = new JSONArray();
@@ -246,6 +265,7 @@ public final class StampRallyStore {
                 if (named) o.put("labels",labels);
                 o.put("states", r.statesText());
                 o.put("completedAt", r.completedAt());
+                o.put("visitOnlyCount", r.visitOnlyCount());
                 list.put(o);
             }
             root.put("rallies", list);
@@ -257,7 +277,7 @@ public final class StampRallyStore {
                     out.write(bytes);
                     out.getFD().sync();
                 }
-                if (!tmp.renameTo(file)) throw new IOException("Could not save tours.");
+                Files.move(tmp.toPath(),file.toPath(),StandardCopyOption.REPLACE_EXISTING);
             } finally { if (tmp.isFile()) tmp.delete(); }
         } catch (JSONException e) {
             throw new IOException("Could not save tours.", e);

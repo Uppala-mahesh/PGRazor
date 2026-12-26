@@ -17,6 +17,8 @@ public final class StampRallyData {
     private final char[] states;
     private String[] labels;
     private long completedAt;
+    // Visit only always tours every point again. It never consumes pending stamps or retries.
+    private int visitOnlyCount;
 
     public StampRallyData(String id, String name, double[][] points, String states, long completedAt) {
         if (id == null || id.isEmpty()) throw new IllegalArgumentException("Missing id");
@@ -72,6 +74,10 @@ public final class StampRallyData {
     public synchronized char state(int i) { return states[i]; }
     public synchronized String statesText() { return new String(states); }
     public synchronized long completedAt() { return completedAt; }
+    public synchronized int visitOnlyCount() { return visitOnlyCount; }
+    public synchronized void setVisitOnlyCount(int count) {
+        visitOnlyCount = count >= 0 && count <= size() ? count : 0;
+    }
 
     /** Records a point's result; the rally is marked complete (with {@code now}) when no point is left pending. */
     public synchronized void setState(int i, char state, long now) {
@@ -95,6 +101,11 @@ public final class StampRallyData {
     /** Every point has been visited (stamped, already stamped, spun, or missed). */
     public synchronized boolean complete() { return count(PENDING) == 0; }
 
+    public synchronized String summary(boolean visitOnly) {
+        if (!visitOnly) return summary();
+        return visitOnlyCount + " / " + size() + " visited" + (visitOnlyCount == size() ? " · Complete" : "");
+    }
+
     /** "40 / 101 visited", plus stamped, spun-without-a-stamp and missed counts, and "Complete". */
     public synchronized String summary() {
         int stamped = stamped(), missed = count(MISSED), spun = count(SPUN);
@@ -112,6 +123,18 @@ public final class StampRallyData {
         for (int i = 0; i < states.length; i++) {
             char c = states[i];
             if (c != PENDING && !(retryMissed && c == MISSED)) continue;
+            if (skip != null && skip.contains(i)) continue;
+            double d = distanceM(lat, lon, points[i][0], points[i][1]);
+            if (d < bestM) { bestM = d; best = i; }
+        }
+        return best;
+    }
+
+    /** The point nearest (lat, lon) whatever its state, leaving out {@code skip}; -1 when none is left. */
+    public synchronized int nearestAny(double lat, double lon, Set<Integer> skip) {
+        int best = -1;
+        double bestM = Double.MAX_VALUE;
+        for (int i = 0; i < points.length; i++) {
             if (skip != null && skip.contains(i)) continue;
             double d = distanceM(lat, lon, points[i][0], points[i][1]);
             if (d < bestM) { bestM = d; best = i; }

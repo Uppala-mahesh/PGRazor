@@ -39,6 +39,50 @@ import java.util.Locale;
 /** In-activity map picker. Merely browsing/selecting does not change location. */
 public final class WorldMapDialog {
     /** A GPX started part-way keeps its original numbers through interruptions. */
+    /** Only the Pad-owned map participates in resume. Other pickers have their own parent dialogs. */
+    static final class Session {
+        private AlertDialog dialog;
+        private java.util.function.Supplier<State> capture;
+        private Runnable favorites;
+        boolean openFavorites(){
+            if(dialog==null || !dialog.isShowing() || favorites==null)return false;
+            favorites.run();
+            return true;
+        }
+        State save(){return dialog!=null && dialog.isShowing() && capture!=null ? capture.get() : null;}
+    }
+
+    /** A browsing position, independent of the player position and any pending destination action. */
+    static final class State {
+        final double latitude,longitude,centerX,centerY,zoomScale;
+        final int zoom;
+        final SearchDraft search;
+        final boolean editing,imported,loop,loaded;
+        final String routeName;
+        final double[][] points;
+        final RouteDraft draft;
+        final FavoritesDialog.State favorites;
+        final GpxRouteDialog.SavedState savedRoutes;
+        final int hotspotsY,stopsY,gpxY;
+        State(MapView map,MapSearchDialog.Controller lookup,RouteUi routes,
+              FavoritesDialog places,DialogNavigation.ListWindow hotspots){
+            latitude=map.latitude;longitude=map.longitude;
+            centerX=map.centerX;centerY=map.centerY;zoom=map.zoom;zoomScale=map.zoomScale;
+            search=lookup!=null && lookup.dialog!=null && lookup.dialog.isShowing() ? new SearchDraft(lookup.input) : null;
+            editing=routes!=null && routes.editing;
+            imported=routes!=null && routes.draft.imported;
+            loop=routes!=null && routes.draft.loop;
+            routeName=routes==null ? "Route" : routes.draft.name;
+            points=routes==null ? new double[0][] : routes.toArray();
+            draft=routes==null ? null : routes.draft;
+            loaded=routes!=null && routes.loaded;
+            favorites=places==null ? null : places.save();
+            hotspotsY=hotspots==null ? -1 : hotspots.position();
+            stopsY=routes==null ? -1 : routes.stopList.position();
+            gpxY=routes==null ? -1 : routes.gpxMenu.position();
+            savedRoutes=routes==null || routes.savedRoutes==null ? null : routes.savedRoutes.save();
+        }
+    }
     static int shownStop(MotionEngine.RouteSnapshot route,int i){return i>=route.total?0:(route.first+i)%route.total+1;}
 
     public interface DestinationListener {
@@ -59,12 +103,18 @@ public final class WorldMapDialog {
     }
 
     public static AlertDialog show(Activity activity, double latitude, double longitude, DestinationListener listener, DestinationListener walk, RouteListener route) {
-        return show(activity,latitude,longitude,listener,walk,route,null);
+        return show(null,null,activity,latitude,longitude,listener,walk,route);
+    }
+
+    /** Pad-owned map: keeps its browsing state while another Pad screen is shown. */
+    static AlertDialog show(Session session, State previous, Activity activity, double latitude, double longitude,
+                            DestinationListener listener, DestinationListener walk, RouteListener route) {
+        return show(session, previous, activity, latitude, longitude, listener, walk, route, null, null, null);
     }
 
     private static AlertDialog show(Activity activity,double latitude,double longitude,DestinationListener listener,
                                     DestinationListener walk,RouteListener route,GpxRoute incoming) {
-        return show(activity, latitude, longitude, listener, walk, route, incoming, null, null);
+        return show(null,null,activity, latitude, longitude, listener, walk, route, incoming, null, null);
     }
 
     static AlertDialog showGuide(Activity activity, NestCatalog.Report nest, SightingWalk plan) {
@@ -82,7 +132,7 @@ public final class WorldMapDialog {
     }
 
     private static AlertDialog showGuide(Activity activity,double lat,double lon,String title,SightingWalk plan,GpxRoute incoming) {
-        return show(activity, lat, lon, (x,y) -> {
+        return show(null, null, activity, lat, lon, (x,y) -> {
             if (!ready(activity)) return false;
             Control.teleport(x,y); return true;
         }, (x,y) -> {
@@ -105,8 +155,9 @@ public final class WorldMapDialog {
         return false;
     }
 
-    private static AlertDialog show(Activity activity,double latitude,double longitude,DestinationListener listener,
+    private static AlertDialog show(Session session,State previous,Activity activity,double latitude,double longitude,DestinationListener listener,
                                     DestinationListener walk,RouteListener route,GpxRoute incoming,String pinTitle,SightingWalk plan) {
+        if(previous!=null){latitude=previous.latitude;longitude=previous.longitude;}
         if (!Double.isFinite(latitude) || !Double.isFinite(longitude) || latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180)
             throw new IllegalArgumentException("Invalid map coordinates");
         Context ui = MapTheme.wrap(activity);
@@ -115,6 +166,10 @@ public final class WorldMapDialog {
         selected.setMaxLines(3);
         selected.setEllipsize(android.text.TextUtils.TruncateAt.END);
         MapView map = new MapView(activity, latitude, longitude, selected, status);
+        if(previous!=null){
+            map.centerX=previous.centerX;map.centerY=previous.centerY;
+            map.zoom=previous.zoom;map.zoomScale=previous.zoomScale;
+        }
         layout.addView(map, new FrameLayout.LayoutParams(-1, -1));
 
         LinearLayout bar = panel(ui, false);
@@ -145,9 +200,9 @@ public final class WorldMapDialog {
         navParams.gravity = Gravity.END;
         navParams.bottomMargin = dp(ui, 6);
         tools.addView(navigation, navParams);
-        View previous = icon(navigation, MenuIcon.PREVIOUS, "Previous map view");
-        previous.setVisibility(View.GONE);
-        previous.setOnClickListener(v -> map.previousView());
+        View previousView = icon(navigation, MenuIcon.PREVIOUS, "Previous map view");
+        previousView.setVisibility(View.GONE);
+        previousView.setOnClickListener(v -> map.previousView());
         icon(navigation, MenuIcon.LOCATE, "Center on my location").setOnClickListener(v -> map.centerCurrentLocation());
         LinearLayout card = panel(ui, true);
         tools.addView(card);
@@ -172,7 +227,7 @@ public final class WorldMapDialog {
         LinearLayout editor = panel(ui, true);
         tools.addView(editor);
         editor.setVisibility(View.GONE);
-        status.setBackground(SettingsUi.shape(ui, MapTheme.surface(), 8, SettingsUi.border()));
+        status.setBackground(SettingsUi.shape(ui, MapTheme.surface(), 8, Theme.border()));
         status.setPadding(dp(ui, 8), dp(ui, 4), dp(ui, 8), dp(ui, 4));
         status.setOnClickListener(v -> map.retry());
         bottom.addView(status, new LinearLayout.LayoutParams(-2, -2));
@@ -199,16 +254,26 @@ public final class WorldMapDialog {
         FavoritesDialog places = new FavoritesDialog(activity,null,null,entry -> map.select(entry.latitude,entry.longitude,entry.name));
         saved.setOnClickListener(v -> places.open(map.latitude,map.longitude,map.placeName));
         save.setOnClickListener(v -> places.save(map.latitude,map.longitude,map.placeName));
-        final AlertDialog[] hotspotDialog = {null}, searchDialog = {null}, confirmation = {null};
-        hotspots.setOnClickListener(v -> hotspotDialog[0] = HotspotsDialog.show(activity,
-            spot -> map.select(spot.latitude, spot.longitude, spot.name)));
-        search.setOnClickListener(v -> searchDialog[0] = MapSearchDialog.show(activity,
-            MapProjection.latitude(map.centerY), MapProjection.longitude(map.centerX), new MapSearchDialog.Selection() {
-                public void select(double lat, double lon) { map.select(lat, lon); }
-                public void select(double lat, double lon, String name) { map.select(lat, lon, name); }
-            }));
+        final AlertDialog[] confirmation = {null};
+        DialogNavigation.ListWindow hotspotsWindow = new DialogNavigation.ListWindow();
+        Runnable openHotspots = () -> {
+            if(!hotspotsWindow.showing()) HotspotsDialog.show(activity,
+                spot -> map.select(spot.latitude, spot.longitude, spot.name), hotspotsWindow, false);
+        };
+        hotspots.setOnClickListener(v -> openHotspots.run());
+        final MapSearchDialog.Controller[] lookup = {null};
+        MapSearchDialog.Selection searchSelection = new MapSearchDialog.Selection() {
+            public void select(double lat, double lon) { map.select(lat, lon); }
+            public void select(double lat, double lon, String name) { map.select(lat, lon, name); }
+        };
+        java.util.function.Consumer<SearchDraft> openSearch = draft -> {
+            if(lookup[0] != null && lookup[0].dialog != null && lookup[0].dialog.isShowing()) return;
+            lookup[0] = MapSearchDialog.open(activity, MapProjection.latitude(map.centerY),
+                MapProjection.longitude(map.centerX), searchSelection, draft);
+        };
+        search.setOnClickListener(v -> openSearch.accept(null));
 
-        AlertDialog dialog = new AlertDialog.Builder(ui).setView(layout).create();
+        AlertDialog dialog = Theme.builder(ui).setView(layout).create();
         places.teleport = (lat, lon) -> { if (!listener.onDestination(lat, lon)) return false; dialog.dismiss(); return true; };
         if (walk != null) places.walk = (lat, lon) -> { if (!walk.onDestination(lat, lon)) return false; dialog.dismiss(); return true; };
         DestinationListener confirm = (lat, lon) -> {
@@ -239,7 +304,7 @@ public final class WorldMapDialog {
         map.onSelection = () -> {
             details.setVisibility(map.selectedPoi == null ? View.GONE : View.VISIBLE);
             if (routes != null) routes.updateAdd();
-            previous.setVisibility(map.history.isEmpty() ? View.GONE : View.VISIBLE);
+            previousView.setVisibility(map.history.isEmpty() ? View.GONE : View.VISIBLE);
             card.setVisibility(map.hasSelection && (routes == null || !routes.editing) ? View.VISIBLE : View.GONE);
         };
         PopupWindow menu = layersMenu(activity, ui, map);
@@ -247,21 +312,43 @@ public final class WorldMapDialog {
             menu.setHeight(Math.min(menu.getMaxAvailableHeight(toolbar), menuHeight(menu)));
             menu.showAsDropDown(toolbar, 0, 0, Gravity.RIGHT);
         });
+        if(session!=null){
+            session.dialog=dialog;
+            session.favorites=()->places.open(map.latitude,map.longitude,map.placeName);
+            session.capture=()-> routes!=null && routes.editing && GpxDocuments.picking(activity) ? null :
+                    new State(map,lookup[0],routes,places,hotspotsWindow);
+        }
         DialogLifecycle.bind(activity, dialog, () -> {
+            if(session!=null && session.dialog==dialog){session.dialog=null;session.capture=null;session.favorites=null;}
             menu.dismiss();
-            for (AlertDialog child : new AlertDialog[]{hotspotDialog[0], searchDialog[0], confirmation[0]})
+            hotspotsWindow.close();
+            for (AlertDialog child : new AlertDialog[]{confirmation[0], lookup[0] == null ? null : lookup[0].dialog})
                 if (child != null) child.dismiss();
             if (routes != null) routes.close();
             places.close();
             map.close();
         });
+        final double showLatitude=latitude,showLongitude=longitude;
         dialog.setOnShowListener(d -> {
-            MapTheme.fullScreen(dialog);
-            MapTheme.style(layout);
-            if (pinTitle != null) map.select(latitude,longitude,pinTitle,16);
-            if (routes != null) routes.attach(dialog,incoming);
+            Theme.fullScreen(dialog);
+            Theme.style(layout);
+            Theme.chrome(dialog);
+            if (pinTitle != null) map.select(showLatitude,showLongitude,pinTitle,16);
+            if (routes != null) {
+                routes.attach(dialog, previous, incoming);
+                if(previous != null && routes.editing){
+                    if(previous.savedRoutes != null) routes.savedRoutes.open(previous.savedRoutes);
+                    else if(previous.stopsY >= 0){ routes.showStops(); routes.stopList.restore(previous.stopsY); }
+                    else if(previous.gpxY >= 0){ routes.showGpx(); routes.gpxMenu.restore(previous.gpxY); }
+                }
+            }
         });
         dialog.show();
+        if(previous != null){
+            if(previous.search != null) openSearch.accept(previous.search);
+            else if(previous.favorites != null) places.open(previous.favorites);
+            else if(previous.hotspotsY >= 0){ openHotspots.run(); hotspotsWindow.restore(previous.hotspotsY); }
+        }
         return dialog;
     }
 
@@ -277,7 +364,7 @@ public final class WorldMapDialog {
         ScrollView scroll = new ScrollView(ui);
         scroll.addView(list);
         PopupWindow menu = new PopupWindow(scroll, Math.min(dp(ui, 272), ui.getResources().getDisplayMetrics().widthPixels), -2, true);
-        menu.setBackgroundDrawable(SettingsUi.shape(ui, MapTheme.surface(), 12, SettingsUi.border()));
+        menu.setBackgroundDrawable(SettingsUi.shape(ui, MapTheme.surface(), 12, Theme.border()));
         menu.setElevation(dp(ui, 6));
         menu.setOutsideTouchable(true);
 
@@ -333,7 +420,7 @@ public final class WorldMapDialog {
     private static LinearLayout panel(Context ui, boolean vertical) {
         LinearLayout panel = new LinearLayout(ui);
         panel.setOrientation(vertical ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
-        panel.setBackground(SettingsUi.shape(ui, MapTheme.surface(), 12, SettingsUi.border()));
+        panel.setBackground(SettingsUi.shape(ui, MapTheme.surface(), 12, Theme.border()));
         int inset = dp(ui, vertical ? 8 : 4);
         panel.setPadding(inset, inset, inset, inset);
         panel.setElevation(dp(ui, 3));
@@ -392,6 +479,9 @@ public final class WorldMapDialog {
         MotionEngine.RouteSnapshot walked;
         RouteDraftStore store;
         SightingWalk plan;
+        final DialogNavigation.ListWindow stopList=new DialogNavigation.ListWindow();
+        final DialogNavigation.ListWindow gpxMenu=new DialogNavigation.ListWindow();
+        GpxRouteDialog.SavedRoutes savedRoutes;
         AlertDialog parent;
         boolean editing,loading,loaded,closed;
         String saveStatus="";
@@ -436,11 +526,19 @@ public final class WorldMapDialog {
             add.setOnClickListener(v -> addStop());undo.setOnClickListener(v -> undo());
             stops.setOnClickListener(v -> showStops());
             loop.setOnCheckedChangeListener((v,on)->{if(loaded && on!=draft.loop)edit(draft.loop(on));});
-            gpx.setOnClickListener(v -> GpxRouteDialog.menu(activity,draft::route,this::onGpxChosen));
+            gpx.setOnClickListener(v -> showGpx());
         }
-        void attach(AlertDialog parent,GpxRoute incoming) {
+        void showGpx(){
+            if(savedRoutes==null && parent!=null) savedRoutes=new GpxRouteDialog.SavedRoutes(activity,parent,this::onGpxChosen);
+            GpxRouteDialog.menu(activity,draft::route,this::onGpxChosen,gpxMenu,savedRoutes);
+        }
+        void attach(AlertDialog parent,State previous,GpxRoute incoming) {
             this.parent=parent;
-            if(incoming!=null){editing=true;load(incoming);}
+            savedRoutes=new GpxRouteDialog.SavedRoutes(activity,parent,this::onGpxChosen);
+            if(previous!=null){
+                editing=previous.editing;loaded=true;loading=false;
+                draft=previous.draft==null?RouteDraft.EMPTY:previous.draft;
+            } else if(incoming!=null){editing=true;load(incoming);}
             refresh();ticker.postDelayed(progress,2000);
         }
         void load(GpxRoute incoming){
@@ -575,7 +673,7 @@ public final class WorldMapDialog {
             dialog.show();
         }
         void confirmClear(){
-            present(new AlertDialog.Builder(ui).setTitle("Clear this draft?")
+            present(Theme.builder(ui).setTitle("Clear this draft?")
                 .setMessage("Remove "+draft.size()+" stops from the builder? Saved GPX routes stay in your library.")
                 .setNegativeButton("Keep draft",null).setPositiveButton("Clear",(d,i)->edit(RouteDraft.EMPTY)).create());
         }
@@ -588,7 +686,7 @@ public final class WorldMapDialog {
                 edit(RouteDraft.from(route,true,false));fitDraft();
             };
             if(draft.size()==0){replace.run();return;}
-            present(new AlertDialog.Builder(ui).setTitle("Replace this draft?")
+            present(Theme.builder(ui).setTitle("Replace this draft?")
                 .setMessage("Open “"+route.name+"” ("+route.size()+" stops) in place of your "+draft.size()+" stops? You can undo this change.")
                 .setNegativeButton("Keep draft",null).setPositiveButton("Replace",(d,i)->replace.run()).create());
         }
@@ -629,7 +727,8 @@ public final class WorldMapDialog {
             content.addView(list,new LinearLayout.LayoutParams(-1,0,1));
             LinearLayout actions=new LinearLayout(ui);content.addView(actions);
             Button fit=action(actions,"Fit route"),reverse=action(actions,"Reverse"),back=action(actions,"Undo"),done=action(actions,"Done");
-            AlertDialog dialog=new AlertDialog.Builder(ui).setTitle("Route stops").setView(content).create();
+            AlertDialog dialog=Theme.builder(ui).setTitle("Route stops").setView(content).create();
+            stopList.track(dialog,null);
             class Rows extends android.widget.BaseAdapter {
                 public int getCount(){return draft.size();}
                 public Object getItem(int i){return i;}
@@ -714,7 +813,7 @@ public final class WorldMapDialog {
                     walk(points,looping,0,points.length);return true;
                 });if(confirm!=null)dialogs.add(confirm);});
             }
-            AlertDialog choose=ChoiceList.attach(new AlertDialog.Builder(ui).setTitle("Start “"+draft.name+"”")
+            AlertDialog choose=ChoiceList.attach(Theme.builder(ui).setTitle("Start “"+draft.name+"”")
                 .setNegativeButton("Cancel",null).create(),labels.toArray(new String[0]),which->actions.get(which).run());
             dialogs.add(choose);choose.setOnDismissListener(d->dialogs.remove(choose));
             choose.setOnShowListener(d->MapTheme.styleButtons(choose));
@@ -730,7 +829,7 @@ public final class WorldMapDialog {
                 if(kept.size()!=points.length){
                     int lost=points.length-kept.size();
                     String detail=lost+(lost==1?" stop is":" stops are")+" no longer visible or reachable in time. ";
-                    AlertDialog.Builder warning=new AlertDialog.Builder(ui).setTitle("Check your walk")
+                    AlertDialog.Builder warning=Theme.builder(ui).setTitle("Check your walk")
                         .setNegativeButton("Back",null);
                     if(kept.isEmpty())detail+="Go back to Nearby and tap Replan for fresh sightings.";
                     else{
@@ -754,7 +853,12 @@ public final class WorldMapDialog {
                 persist(RouteDraft.EMPTY);parent.dismiss();
             }
         }
-        void close() {closed=true;if(walkEdit!=null)walkEdit.dismiss();ticker.removeCallbacks(progress);for(AlertDialog dialog:new ArrayList<>(dialogs))dialog.dismiss();history.clear();}
+        double[][] toArray(){
+            double[][] out=new double[draft.size()][2];
+            for(int i=0;i<draft.size();i++){out[i][0]=draft.lat(i);out[i][1]=draft.lon(i);}
+            return out;
+        }
+        void close(){closed=true;if(walkEdit!=null)walkEdit.dismiss();ticker.removeCallbacks(progress);stopList.close();gpxMenu.close();if(savedRoutes!=null)savedRoutes.close();for(AlertDialog dialog:new ArrayList<>(dialogs))dialog.dismiss();history.clear();}
     }
 
     private static final class MapView extends View {

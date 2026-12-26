@@ -1,11 +1,13 @@
 #include "smart_battle.h"
 #include "scene_cache.h"
 #include "battle_counter.h"
+#include "battle_tactics.h"
 #include "smart_battle_party.h"
 #include "combat_host.h"
 #include "game_bindings.h"
 #include "hook_engine.h"
 #include "rocket_combat.h"
+#include "rocket_lineup.h"
 #include "runtime_bootstrap.h"
 #include "runtime_metadata.h"
 #include "runtime_transport.h"
@@ -25,8 +27,9 @@
 
 // Before battle: BattlePartyService.ConstructPartyAgainst (gyms, raids) and FindGruntParty (Rocket) are
 // the game's own "which team" answers, so their result is swapped for one built from battle_counter.h.
-// Typed Rocket grunts reveal their type through the InvasionCharacter name; other grunts and leaders
-// keep the game's team because nothing about their line-up is known in advance.
+// A Rocket opponent is known by its InvasionCharacter name, and its possible line-up comes from the published
+// list Java sends (rocket_lineup.h). Without one, a typed grunt is countered by its type and anyone else
+// meets the saved party, which the status then says.
 //
 // In battle: every 250 ms the opponent and active Pokemon are read. When either changes, the choice is
 // made once after a short settle, and a swap goes through the game's own swap menu (Open, then the
@@ -108,12 +111,20 @@ const PgrRuntimeTransportApi *transport(){return static_cast<const PgrRuntimeTra
 void event(const std::string &json){auto tr=transport();if(!tr)return;PgrRuntimeTransportString s[]={{"smart-battle",12},{json.c_str(),uint32_t(json.size())}};tr->emit(19,nullptr,0,s,2);}
 void status(const char *phase,const std::string &message){event(std::string("{\"phase\":\"")+phase+"\",\"message\":\""+message+"\"}");}
 
-// "F1|mode": 1 = Smart battling, 2 = only fill short Rocket parties (Auto Rocket with Smart battling
-// off); anything else (or a stale snapshot) means off. Returns the mode, 0 when off.
+// "F2|mode|lineups": 1 = Smart battling, 2 = only fill short Rocket parties (Auto Rocket with Smart battling
+// off); anything else (or a stale snapshot) means off. Returns the mode, 0 when off. lineups is empty until
+// Java has them.
+pgr_rocket_lineup::Lineups lineups;std::string lineups_text;
 int configured(){
- auto tr=transport();PgrRuntimeTransportSample a{};char s[16]{};uint32_t n=0;
- if(!tr||tr->sample(&a)||!a.snapshot_fresh||a.fault||tr->get_string(21,s,sizeof(s)-1,&n)||n!=4||std::memcmp(s,"F1|",3)!=0)return 0;
+ static char s[16384];
+ auto tr=transport();PgrRuntimeTransportSample a{};uint32_t n=0;
+ if(!tr||tr->sample(&a)||!a.snapshot_fresh||a.fault||tr->get_string(21,s,sizeof(s),&n)||n<5||std::memcmp(s,"F2|",3)!=0||s[4]!='|')return 0;
  const int mode=s[3]=='1'?1:s[3]=='2'?2:0;
+ if(lineups_text.compare(0,std::string::npos,s+5,n-5)!=0){
+  lineups_text.assign(s+5,n-5);
+  if(!pgr_rocket_lineup::parse_lineups(lineups_text,lineups))status("error","Rocket line-ups could not be read");
+  else event("{\"phase\":\"lineups\",\"count\":"+std::to_string(lineups.size())+"}");
+ }
  int active=0,ready=0;tr->get_bool(3,&active);tr->get_bool(16,&ready);return active&&ready?mode:0;
 }
 pgr_smart_party::HealingPolicy healing_policy(){
@@ -129,7 +140,7 @@ bool gate(){
 }
 
 // ---- Game master tables ----------------------------------------------------------------------
-struct Species {int type[2];int attack,defense,stamina;};
+struct Species {int type[2];int attack,defense,stamina;int charged[8]={};int charged_count=0;};  // charged: every charged move it can know (elite included)
 std::unordered_map<int,Move> moves;
 std::unordered_map<uint64_t,Species> species;
 uint64_t next_table_try=0;
@@ -167,16 +178,24 @@ void load_tables(){
  void *mk=cls("Holoholo.Rpc","MoveSettingsProto"),*pk=cls("Holoholo.Rpc","PokemonSettingsProto"),*sk=cls("Holoholo.Rpc","PokemonStatsAttributesProto");
  const size_t m_id=off(mk,"UniqueId"),m_type=off(mk,"Type"),m_power=off(mk,"Power"),m_ms=off(mk,"DurationMs"),m_energy=off(mk,"EnergyDelta");
  const size_t p_id=off(pk,"uniqueId_"),p_t1=off(pk,"type1_"),p_t2=off(pk,"type2_"),p_stats=off(pk,"stats_"),p_form=off(pk,"form_");
+ const size_t p_charged=off(pk,"cinematicMoves_"),p_elite=off(pk,"eliteCinematicMove_");
  const size_t s_sta=off(sk,"BaseStamina"),s_atk=off(sk,"BaseAttack"),s_def=off(sk,"BaseDefense");
  std::unordered_map<int,Move> new_moves;std::unordered_map<uint64_t,Species> new_species;
  auto add_move=[&](void *ms){
-  Move m;m.type=at<int32_t>(ms,m_type);m.power=at<float>(ms,m_power);m.seconds=at<int32_t>(ms,m_ms)/1000.0;m.energy=std::abs(at<int32_t>(ms,m_energy));m.known=m.seconds>0;
+  Move m;m.type=at<int32_t>(ms,m_type);m.power=at<float>(ms,m_power);m.seconds=at<int32_t>(ms,m_ms)/1000.0;m.energy=std::abs(at<int32_t>(ms,m_energy));m.charged=at<int32_t>(ms,m_energy)<0;m.known=m.seconds>0;
   new_moves[at<int32_t>(ms,m_id)]=m;
  };
  auto add_pokemon=[&](void *ps){
   void *stats=at<void*>(ps,p_stats);if(!stats)return;
   Species sp{{at<int32_t>(ps,p_t1),at<int32_t>(ps,p_t2)},at<int32_t>(stats,s_atk),at<int32_t>(stats,s_def),at<int32_t>(stats,s_sta)};
   const int id=at<int32_t>(ps,p_id);if(!id||sp.attack<=0)return;
+  for(size_t list_off:{p_charged,p_elite}){
+   void *list=at<void*>(ps,list_off);if(!list)continue;
+   void *lk=klass(list);void *arr_f=field_named(lk,"array","array"),*count_f=field_named(lk,"count","count");if(!arr_f||!count_f)continue;
+   void *arr=at<void*>(list,field_offset(arr_f));const int n=at<int32_t>(list,field_offset(count_f));
+   if(!arr||n<=0||n>32||uint64_t(n)>at<uint64_t>(arr,0x18))continue;
+   for(int i=0;i<n&&sp.charged_count<8;++i){const int mv=at<int32_t>(arr,0x20+size_t(i)*4);if(mv>0)sp.charged[sp.charged_count++]=mv;}
+  }
   new_species[species_key(id,at<int32_t>(ps,p_form))]=sp;
   new_species.emplace(species_key(id,0),sp);  // Forms with no entry of their own fall back to this.
  };
@@ -213,7 +232,7 @@ const Species *species_of(int id,int form){
 }
 Move move_of(int id){auto it=moves.find(id);return it==moves.end()?Move{}:it->second;}
 
-struct ProtoFields {void *k=nullptr;size_t id=0,species=0,hp=0,max_hp=0,move1=0,move2=0,move3=0,iva=0,ivd=0,ivs=0,cpm=0,extra=0,egg=0,fort=0,station=0,display=0;};
+struct ProtoFields {void *k=nullptr;size_t id=0,species=0,hp=0,max_hp=0,move1=0,move2=0,move3=0,iva=0,ivd=0,ivs=0,cpm=0,extra=0,egg=0,fort=0,station=0,display=0,fusion=0;};
 ProtoFields pf;size_t display_form=0,display_align=0;
 void load_proto_fields(){
  if(pf.k)return;
@@ -222,8 +241,16 @@ void load_proto_fields(){
  f.max_hp=off(f.k,"maxStamina_");
  f.iva=off(f.k,"individualAttack_");f.ivd=off(f.k,"individualDefense_");f.ivs=off(f.k,"individualStamina_");f.cpm=off(f.k,"cpMultiplier_");f.extra=off(f.k,"additionalCpMultiplier_");
  f.egg=off(f.k,"isEgg_");f.fort=off(f.k,"deployedFortId_");f.station=off(f.k,"deployedStationId_");f.display=off(f.k,"pokemonDisplay_");
+ // Optional: a game without it just skips the fused-component check.
+ try{f.fusion=off(f.k,"isFusion_");}catch(const Failure&){f.fusion=0;}
  void *d=cls("Holoholo.Rpc","PokemonDisplayProto");display_form=off(d,"Form");display_align=off(d,"Alignment");
  pf=f;
+}
+// Reshiram, Zekrom, Solgaleo or Lunala held inside a fused Kyurem/Necrozma: still listed, but the game
+// refuses it in a party (issue #111).
+bool fused_in(void *p){
+ if(!pf.fusion||!at<bool>(p,pf.fusion))return false;
+ const int32_t s=at<int32_t>(p,pf.species);return s==643||s==644||s==791||s==792;
 }
 bool has_text(void *o,size_t offset){void *s=at<void*>(o,offset);return s&&at<int32_t>(s,0x10)>0;}
 
@@ -266,9 +293,11 @@ std::vector<void*> storage(Root &hold){
 
 // ---- Before battle ---------------------------------------------------------------------------
 // The party to use instead of original, or null to keep it. filter is the game's own eligibility check.
+// slots (Rocket only): which of the opponent's slots each foe may appear in.
 // keep_saved keeps the saved party's healthy members and only fills its empty or fainted slots.
-void *counter_party(const std::vector<Foe> &foes,void *original,void *filter,bool rocket=false,bool keep_saved=false){
- if(foes.empty()||!original)return nullptr;
+void *counter_party(const std::vector<Foe> &foes,void *original,void *filter,const std::vector<int> &slots={},bool keep_saved=false){
+ const bool rocket=!slots.empty();
+ if(foes.empty()||!original||(rocket&&slots.size()!=foes.size()))return nullptr;
  void *party_class=klass(original);const size_t team_at=off(party_class,"TeamProtos");
  void *old_team=at<void*>(original,team_at);
  const uint64_t old_length=old_team?at<uint64_t>(old_team,0x18):0;if(old_length>6)return nullptr;
@@ -284,13 +313,17 @@ void *counter_party(const std::vector<Foe> &foes,void *original,void *filter,boo
  struct Rated {void *p;std::vector<double> scores;double best;};
  std::vector<Rated> rated;rated.reserve(all.size());
  for(void *p:all){
-  if(at<bool>(p,pf.egg)||has_text(p,pf.fort)||has_text(p,pf.station)||at<int32_t>(p,pf.hp)<=0||is_kept(p))continue;
+  if(at<bool>(p,pf.egg)||has_text(p,pf.fort)||has_text(p,pf.station)||at<int32_t>(p,pf.hp)<=0||is_kept(p)||fused_in(p))continue;
   Fighter f;if(!fighter_of(p,f))continue;
   f.hp=pgr_smart_party::selection_hp(at<int32_t>(p,pf.hp),at<int32_t>(p,pf.max_hp),healing);
-  Rated r{p,{},0};for(const Foe &e:foes){const double s=matchup(f,e);r.scores.push_back(s);r.best=std::max(r.best,s);}
+  Rated r{p,{},0};for(const Foe &e:foes){const double s=rocket?duel(f,e):matchup(f,e);r.scores.push_back(s);r.best=std::max(r.best,s);}
   if(r.best>0)rated.push_back(std::move(r));
  }
- std::sort(rated.begin(),rated.end(),[](const Rated &a,const Rated &b){return a.best>b.best;});
+ if(rocket){
+  std::vector<std::vector<double>> all_scores;for(const Rated &r:rated)all_scores.push_back(r.scores);
+  std::vector<Rated> ordered;for(int i:pgr_rocket_lineup::candidate_order(all_scores))ordered.push_back(std::move(rated[size_t(i)]));
+  rated.swap(ordered);
+ }else std::sort(rated.begin(),rated.end(),[](const Rated &a,const Rated &b){return a.best>b.best;});
  // The game's filter is a managed call, so only ask it about the strongest candidates.
  std::vector<Rated> eligible;void *invoke_method=filter?method(klass(filter),"Invoke",1):nullptr;
  for(Rated &r:rated){
@@ -298,8 +331,14 @@ void *counter_party(const std::vector<Foe> &foes,void *original,void *filter,boo
   if(filter){void *args[]={r.p};if(!unbox<bool>(invoke(invoke_method,filter,args)))continue;}
   eligible.push_back(std::move(r));
  }
- std::vector<std::vector<double>> scores;for(const Rated &r:eligible)scores.push_back(r.scores);
- const std::vector<int> picks=pick_team(scores,int(foes.size()),size-int(kept.size()));
+ std::vector<std::vector<double>> scores;
+ for(void *p:kept){  // The new ones have to cover what these cannot.
+  std::vector<double> row(foes.size(),0);Fighter f;if(fighter_of(p,f))for(size_t i=0;i<foes.size();++i)row[i]=duel(f,foes[i]);
+  scores.push_back(std::move(row));
+ }
+ for(const Rated &r:eligible)scores.push_back(r.scores);
+ std::vector<int> picks=rocket?pgr_rocket_lineup::pick_team(scores,slots,size,int(kept.size())):pick_team(scores,int(foes.size()),size);
+ for(int &i:picks)i-=int(kept.size());
  if(picks.empty())return nullptr;
  Root array(fn<void*(*)(void*,uintptr_t)>(exp("array_new"))(pf.k,uintptr_t(size)));require(bool(array),"team array");
  std::vector<void*> team=kept;for(int i:picks)team.push_back(eligible[size_t(i)].p);
@@ -309,14 +348,14 @@ void *counter_party(const std::vector<Foe> &foes,void *original,void *filter,boo
   const uint64_t id=at<uint64_t>(p,pf.id);bool dup=false;for(void *t:team)dup=dup||at<uint64_t>(t,pf.id)==id;
   if(!dup)team.push_back(p);
  }
- auto *slots=reinterpret_cast<void**>(static_cast<char*>(array.get())+0x20);
- for(size_t i=0;i<team.size();++i)slots[i]=team[i];
+ auto *members=reinterpret_cast<void**>(static_cast<char*>(array.get())+0x20);
+ for(size_t i=0;i<team.size();++i)members[i]=team[i];
  Root out(fn<void*(*)(void*)>(exp("object_new"))(party_class));require(bool(out),"new party");
  int number=at<int32_t>(original,off(party_class,"<TeamNumber>k__BackingField"));
  void *args[]={&number,at<void*>(original,off(party_class,"<TeamName>k__BackingField")),array.get(),at<void*>(original,off(party_class,"LeagueId"))};
  invoke(method(party_class,".ctor",4),out.get(),args);
  if(keep_saved)event("{\"phase\":\"filled\",\"kept\":"+std::to_string(kept.size())+",\"added\":"+std::to_string(picks.size())+",\"candidates\":"+std::to_string(rated.size())+"}");
- else event("{\"phase\":\"team\",\"foes\":"+std::to_string(foes.size())+",\"size\":"+std::to_string(picks.size())+",\"candidates\":"+std::to_string(rated.size())+"}");
+ else event(std::string("{\"phase\":\"team\",\"rocket\":")+(rocket?"true":"false")+",\"lineup\":"+(foes.size()>1?"true":"false")+",\"foes\":"+std::to_string(foes.size())+",\"size\":"+std::to_string(picks.size())+",\"candidates\":"+std::to_string(rated.size())+"}");
  return out.get();
 }
 
@@ -342,9 +381,10 @@ void *hook_construct(void *self,void *enemies,int number,void *conditions,float 
  return result;
 }
 
-// InvasionCharacter value -> the type its managed name announces (CharacterFireGruntMale).
-std::unordered_map<int,int> grunt_types;
-void load_grunt_types(void *hook_method){
+// InvasionCharacter value -> what its managed name (CharacterFireGruntMale) says about it.
+struct Opponent {int type=0;std::string key;};  // type 0: not announced; key: rocket_lineup.h's
+std::unordered_map<int,Opponent> opponents;
+void load_opponents(void *hook_method){
  void *type=const_cast<void*>(fn<const void*(*)(void*,uint32_t)>(exp("method_get_param"))(hook_method,0));require(type,"grunt parameter");
  void *k=fn<void*(*)(void*)>(exp("class_from_type"))(type);require(k,"grunt enum");
  void *iter=nullptr;
@@ -352,10 +392,19 @@ void load_grunt_types(void *hook_method){
   if((fn<int(*)(void*)>(boot.meta.field_get_flags)(f)&0x8050)!=0x8050)continue;
   const char *name=fn<const char*(*)(void*)>(exp("field_get_name"))(f);if(!name)continue;
   int value=0;fn<void(*)(void*,void*)>(boot.runtime.field_static_get_value)(f,&value);
-  const int type_id=pgr_smart_party::grunt_type(name);if(type_id)grunt_types[value]=type_id;
+  Opponent o{pgr_smart_party::grunt_type(name),pgr_rocket_lineup::character_key(name)};if(!o.key.empty())opponents[value]=o;
  }
- require(!grunt_types.empty(),"No typed Rocket grunts recognized");
- event("{\"phase\":\"grunt-types\",\"count\":"+std::to_string(grunt_types.size())+"}");
+ require(!opponents.empty(),"No Rocket opponents recognized");
+ event("{\"phase\":\"rocket-opponents\",\"count\":"+std::to_string(opponents.size())+"}");
+}
+// Every Pokemon a line-up may bring, as shadows at typical stats. The published types are used because
+// the list names forms (Alolan, Galarian) that the Dex number alone does not.
+void lineup_foes(const pgr_rocket_lineup::Lineup &lineup,std::vector<Foe> &foes,std::vector<int> &slots){
+ for(int s=0;s<pgr_rocket_lineup::kSlots;++s)for(const auto &o:lineup.slot[s]){
+  Foe e;e.type[0]=o.type[0];e.type[1]=o.type[1];
+  if(const Species *sp=species_of(o.dex,0)){e.attack=(sp->attack+15)*0.7*1.2;e.defense=(sp->defense+15)*0.7/1.2;}
+  foes.push_back(e);slots.push_back(s);
+ }
 }
 using FindGrunt=void*(*)(void*,int,const void*);
 std::atomic<FindGrunt> grunt_original{nullptr};
@@ -363,17 +412,20 @@ void *hook_grunt(void *self,int character,const void *m){
  void *result=grunt_original.load(std::memory_order_acquire)(self,character,m);
  if(!gate()||!tables_ready())return result;
  try{
-  auto it=grunt_types.find(character);
-  event("{\"phase\":\"grunt-party\",\"character\":"+std::to_string(character)+",\"type\":"+std::to_string(it==grunt_types.end()?0:it->second)+",\"saved\":"+(result?"true":"false")+"}");
+  auto it=opponents.find(character);const Opponent who=it==opponents.end()?Opponent{}:it->second;
+  const auto *lineup=pgr_rocket_lineup::find_lineup(lineups,who.key);
+  event("{\"phase\":\"grunt-party\",\"character\":"+std::to_string(character)+",\"key\":\""+who.key+"\",\"type\":"+std::to_string(who.type)+",\"lineup\":"+(lineup?"true":"false")+",\"saved\":"+(result?"true":"false")+"}");
   if(!result)return result;
-  if(it!=grunt_types.end()&&!fill_only.load(std::memory_order_acquire)){
-   Foe e;e.type[0]=it->second;
-   if(void *party=counter_party({e},result,nullptr,true))return party;
-  }
-  // A leader, Giovanni or untyped grunt has no type to counter (and with Smart battling off nothing is
-  // countered), but the game won't start a Rocket battle with fewer than three: keep the saved party
-  // and fill its empty or fainted slots with the strongest healthy Pokemon against a neutral foe.
-  if(void *party=counter_party({Foe{}},result,nullptr,true,true))return party;
+  std::vector<Foe> foes;std::vector<int> slots;
+  if(lineup)lineup_foes(*lineup,foes,slots);
+  else{Foe e;e.type[0]=who.type;foes.push_back(e);slots.push_back(0);}  // type 0 is a neutral foe
+  const bool fill=fill_only.load(std::memory_order_acquire),known=lineup||who.type;
+  if(!fill&&known)if(void *party=counter_party(foes,result,nullptr,slots))return party;
+  // Smart battling is off, or nothing is known about this opponent. The game won't start a Rocket battle
+  // with fewer than three, so keep the saved party and fill its empty or fainted slots.
+  void *party=counter_party(foes,result,nullptr,slots,true);
+  if(!fill&&!known)status("no-lineup","No current line-up for this Rocket opponent; using your saved team");
+  if(party)return party;
  }catch(const Failure &f){status("error",std::string("Rocket team pick skipped: ")+f.where);}
  catch(...){status("error","Rocket team pick skipped: native failure");}
  return result;
@@ -532,7 +584,7 @@ std::unordered_map<uint64_t,void*> storage_index(Root &hold){
 double vnext_score(const std::unordered_map<uint64_t,void*> &bag,void *pokemon_state,uint64_t id,const Foe &foe){
  auto it=bag.find(id);if(it==bag.end()||!pokemon_state)return 0;
  const int health=at<int32_t>(pokemon_state,off(klass(pokemon_state),"CurrentHealth"));
- Fighter f;return health>0&&fighter_of(it->second,f,health)?matchup(f,foe):0;
+ Fighter f;return health>0&&fighter_of(it->second,f,health)?duel(f,foe):0;
 }
 
 void step_rocket(uint64_t now){
@@ -591,10 +643,251 @@ void install(){
  void *find_grunt=nullptr;
  install_hook<Construct>(service,"ConstructPartyAgainst",5,"Niantic.Holoholo.Battle.BattleParty",PGR_GAME_SMART_BATTLE_CPP_CONSTRUCT_PARTY_RVA,construct,hook_construct,construct_original);
  install_hook<FindGrunt>(service,"FindGruntParty",1,"Niantic.Holoholo.Battle.BattleParty",PGR_GAME_SMART_BATTLE_CPP_FIND_GRUNT_PARTY_RVA,grunt,hook_grunt,grunt_original,&find_grunt);
- load_grunt_types(find_grunt);
+ load_opponents(find_grunt);
  install_hook<Start>(cls("Niantic.Holoholo.Battle","SwapUI"),"Start",0,"System.Void",PGR_GAME_SMART_BATTLE_CPP_SWAP_UI_START_RVA,gym,hook_gym_start,gym_start_original);
  install_hook<Start>(cls("Niantic.Holoholo.VNext","SwapUIVNext"),"Start",0,"System.Void",PGR_GAME_SMART_BATTLE_CPP_SWAP_UI_VNEXT_START_RVA,vnext,hook_vnext_start,vnext_start_original);
  hooks_ready.store(true,std::memory_order_release);
+}
+// ---- In battle: charged attack, shield and dodge (battle_tactics.h) ---------------------------
+// Everything is read from the VNext charged-attack buttons (ChargeAttackDisplayVNext): each holds its
+// move's settings and the player's BattlePokemonVNext, whose Opponent is the Pokemon being fought.
+struct VnextFields {
+ void *display=nullptr;size_t own=0,move=0;
+ void *pokemon=nullptr;size_t state=0,opponent=0,proto=0,current_attack=0;
+ void *pstate=nullptr;size_t hp=0,max_hp=0,energy=0,shields=0,battle_proto=0,queued=0;
+ void *mk=nullptr;size_t m_id=0,m_type=0,m_power=0,m_ms=0,m_energy=0;
+ void *bp=nullptr;size_t bp_dex=0,bp_display=0,bp_moves=0;
+ void *turn=nullptr;size_t t_move=0;
+ void *actor_k=nullptr,*shields_left=nullptr,*int32_k=nullptr;size_t actor=0;
+};
+VnextFields vf;
+void load_vnext_fields(void *display_class){
+ if(vf.display==display_class)return;
+ VnextFields f;f.display=display_class;
+ f.own=typed(display_class,"BattlePokemonVNext");f.move=typed(display_class,"MoveSettingsProto");
+ f.pokemon=cls("Niantic.Holoholo.VNext","BattlePokemonVNext");
+ f.state=off(f.pokemon,"<BattlePokemonState>k__BackingField");f.opponent=off(f.pokemon,"<Opponent>k__BackingField");
+ f.proto=off(f.pokemon,"_currentPokemonProto");f.current_attack=off(f.pokemon,"currentAttack");
+ f.pstate=cls("Niantic.Holoholo.VNext","BattlePokemonState");
+ f.hp=off(f.pstate,"CurrentHealth");f.max_hp=off(f.pstate,"MaxHealth");f.energy=off(f.pstate,"CurrentEnergy");
+ f.shields=off(f.pstate,"CurrentShields");f.battle_proto=off(f.pstate,"<Pokemon>k__BackingField");f.queued=off(f.pstate,"QueuedActions");
+ f.mk=cls("Holoholo.Rpc","MoveSettingsProto");
+ f.m_id=off(f.mk,"UniqueId");f.m_type=off(f.mk,"Type");f.m_power=off(f.mk,"Power");f.m_ms=off(f.mk,"DurationMs");f.m_energy=off(f.mk,"EnergyDelta");
+ f.bp=cls("Holoholo.Rpc","BattlePokemonProto");f.bp_dex=off(f.bp,"PokedexId");f.bp_display=off(f.bp,"Display");
+ f.bp_moves=off(f.bp,"Moves");
+ f.turn=cls("Niantic.Holoholo.VNext","BattleTurnAction");f.t_move=off(f.turn,"AttackMove");
+ // Protect Shields belong to the trainer (BattleActorState), not to each Pokemon.
+ f.actor=off(f.pstate,"Actor");f.actor_k=cls("Niantic.Holoholo.VNext","BattleActorState");
+ f.shields_left=method(f.actor_k,"get_RemainingCombatShields",0);f.int32_k=cls("System","Int32");
+ vf=f;
+}
+Move move_of_settings(void *ms,int *id=nullptr){
+ Move m;if(!ms||klass(ms)!=vf.mk)return m;
+ const int32_t delta=at<int32_t>(ms,vf.m_energy);
+ m.type=at<int32_t>(ms,vf.m_type);m.power=at<float>(ms,vf.m_power);m.seconds=at<int32_t>(ms,vf.m_ms)/1000.0;
+ m.energy=std::abs(delta);m.charged=delta<0;m.known=m.seconds>0;if(id)*id=at<int32_t>(ms,vf.m_id);
+ return m;
+}
+// The player's and the opponent's Pokemon are subclasses (PlayerBattlePokemonVNext,
+// EnemyBattlePokemonVNext) that keep BattlePokemonVNext's fields where they are.
+bool is_battle_pokemon(void *obj){
+ if(!obj||!vf.pokemon)return false;
+ auto parent=fn<void*(*)(void*)>(exp("class_get_parent"));
+ void *k=klass(obj);
+ for(int depth=0;k&&depth<8;++depth,k=parent(k))if(k==vf.pokemon)return true;
+ return false;
+}
+// A BattlePokemonProto's moves (MapField<int, MoveData>: a LinkedList of KeyValuePair<int, MoveData>),
+// as ids: the fast one, and up to two charged ones.
+std::string moves_note;  // how far the last battle_moves got, for the log
+void battle_moves(void *bp,int &fast,int charged[2]){
+ moves_note="no map";
+ void *map=at<void*>(bp,vf.bp_moves);if(!map)return;
+ moves_note="no list";
+ void *list_f=field_named(klass(map),"list","list");if(!list_f)return;
+ void *list=at<void*>(map,field_offset(list_f));if(!list)return;
+ void *head_f=field_named(klass(list),"head","_head"),*count_f=field_named(klass(list),"count","_count");if(!head_f||!count_f)return;
+ void *node=at<void*>(list,field_offset(head_f));const int count=at<int32_t>(list,field_offset(count_f));
+ moves_note="count "+std::to_string(count);
+ if(!node||count<=0||count>8)return;
+ void *next_f=field_named(klass(node),"next","next"),*item_f=field_named(klass(node),"item","item");if(!next_f||!item_f)return;
+ const size_t next_o=field_offset(next_f),item_o=field_offset(item_f);
+ int n=0;
+ for(int i=0;i<count&&node;++i,node=at<void*>(node,next_o)){
+  void *data=at<void*>(node,item_o+8);  // KeyValuePair<int, MoveData>: key at +0, value at +8
+  if(!data)continue;
+  void *dk=klass(data);void *move_f=field_named(dk,"Move","Move");if(!move_f)continue;
+  const int id=at<int32_t>(data,field_offset(move_f));const Move m=move_of(id);if(!m.known)continue;
+  moves_note+=" "+std::to_string(id);
+  if(m.charged){if(n<2)charged[n++]=id;}else if(!fast)fast=id;
+ }
+}
+// The older battle screen's fields (gyms); filled by load_legacy_fields below.
+struct LegacyFields {
+ void *display=nullptr;size_t a=0,b=0;
+ void *pokemon=nullptr,*player=nullptr;size_t health=0,energy=0,opponent=0,proto=0,current_attack=0;
+};
+LegacyFields lf;
+struct SideInfo {pgr_tactics::Side side;int dex=0;void *pokemon=nullptr;void *state=nullptr;int charged[2]={};const Species *species=nullptr;bool legacy=false;};
+// A BattlePokemonVNext as a Side: its live HP, energy and shields, and its stats and fast attack from
+// its Pokemon record (or, without one, its species' typical stats).
+bool side_of(void *pokemon,SideInfo &out){
+ out.pokemon=pokemon;if(!pokemon)return false;
+ pgr_tactics::Side &s=out.side;
+ void *state=at<void*>(pokemon,vf.state);out.state=state;
+ if(state&&klass(state)==vf.pstate){
+  s.hp=at<int32_t>(state,vf.hp);s.max_hp=at<int32_t>(state,vf.max_hp);s.energy=at<int32_t>(state,vf.energy);s.shields=-1;
+  void *actor=at<void*>(state,vf.actor);
+  if(actor&&klass(actor)==vf.actor_k){void *n=invoke(vf.shields_left,actor);if(n&&klass(n)==vf.int32_k)s.shields=unbox<int32_t>(n);}
+ }else state=nullptr;
+ void *proto=at<void*>(pokemon,vf.proto);
+ Fighter f;
+ if(proto&&klass(proto)==pf.k&&fighter_of(proto,f)){
+  s.type[0]=f.type[0];s.type[1]=f.type[1];s.attack=f.attack;s.defense=f.defense;s.fast=f.fast;s.known=true;
+  out.dex=at<int32_t>(proto,pf.species);out.charged[0]=at<int32_t>(proto,pf.move2);out.charged[1]=at<int32_t>(proto,pf.move3);
+  if(!state){s.hp=int(f.hp);s.max_hp=at<int32_t>(proto,pf.max_hp);}
+  return true;
+ }
+ void *bp=state?at<void*>(state,vf.battle_proto):nullptr;
+ if(!bp||klass(bp)!=vf.bp)return false;
+ void *display=at<void*>(bp,vf.bp_display);
+ out.dex=at<int32_t>(bp,vf.bp_dex);
+ const Species *sp=species_of(out.dex,display?at<int32_t>(display,display_form):0);if(!sp)return false;
+ out.species=sp;
+ s.type[0]=sp->type[0];s.type[1]=sp->type[1];s.attack=(sp->attack+15)*0.7;s.defense=(sp->defense+15)*0.7;s.known=true;
+ if(display&&at<int32_t>(display,display_align)==1){s.attack*=1.2;s.defense/=1.2;}  // Shadow (Rocket)
+ int fast=0;battle_moves(bp,fast,out.charged);if(fast)s.fast=move_of(fast);
+ return true;
+}
+// The charged attack the Pokemon is about to use or is using: the newest charged move in its queued
+// actions, else its current attack if that is charged. 0 when none is found (fast attacks queue up
+// around a charged one, so the newest action alone is not it).
+int incoming_charged_id(const SideInfo &foe){
+ if(foe.legacy){
+  const int current=foe.pokemon?at<int32_t>(foe.pokemon,lf.current_attack):0;
+  return current>0&&move_of(current).charged?current:0;
+ }
+ if(foe.state){
+  void *list=at<void*>(foe.state,vf.queued);
+  if(list){
+   void *lk=klass(list);void *items_f=field_named(lk,"_items","items"),*size_f=field_named(lk,"_size","size");
+   if(items_f&&size_f){
+    void *items=at<void*>(list,field_offset(items_f));const int size=at<int32_t>(list,field_offset(size_f));
+    if(items&&size>0&&size<=64&&uint64_t(size)<=at<uint64_t>(items,0x18)){
+     for(int i=size-1;i>=0;--i){
+      void *action=at<void*>(items,0x20+size_t(i)*8);
+      if(action&&klass(action)==vf.turn){const int id=at<int32_t>(action,vf.t_move);if(id>0&&move_of(id).charged)return id;}
+     }
+    }
+   }
+  }
+ }
+ const int current=foe.pokemon?at<int32_t>(foe.pokemon,vf.current_attack):0;
+ return current>0&&move_of(current).charged?current:0;
+}
+// Without a known incoming attack: the foe's charged move that would hurt this Pokemon most.
+int strongest_charged_id(const SideInfo &foe,const SideInfo &me){
+ int best=0;double most=-1;
+ auto consider=[&](int id){
+  if(id<=0)return;const Move m=move_of(id);if(!m.known||!m.charged)return;
+  const double d=pgr_tactics::damage(m,foe.side,me.side);if(d>most){most=d;best=id;}
+ };
+ for(int id:foe.charged)consider(id);
+ // Its own moves unknown (the server does not send an opponent's): every charged move its species can know.
+ if(!best&&foe.species)for(int i=0;i<foe.species->charged_count;++i)consider(foe.species->charged[i]);
+ return best;
+}
+// The older battle screen (gyms): Battle.ChargeAttackDisplay keeps the two BattlePokemon it was set up
+// with (Init(attacker, defender, position)). A BattlePokemon holds its live health and energy, its
+// Opponent and its full PokemonProto, so both sides' real moves are known there.
+void *legacy_display_class(){
+ static void *k=nullptr;static bool tried=false;
+ if(!tried){tried=true;try{k=cls("Niantic.Holoholo.Battle","ChargeAttackDisplay");}catch(const Failure&){k=nullptr;}}
+ return k;
+}
+void load_legacy_fields(void *display_class){
+ if(lf.display==display_class)return;
+ LegacyFields f;f.display=display_class;
+ // Its two BattlePokemon fields have obfuscated names: found by their exact type.
+ int n=0;void *iter=nullptr;
+ while(void *fld=fn<void*(*)(void*,void**)>(exp("class_get_fields"))(display_class,&iter)){
+  if(fn<int(*)(void*)>(boot.meta.field_get_flags)(fld)&0x10)continue;
+  const std::string type=typename_of(fn<void*(*)(void*)>(boot.meta.field_get_type)(fld));
+  if(type!="Niantic.Holoholo.Battle.BattlePokemon"&&type!="BattlePokemon")continue;
+  if(n==0)f.a=field_offset(fld);else if(n==1)f.b=field_offset(fld);
+  ++n;
+ }
+ require(n==2,"legacy battle pokemon fields");
+ f.pokemon=cls("Niantic.Holoholo.Battle","BattlePokemon");f.player=cls("Niantic.Holoholo.Battle","PlayerBattlePokemon");
+ f.health=off(f.pokemon,"health");f.energy=off(f.pokemon,"energy");f.opponent=off(f.pokemon,"<Opponent>k__BackingField");
+ f.proto=off(f.pokemon,"<PokemonProto>k__BackingField");f.current_attack=off(f.pokemon,"currentAttack");
+ lf=f;
+}
+bool derives(void *obj,void *base){
+ if(!obj||!base)return false;
+ auto parent=fn<void*(*)(void*)>(exp("class_get_parent"));
+ void *k=klass(obj);
+ for(int depth=0;k&&depth<8;++depth,k=parent(k))if(k==base)return true;
+ return false;
+}
+// An older-screen BattlePokemon as a Side, from its live health and energy and its Pokemon record.
+bool legacy_side_of(void *pokemon,SideInfo &out){
+ out.pokemon=pokemon;out.state=nullptr;out.legacy=true;if(!pokemon)return false;
+ void *proto=at<void*>(pokemon,lf.proto);Fighter f;
+ if(!proto||klass(proto)!=pf.k||!fighter_of(proto,f))return false;
+ pgr_tactics::Side &s=out.side;
+ s.type[0]=f.type[0];s.type[1]=f.type[1];s.attack=f.attack;s.defense=f.defense;s.fast=f.fast;s.known=true;
+ s.hp=at<int32_t>(pokemon,lf.health);s.max_hp=at<int32_t>(proto,pf.max_hp);s.energy=at<int32_t>(pokemon,lf.energy);s.shields=-1;
+ out.dex=at<int32_t>(proto,pf.species);out.charged[0]=at<int32_t>(proto,pf.move2);out.charged[1]=at<int32_t>(proto,pf.move3);
+ return true;
+}
+bool legacy_sides(void *display,SideInfo &me,SideInfo &foe,const char *&why){
+ load_legacy_fields(klass(display));
+ void *a=at<void*>(display,lf.a),*b=at<void*>(display,lf.b);
+ void *own=derives(a,lf.player)?a:derives(b,lf.player)?b:nullptr;
+ if(!own){why="no own pokemon";return false;}
+ void *them=at<void*>(own,lf.opponent);if(!them)them=own==a?b:a;
+ if(!derives(them,lf.pokemon)||derives(them,lf.player)){why="opponent class";return false;}
+ if(!legacy_side_of(own,me)){why="own stats";return false;}
+ if(!legacy_side_of(them,foe)){why="opponent stats";return false;}
+ return true;
+}
+// The player's and the opponent's sides from any of these buttons. why: what was missing, if not.
+bool battle_sides(void *const *displays,int count,SideInfo &me,SideInfo &foe,const char *&why){
+ void *own=nullptr;why="no button";
+ for(int i=0;i<count;++i){
+  if(!displays[i])continue;
+  if(void *legacy=legacy_display_class();legacy&&klass(displays[i])==legacy)return legacy_sides(displays[i],me,foe,why);
+  break;
+ }
+ for(int i=0;i<count&&!own;++i){
+  if(!displays[i])continue;
+  load_vnext_fields(klass(displays[i]));
+  if(klass(displays[i])!=vf.display){why="button class";return false;}
+  own=at<void*>(displays[i],vf.own);why="no own pokemon";
+ }
+ if(!own)return false;
+ if(!is_battle_pokemon(own)){why="own pokemon class";return false;}
+ void *them=at<void*>(own,vf.opponent);
+ if(!them){why="no opponent";return false;}
+ if(!is_battle_pokemon(them)){why="opponent class";return false;}
+ if(!side_of(own,me)){why="own stats";return false;}
+ if(!side_of(them,foe)){why="opponent stats";return false;}
+ return true;
+}
+// One log line per distinct decision, so a report shows what was chosen and why.
+std::string last_tactic;int tactic_lines=0;
+void log_tactic(const std::string &key,const std::string &json){
+ if(key==last_tactic||tactic_lines>=400)return;
+ last_tactic=key;++tactic_lines;event(json);
+}
+void log_unknown(const char *phase,const char *why){
+ log_tactic(std::string("u|")+phase+"|"+why,std::string("{\"phase\":\"")+phase+"-unknown\",\"message\":\""+why+"\"}");
+}
+std::string side_json(const SideInfo &s){
+ char b[224];std::snprintf(b,sizeof(b),"{\"dex\":%d,\"hp\":%d,\"maxHp\":%d,\"energy\":%d,\"shields\":%d,\"atk\":%.0f,\"def\":%.0f,\"fastType\":%d,\"fastPower\":%.0f,\"charged\":[%d,%d]}",
+                           s.dex,s.side.hp,s.side.max_hp,s.side.energy,s.side.shields,s.side.attack,s.side.defense,s.side.fast.type,s.side.fast.power,s.charged[0],s.charged[1]);
+ return b;
 }
 }  // namespace
 
@@ -615,6 +908,82 @@ int pgr_smart_battle_pick_prompt(void *const *buttons,int count){
   return choose_swap(scores,-1);
  }catch(const Failure &f){status("error",std::string("Counter pick skipped: ")+f.where);}
  catch(...){status("error","Counter pick skipped: native failure");}
+ return -1;
+}
+
+static const char *battle_name(int b){static const char *n[]={"training","rocket","gym","raid","max"};return pgr_tactics::valid_battle(b)?n[b]:"?";}
+int pgr_smart_battle_pick_charge(void *const *displays,const bool *ready,int count,int battle){
+ if(!gate()||fill_only.load(std::memory_order_acquire)||!pgr_tactics::valid_battle(battle))return -2;
+ if(!tables_ready()||!pf.k||!displays||!ready||count<=0||count>8){log_unknown("charge",!tables_ready()?"tables":!pf.k?"pokemon fields":"buttons");return -2;}
+ try{
+  SideInfo me,foe;const char *why=nullptr;if(!battle_sides(displays,count,me,foe,why)){log_unknown("charge",why);return -2;}
+  // A raid or Max Battle boss's HP is a percentage (out of 100), not comparable to damage: no knock-out maths.
+  if((battle==PGR_TACTICS_RAID||battle==PGR_TACTICS_MAX)&&foe.side.max_hp==100){foe.side.hp=0;foe.side.max_hp=0;}
+  pgr_tactics::Option options[8];int ids[8]={};
+  for(int i=0;i<count;++i){
+   if(!displays[i])return -2;
+   if(me.legacy){
+    // The older screen's buttons are the Pokemon's charged moves in order (move2, then move3).
+    if(klass(displays[i])!=lf.display||i>1)return -2;
+    ids[i]=me.charged[i];options[i].move=move_of(ids[i]);
+   }else{
+    if(klass(displays[i])!=vf.display)return -2;
+    options[i].move=move_of_settings(at<void*>(displays[i],vf.move),&ids[i]);
+   }
+   options[i].ready=ready[i];
+  }
+  const pgr_tactics::Choice c=pgr_tactics::choose_charge(pgr_tactics::Battle(battle),options,count,me.side,foe.side);
+  std::string moves;
+  for(int i=0;i<count;++i){
+   char b[96];std::snprintf(b,sizeof(b),"%s{\"move\":%d,\"ready\":%s,\"damage\":%.0f,\"energy\":%.0f}",i?",":"",ids[i],options[i].ready?"true":"false",
+                            pgr_tactics::damage(options[i].move,me.side,foe.side),options[i].move.energy);
+   moves+=b;
+  }
+  const int chosen=c.index>=0?ids[c.index]:c.index;
+  // Every distinct press situation (foe HP included), so each charged attack shows in a report.
+  char fastd[48];std::snprintf(fastd,sizeof(fastd),",\"fastDamage\":%.0f",pgr_tactics::damage(me.side.fast,me.side,foe.side));
+  log_tactic("c|"+std::to_string(chosen)+"|"+c.why+"|"+std::to_string(foe.dex)+"|"+std::to_string(me.dex)+"|"+std::to_string(foe.side.hp)+"|"+std::to_string(me.side.energy),
+             std::string("{\"phase\":\"charge\",\"battle\":\"")+battle_name(battle)+"\",\"use\":"+std::to_string(chosen)+",\"why\":\""+c.why+
+             "\",\"me\":"+side_json(me)+",\"foe\":"+side_json(foe)+",\"moves\":["+moves+"]"+fastd+"}");
+  return c.index;
+ }catch(const Failure &f){log_tactic(std::string("e|")+f.where,std::string("{\"phase\":\"charge-error\",\"message\":\"")+f.where+"\"}");}
+ catch(...){log_tactic("e|native","{\"phase\":\"charge-error\",\"message\":\"native failure\"}");}
+ return -2;
+}
+
+int pgr_smart_battle_shield(void *const *displays,int count,int shields_left,int battle){
+ if(!gate()||fill_only.load(std::memory_order_acquire)||!pgr_tactics::valid_battle(battle)||!pgr_tactics::tactics_for(pgr_tactics::Battle(battle)).shields||!tables_ready()||!pf.k||!displays||count<=0||count>8)return -1;
+ try{
+  SideInfo me,foe;const char *why=nullptr;if(!battle_sides(displays,count,me,foe,why)){log_unknown("shield",why);return -1;}
+  int id=incoming_charged_id(foe);  // CombatMinigameManager.OpponentPendingAttack is still empty at the prompt
+  const bool guessed=!id;if(guessed)id=strongest_charged_id(foe,me);
+  if(!id){log_unknown("shield",("incoming move; foe moves: "+moves_note).c_str());return -1;}
+  const Move incoming=move_of(id);
+  const pgr_tactics::ShieldChoice c=pgr_tactics::choose_shield(pgr_tactics::Battle(battle),me.side,foe.side,incoming,shields_left);
+  char b[128];std::snprintf(b,sizeof(b),",\"incoming\":%d,\"guessed\":%s,\"damage\":%.0f,\"shieldsLeft\":%d",id,guessed?"true":"false",pgr_tactics::damage(incoming,foe.side,me.side),shields_left);
+  log_tactic("s|"+std::to_string(c.use)+"|"+c.why+"|"+std::to_string(id)+"|"+std::to_string(me.side.hp),
+             std::string("{\"phase\":\"shield\",\"battle\":\"")+battle_name(battle)+"\",\"use\":"+std::to_string(c.use)+",\"why\":\""+c.why+"\""+b+",\"me\":"+side_json(me)+",\"foe\":"+side_json(foe)+"}");
+  return c.use;
+ }catch(const Failure &f){log_tactic(std::string("e|")+f.where,std::string("{\"phase\":\"shield-error\",\"message\":\"")+f.where+"\"}");}
+ catch(...){log_tactic("e|native","{\"phase\":\"shield-error\",\"message\":\"native failure\"}");}
+ return -1;
+}
+
+int pgr_smart_battle_dodge(void *const *displays,int count,int battle){
+ if(!gate()||fill_only.load(std::memory_order_acquire)||!pgr_tactics::valid_battle(battle)||!pgr_tactics::tactics_for(pgr_tactics::Battle(battle)).dodges||!tables_ready()||!pf.k||!displays||count<=0||count>8)return -1;
+ try{
+  SideInfo me,foe;const char *why=nullptr;if(!battle_sides(displays,count,me,foe,why)){log_unknown("dodge",why);return -1;}
+  if(me.side.hp<=0)return -1;  // already fainted: nothing to dodge
+  int id=incoming_charged_id(foe);const bool guessed=!id;if(guessed)id=strongest_charged_id(foe,me);
+  if(!id){log_unknown("dodge",("incoming move; foe moves: "+moves_note).c_str());return -1;}
+  const Move incoming=move_of(id);
+  const pgr_tactics::DodgeChoice c=pgr_tactics::choose_dodge(pgr_tactics::Battle(battle),me.side,foe.side,incoming,incoming.charged);
+  char b[128];std::snprintf(b,sizeof(b),",\"incoming\":%d,\"guessed\":%s,\"damage\":%.0f",id,guessed?"true":"false",pgr_tactics::damage(incoming,foe.side,me.side));
+  log_tactic("d|"+std::to_string(c.dodge)+"|"+c.why+"|"+std::to_string(id),
+             std::string("{\"phase\":\"dodge\",\"battle\":\"")+battle_name(battle)+"\",\"dodge\":"+std::to_string(c.dodge)+",\"why\":\""+c.why+"\""+b+",\"me\":"+side_json(me)+",\"foe\":"+side_json(foe)+"}");
+  return c.dodge;
+ }catch(const Failure &f){log_tactic(std::string("e|")+f.where,std::string("{\"phase\":\"dodge-error\",\"message\":\"")+f.where+"\"}");}
+ catch(...){log_tactic("e|native","{\"phase\":\"dodge-error\",\"message\":\"native failure\"}");}
  return -1;
 }
 

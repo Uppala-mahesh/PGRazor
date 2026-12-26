@@ -4,6 +4,9 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -93,7 +96,7 @@ final class RaidLineup {
         long now = System.currentTimeMillis();
         File cache = new File(cacheDir, CACHE);
         JSONObject saved = null;
-        try (InputStream in = new FileInputStream(cache)) { saved = new JSONObject(read(in)); }
+        try (InputStream in = new FileInputStream(cache)) { saved = new JSONObject(read(in, CACHE_LIMIT)); }
         catch (Exception ignored) {}
         try {
             Fetched fetchedRaids = get(RAIDS_URL, saved == null ? "" : saved.optString("raidsEtag", ""));
@@ -101,10 +104,10 @@ final class RaidLineup {
             String raids = fetchedRaids.notModified ? saved.getString("raids") : fetchedRaids.body;
             String events = fetchedEvents.notModified ? saved.getString("events") : fetchedEvents.body;
             List<Boss> parsed = parse(raids, events, now, TimeZone.getDefault(), dexByName);
-            try (FileOutputStream out = new FileOutputStream(cache)) {
+            try {
                 JSONObject data = new JSONObject().put("fetched", now).put("raids", raids).put("events", events)
                     .put("raidsEtag", fetchedRaids.etag).put("eventsEtag", fetchedEvents.etag);
-                out.write(data.toString().getBytes("UTF-8"));
+                writeCache(cache, data.toString().getBytes("UTF-8"));
             } catch (Exception ignored) {}
             return new Result(parsed, now, true);
         } catch (Exception offline) {
@@ -116,15 +119,35 @@ final class RaidLineup {
         }
     }
 
+    // Two bounded responses plus JSON escaping and metadata.
+    static final int CACHE_LIMIT = 4 * LIMIT;
+    static void writeCache(File file, byte[] payload) throws java.io.IOException {
+        if (payload.length > CACHE_LIMIT) throw new java.io.IOException("lineup cache too large");
+        File temporary = File.createTempFile("lineup", ".part", file.getParentFile());
+        try {
+            try (FileOutputStream out = new FileOutputStream(temporary)) {
+                out.write(payload);
+                out.getFD().sync();
+            }
+            try {
+                Files.move(temporary.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException unsupported) {
+                Files.move(temporary.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            }
+        } finally {
+            temporary.delete();
+        }
+    }
+
     /** One conditional ScrapedDuck download; a 304 answer reuses the cached body instead of re-reading it. */
-    private static final class Fetched {
+    static final class Fetched {
         final String body, etag; final boolean notModified;
         Fetched(String body, String etag, boolean notModified) {
             this.body = body; this.etag = etag == null ? "" : etag; this.notModified = notModified;
         }
     }
 
-    private static Fetched get(String address, String etag) throws Exception {
+    static Fetched get(String address, String etag) throws Exception {
         HttpURLConnection http = (HttpURLConnection) new URL(address).openConnection();
         try {
             http.setConnectTimeout(8000); http.setReadTimeout(8000);
@@ -135,16 +158,16 @@ final class RaidLineup {
             if (code == 304 && etag != null && !etag.isEmpty()) return new Fetched(null, etag, true);
             if (code != 200) throw new java.io.IOException("HTTP " + code);
             try (InputStream in = http.getInputStream()) {
-                return new Fetched(read(in), freshEtag == null ? "" : freshEtag, false);
+                return new Fetched(read(in, LIMIT), freshEtag == null ? "" : freshEtag, false);
             }
         } finally { http.disconnect(); }
     }
 
-    private static String read(InputStream in) throws Exception {
+    static String read(InputStream in, int limit) throws Exception {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         byte[] buffer = new byte[8192]; int n;
         while ((n = in.read(buffer)) != -1) {
-            if (bytes.size() + n > LIMIT) throw new java.io.IOException("too large");
+            if (bytes.size() + n > limit) throw new java.io.IOException("too large");
             bytes.write(buffer, 0, n);
         }
         return bytes.toString("UTF-8");

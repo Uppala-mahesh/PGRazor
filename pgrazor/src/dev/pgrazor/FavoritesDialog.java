@@ -22,24 +22,66 @@ import java.util.concurrent.Callable;
 import java.util.function.Consumer;
 
 final class FavoritesDialog {
+    /** Screen state kept while the app is in the background; no Activity, View or listener. */
+    static final class State {
+        final int firstVisible, top;
+        final String placeId;
+        final SearchDraft name, folder;
+        final boolean adding;
+        final double addLat, addLon;
+        final String query;
+        final boolean nearest;
+        State(int firstVisible, int top, String placeId, SearchDraft name, SearchDraft folder,
+              boolean adding, double addLat, double addLon, String query, boolean nearest) {
+            this.firstVisible = firstVisible; this.top = top; this.placeId = placeId;
+            this.name = name; this.folder = folder; this.adding = adding;
+            this.addLat = addLat; this.addLon = addLon; this.query = query; this.nearest = nearest;
+        }
+    }
+
     private final Activity activity;
     private final Context ui;
     private final Consumer<SavedPlaces.Entry> onMap;
+    private final AlertDialog parent;
+    private final boolean hasCoordinates;
+    private final double latitude, longitude;
     private final List<AlertDialog> dialogs = new ArrayList<>();
     QuickLocationDialogs.TeleportTarget teleport, walk;
     private boolean closed;
     private Library library;
+    private State pending;
+    private AlertDialog actionsDialog, editorDialog;
+    private SavedPlaces.Entry actionPlace, editingEntry;
+    private EditText editorName, editorFolder;
+    private boolean adding;
+    private double addLat, addLon;
 
     FavoritesDialog(Activity activity, QuickLocationDialogs.TeleportTarget teleport,
                     QuickLocationDialogs.TeleportTarget walk, Consumer<SavedPlaces.Entry> onMap) {
+        this(activity, null, teleport, walk, onMap, 0, 0, false);
+    }
+
+    FavoritesDialog(Activity activity, AlertDialog parent, QuickLocationDialogs.TeleportTarget teleport,
+                    QuickLocationDialogs.TeleportTarget walk, Consumer<SavedPlaces.Entry> onMap,
+                    double latitude, double longitude) {
+        this(activity, parent, teleport, walk, onMap, latitude, longitude, true);
+    }
+
+    private FavoritesDialog(Activity activity, AlertDialog parent, QuickLocationDialogs.TeleportTarget teleport,
+                            QuickLocationDialogs.TeleportTarget walk, Consumer<SavedPlaces.Entry> onMap,
+                            double latitude, double longitude, boolean hasCoordinates) {
         this.activity = activity;
+        this.parent = parent;
         this.teleport = teleport;
         this.walk = walk;
         this.onMap = onMap;
-        ui = MapTheme.wrap(activity);
+        this.latitude = latitude;
+        this.longitude = longitude;
+        this.hasCoordinates = hasCoordinates;
+        ui = Theme.wrap(activity);
     }
 
-    private int dp(int n) { return MapTheme.dp(ui, n); }
+    private int dp(int n) { return Theme.dp(ui, n); }
     private boolean alive() { return !activity.isDestroyed() && !activity.isFinishing(); }
     private void toast(String text) { Toast.makeText(activity, text, Toast.LENGTH_LONG).show(); }
 
@@ -54,10 +96,14 @@ final class FavoritesDialog {
         DialogLifecycle.bind(activity, dialog, () -> {
             dialogs.remove(dialog);
             if (library != null && library.dialog == dialog) library = null;
+            if (actionsDialog == dialog) { actionsDialog = null; actionPlace = null; }
+            if (editorDialog == dialog) {
+                editorDialog = null; editorName = null; editorFolder = null; editingEntry = null;
+            }
         });
+        Theme.applyPanelMinimumWidth(dialog);
         dialog.show();
-        dialog.getWindow().setBackgroundDrawable(new ColorDrawable(SettingsUi.surface()));
-        MapTheme.styleButtons(dialog);
+        Theme.chrome(dialog);
     }
 
     private LinearLayout column() {
@@ -106,8 +152,77 @@ final class FavoritesDialog {
 
     void open(double lat, double lon, String name) {
         if (closed || !alive() || (library != null && library.dialog.isShowing())) return;
+        openWith(lat, lon, name, null);
+    }
+
+    void open(State previous) {
+        if (closed || !alive() || (library != null && library.dialog.isShowing())) return;
+        double lat = hasCoordinates ? latitude : Control.engine.latitude;
+        double lon = hasCoordinates ? longitude : Control.engine.longitude;
+        openWith(lat, lon, null, previous);
+    }
+
+    private void openWith(double lat, double lon, String name, State previous) {
+        pending = previous;
         library = new Library(lat, lon, name);
         library.load();
+    }
+
+    State save() {
+        if (closed) return null;
+        boolean listOpen = library != null && library.dialog != null && library.dialog.isShowing();
+        if (!listOpen && actionsDialog == null && editorDialog == null) return null;
+        int first = 0, top = 0;
+        String query = null;
+        boolean nearest = false;
+        if (library != null) {
+            query = library.search.getText().toString();
+            nearest = library.nearest.isChecked();
+            if (listOpen) {
+                first = library.list.getFirstVisiblePosition();
+                View child = library.list.getChildAt(0);
+                top = child == null ? 0 : child.getTop();
+            }
+        }
+        if (editorDialog != null && editorDialog.isShowing()) {
+            // An explicit write can finish while paused. Never offer it for submission twice.
+            if (!editorDialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled())
+                return new State(first, top, null, null, null, false, 0, 0, query, nearest);
+            boolean isAdd = editingEntry == null;
+            return new State(first, top, isAdd ? null : editingEntry.id,
+                editorName == null ? null : new SearchDraft(editorName),
+                editorFolder == null ? null : new SearchDraft(editorFolder),
+                isAdd, addLat, addLon, query, nearest);
+        }
+        if (actionsDialog != null && actionsDialog.isShowing())
+            return new State(first, top, actionPlace == null ? null : actionPlace.id,
+                null, null, false, 0, 0, query, nearest);
+        if (listOpen) return new State(first, top, null, null, null, false, 0, 0, query, nearest);
+        return null;
+    }
+
+    private void restorePending() {
+        State state = pending; pending = null;
+        if (state == null || library == null) return;
+        if (state.query != null) library.search.setText(state.query);
+        library.nearest.setChecked(state.nearest);
+        library.filter(false);
+        if (state.firstVisible > 0 || state.top != 0)
+            library.list.setSelectionFromTop(state.firstVisible, state.top);
+        if (state.placeId != null) {
+            if (library.catalog != null) {
+                for (FavoriteCatalog.Row row : library.catalog.rows) {
+                    if (!row.place.id.equals(state.placeId)) continue;
+                    if (state.name != null)
+                        editor(row.place, row.place.latitude, row.place.longitude, row.place.name,
+                            row.place.folder, state.name, state.folder);
+                    else actions(row.place);
+                    return;
+                }
+            }
+        } else if (state.adding) {
+            editor(null, state.addLat, state.addLon, "", null, state.name, state.folder);
+        }
     }
 
     private final class Library extends BaseAdapter {
@@ -136,7 +251,7 @@ final class FavoritesDialog {
             list.setAdapter(this);
             list.setDivider(null);
             body.addView(list, new LinearLayout.LayoutParams(-1, -2));
-            dialog = new AlertDialog.Builder(ui).setTitle("Favorites").setView(body)
+            dialog = Theme.builder(ui).setTitle("Favorites").setView(body)
                 .setPositiveButton(onMap == null ? "Save here" : "Add selected", null)
                 .setNeutralButton("Import", (d,w) -> pick())
                 .setNegativeButton("Close", null).create();
@@ -167,6 +282,7 @@ final class FavoritesDialog {
                     catalog = data;
                     nearest.setEnabled(CooldownState.valid(lat, lon));
                     filter(false);
+                    restorePending();
                 }, message -> {
                     if (request != revision) return;
                     notice.setVisibility(View.VISIBLE);
@@ -213,8 +329,8 @@ final class FavoritesDialog {
     }
 
     private final class PlaceRow extends LinearLayout {
-        final TextView name = SettingsUi.text(ui, "", 16, SettingsUi.ink());
-        final TextView distance = SettingsUi.text(ui, "", 13, SettingsUi.accent());
+        final TextView name = SettingsUi.text(ui, "", 16, Theme.ink());
+        final TextView distance = SettingsUi.text(ui, "", 13, Theme.accent());
         final TextView details = SettingsUi.caption(ui, "");
         PlaceRow() {
             super(ui);
@@ -225,7 +341,7 @@ final class FavoritesDialog {
             content.setBackground(SettingsUi.cardBackground(ui));
             LinearLayout top = new LinearLayout(ui);
             top.setGravity(Gravity.CENTER_VERTICAL);
-            name.setTypeface(SettingsUi.medium());
+            name.setTypeface(Theme.medium());
             distance.setPadding(dp(6), 0, 0, 0);
             top.addView(name, new LayoutParams(0,-2,1));
             top.addView(distance);
@@ -274,7 +390,8 @@ final class FavoritesDialog {
         actions.add(() -> editor(place, lat, lon, place.name));
         labels.add("Delete");
         actions.add(() -> delete(place));
-        AlertDialog dialog = new AlertDialog.Builder(ui).setTitle(place.name).setNegativeButton("Cancel", null).create();
+        AlertDialog dialog = Theme.builder(ui).setTitle(place.name).setNegativeButton("Cancel", null).create();
+        actionsDialog = dialog; actionPlace = place;
         show(ChoiceList.attach(dialog, labels.toArray(new String[0]), i -> actions.get(i).run()));
     }
 
@@ -283,6 +400,11 @@ final class FavoritesDialog {
     }
 
     private void editor(SavedPlaces.Entry old, double lat, double lon, String initial) {
+        editor(old, lat, lon, initial, old == null ? null : old.folder, null, null);
+    }
+
+    private void editor(SavedPlaces.Entry old, double lat, double lon, String initial,
+                        String initialFolder, SearchDraft draftName, SearchDraft draftFolder) {
         LinearLayout body = column();
         body.addView(SettingsUi.caption(ui, CoordinateClipboard.text(lat,lon)));
         EditText name = field("Place name");
@@ -301,6 +423,9 @@ final class FavoritesDialog {
         name.setText(initial);
         name.setSelection(name.length());
         if (old != null) folder.setText(old.folder, false);
+        else if (initialFolder != null) folder.setText(initialFolder, false);
+        if (draftName != null) draftName.restore(name);
+        if (draftFolder != null) draftFolder.restore(folder);
         if (library != null && library.catalog != null) {
             java.util.Set<String> groups = new java.util.TreeSet<>(String.CASE_INSENSITIVE_ORDER);
             for (FavoriteCatalog.Row row : library.catalog.rows)
@@ -312,8 +437,14 @@ final class FavoritesDialog {
         }
         ScrollView scroll = new ScrollView(ui);
         scroll.addView(body);
-        AlertDialog dialog = new AlertDialog.Builder(ui).setTitle(old == null ? "Add to Favorites" : "Edit favorite")
+        AlertDialog dialog = Theme.builder(ui).setTitle(old == null ? "Add to Favorites" : "Edit favorite")
             .setView(scroll).setPositiveButton("Save",null).setNegativeButton("Cancel",null).create();
+        adding = old == null;
+        editingEntry = old;
+        editorDialog = dialog;
+        editorName = name;
+        editorFolder = folder;
+        addLat = lat; addLon = lon;
         show(dialog);
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             String title = name.getText().toString(), group = folder.getText().toString();
@@ -337,7 +468,7 @@ final class FavoritesDialog {
     }
 
     private void delete(SavedPlaces.Entry place) {
-        AlertDialog dialog = new AlertDialog.Builder(ui).setTitle("Delete favorite?")
+        AlertDialog dialog = Theme.builder(ui).setTitle("Delete favorite?")
             .setMessage("Remove " + place.name + " from Favorites? You can undo this while the list is open.")
             .setNegativeButton("Cancel",null).setPositiveButton("Delete",null).create();
         show(dialog);
@@ -386,7 +517,7 @@ final class FavoritesDialog {
     }
 
     private void review(Uri uri) {
-        AlertDialog loading = new AlertDialog.Builder(ui).setMessage("Checking places…").setNegativeButton("Cancel",null).create();
+        AlertDialog loading = Theme.builder(ui).setMessage("Checking places…").setNegativeButton("Cancel",null).create();
         show(loading);
         work(loading, () -> {
             FavoritesImport.Result parsed = FavoritesImport.parse(readText(uri));
@@ -467,7 +598,7 @@ final class FavoritesDialog {
         TextView info = SettingsUi.caption(ui,summary);
         info.setPadding(0,0,0,dp(8));
         body.addView(info);
-        AlertDialog.Builder builder = new AlertDialog.Builder(ui).setTitle("Review favorites").setView(body)
+        AlertDialog.Builder builder = Theme.builder(ui).setTitle("Review favorites").setView(body)
             .setNegativeButton(canAdd ? "Cancel" : "Close",null);
         if (canAdd) builder.setPositiveButton("Add",null);
         AlertDialog dialog = builder.create();

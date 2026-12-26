@@ -40,6 +40,10 @@ final class NearbyItem {
         /** The game's IncidentDisplayType (1/4 grunt, 2 leader, 3 Giovanni) and when it ends. */
         int incident;
         long incidentEnd;
+        /** A typed grunt's HoloPokemonType 1..18, else 0. */
+        int rocketType;
+        /** Who stands at the stop, as {@link RocketLineups#key} names them; "" when the game did not say. */
+        String rocketKey = "";
         int battleLevel, stationBoss;
         long stationEnd;
 
@@ -52,7 +56,7 @@ final class NearbyItem {
             Fort f = new Fort(type, lat, lon, null);
             f.sources.addAll(sources); f.id = id; f.name = name; f.team = team; f.slots = slots;
             f.raidTier = raidTier; f.raidEggFlag = raidEggFlag; f.raidBoss = raidBoss; f.raidStart = raidStart; f.raidEnd = raidEnd;
-            f.incident = incident; f.incidentEnd = incidentEnd;
+            f.incident = incident; f.incidentEnd = incidentEnd; f.rocketType = rocketType; f.rocketKey = rocketKey;
             f.battleLevel = battleLevel; f.stationBoss = stationBoss; f.stationEnd = stationEnd;
             return f;
         }
@@ -63,7 +67,10 @@ final class NearbyItem {
         /** "Grunt", "Leader" or "Giovanni" while an invasion lasts, else null. */
         String rocket(long now) {
             if (incidentEnd <= now) return null;
-            switch (incident) { case 1: case 4: return "Grunt"; case 2: return "Leader"; case 3: return "Giovanni"; default: return null; }
+            switch (incident) {
+                case 1: case 4: return PokemonTypes.valid(rocketType) ? PokemonTypes.name(rocketType) + " grunt" : "Grunt";
+                case 2: return "Leader"; case 3: return "Giovanni"; default: return null;
+            }
         }
         boolean stationEnded(long now) { return stationEnd > 0 && stationEnd <= now; }
 
@@ -226,6 +233,8 @@ final class NearbyItem {
                 f.raidEnd = Math.max(0, p.optLong("raidEnd", 0));
                 f.incident = p.optInt("incident", 0);
                 f.incidentEnd = Math.max(0, p.optLong("incidentEnd", 0));
+                f.rocketType = p.optInt("rocketType", 0);
+                f.rocketKey = p.optString("rocketKey", "");
             }
             out.add(f);
         }

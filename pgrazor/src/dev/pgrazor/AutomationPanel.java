@@ -31,7 +31,7 @@ import android.widget.Toast;
  * "Automation" section. Shiny Sniper runs until stopped; every other task runs once when the user starts it, with no recurring
  * toggles. The Daily Incense Session and Remote Gym Feeding dialogs drive the coordinator-owned
  * {@link OneShotAutomation} runtime; Mass Evolve reuses the existing {@link BatchEvolutionSettings}.
- * Chrome follows {@link MapTheme}; polling and dialogs stay scoped through {@link DialogLifecycle}.
+ * Chrome follows {@link Theme}; polling and dialogs stay scoped through {@link DialogLifecycle}.
  */
 public final class AutomationPanel {
     private AutomationPanel() {}
@@ -109,114 +109,146 @@ public final class AutomationPanel {
 
     private static void show(Activity activity,boolean activeOnly){
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
-        Context ui=MapTheme.wrap(activity);
-        int pad=MapTheme.dp(ui,16);
-        LinearLayout panel=new LinearLayout(ui);panel.setOrientation(LinearLayout.VERTICAL);
-        CheckBox filter=new CheckBox(ui);filter.setChecked(activeOnly);filter.setMinHeight(MapTheme.dp(ui,48));
-        LinearLayout.LayoutParams filterParams=new LinearLayout.LayoutParams(-1,-2);filterParams.leftMargin=pad;
-        panel.addView(filter,filterParams);
-        LinearLayout body=new LinearLayout(ui);body.setOrientation(LinearLayout.VERTICAL);
-        body.setPadding(pad,0,pad,pad);
-        ScrollView scroll=new ScrollView(ui);scroll.addView(body);
-        panel.addView(scroll,new LinearLayout.LayoutParams(-1,-2));
-        AlertDialog dialog=new AlertDialog.Builder(ui).setTitle("Automation").setView(panel)
-            .setPositiveButton("Close",null).create();
-        List<Runnable> recolor=new ArrayList<>();
-        List<TextView> headings=new ArrayList<>();
-        List<BooleanSupplier> updates=new ArrayList<>();
-        String last=null;
-        for(Task task:TASKS){
-            if(!task.group.equals(last)){
-                TextView heading=SettingsUi.sectionLabel(ui,task.group);
-                heading.setPadding(MapTheme.dp(ui,4),last==null?0:MapTheme.dp(ui,12),0,MapTheme.dp(ui,6));
-                body.addView(heading);headings.add(heading);last=task.group;
-            }
-            updates.add(taskRow(activity,ui,body,dialog,recolor,task,filter));
-        }
-        TextView empty=SettingsUi.caption(ui,"Nothing is running. Clear the filter to see all tasks.");
-        empty.setPadding(0,pad,0,pad);body.addView(empty);
-        Handler handler=new Handler(Looper.getMainLooper());
-        Runnable refresh=new Runnable(){
-            public void run(){
-                handler.removeCallbacks(this);
-                if(!dialog.isShowing())return;
-                boolean only=filter.isChecked();
-                int count=0;
-                for(TextView heading:headings)heading.setVisibility(only?View.GONE:View.VISIBLE);
-                for(BooleanSupplier update:updates)if(update.getAsBoolean())count++;
-                String text="Running only ("+count+")";
-                if(!text.contentEquals(filter.getText()))filter.setText(text);
-                empty.setVisibility(only&&count==0?View.VISIBLE:View.GONE);
-                handler.postDelayed(this,1000);
-            }
-        };
-        filter.setOnCheckedChangeListener((v,on)->{scroll.scrollTo(0,0);refresh.run();});
-        DialogLifecycle.bind(activity,dialog,()->handler.removeCallbacks(refresh));
-        dialog.setOnShowListener(d->{
-            MapTheme.style(panel);MapTheme.styleButtons(dialog);
-            for(TextView heading:headings)heading.setTextColor(SettingsUi.accent());
-            for(Runnable r:recolor)r.run();
-            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(MapTheme.surface()));
-            refresh.run();
+        Context ui = Theme.wrap(activity);
+        LinearLayout body = new LinearLayout(ui); body.setOrientation(LinearLayout.VERTICAL);
+        int pad = Theme.dp(ui, 16); body.setPadding(pad, Theme.dp(ui, 4), pad, pad);
+        final AlertDialog[] holder = new AlertDialog[1];
+        final java.util.List<Runnable> recolor = new java.util.ArrayList<>();
+        final java.util.List<View> group = new java.util.ArrayList<>();
+        category(ui, body, group, "Daily", recolor);
+        task(ui, group, holder, recolor, "auto-dailies.png", false, "EZ Button Dailies", "Runs your daily tasks in one go",
+            EzDailies.running(), () -> EzDailiesDialog.show(activity));
+        category(ui, body, group, "Catching", recolor);
+        task(ui, group, holder, recolor, "auto-shundo.png", true, "Shiny Sniper*", "Walks or teleports to spawns and catches the shiny ones",
+            ShundoSniper.active(), () -> ShundoSniper.show(activity));
+        task(ui, group, holder, recolor, "auto-shiny-scan.png", true, "Shiny Scanner", "Experimental · checks wild Pokémon within 80 m for shinies",
+            ShinyScanner.enabled(), () -> ShinyScanner.show(activity));
+        category(ui, body, group, "Battles", recolor);
+        task(ui, group, holder, recolor, "auto-raid.png", false, "Auto-Raid*", "Joins nearby raids of the tiers and bosses you pick",
+            AutoRaid.running(), () -> AutoRaidDialog.show(activity));
+        task(ui, group, holder, recolor, "auto-rocket.png", false, "Auto Rocket*", "Battles Team GO Rocket at nearby PokéStops",
+            AutoRocket.running(), () -> AutoRocketDialog.show(activity));
+        task(ui, group, holder, recolor, "auto-max.png", false, "Auto Max*", "Joins Max Battles at nearby Power Spots",
+            AutoMax.running(), () -> AutoMaxDialog.show(activity));
+        task(ui, group, holder, recolor, "gym.png", false, "Auto Gym*", "Battles gyms in an area and places defenders",
+            AutoGym.running(), () -> AutoGymDialog.show(activity));
+        category(ui, body, group, "Exploring", recolor);
+        task(ui, group, holder, recolor, "auto-tour.png", false, "PokéStop Tour*", "Visits a GPX list of PokéStops to stamp or spin them",
+            StampRally.running(), () -> StampRallyDialog.show(activity));
+        category(ui, body, group, "Gyms, Friends & Pokémon", recolor);
+        task(ui, group, holder, recolor, "auto-gym-feed.png", false, "Remote Gym Feeding", "Feeds the gyms you defend with surplus berries",
+            OneShotAutomation.remoteFeedRunning(), () -> showRemoteFeed(activity));
+        task(ui, group, holder, recolor, "auto-gifts.png", false, "Send & Open Gifts", "Sends gifts to friends, then opens the ones you received",
+            GiftBatchSettings.running(), () -> GiftBatchDialog.show(activity));
+        task(ui, group, holder, recolor, "auto-friends.png", false, "Friends", "Add or prune friends",
+            Friends.running(), () -> FriendsDialog.show(activity));
+        task(ui, group, holder, recolor, "auto-trade.png", false, "Trade", "Trades tagged Pokémon between your accounts",
+            Trade.running(), () -> TradeDialog.show(activity));
+        task(ui, group, holder, recolor, "auto-evolve.png", false, "Mass Evolve", "Evolves a tagged group of Pokémon",
+            BatchEvolutionSettings.enabled(), () -> BatchEvolutionSettings.show(activity));
+        flush(ui, body, group);
+        ScrollView scroll = new ScrollView(ui); scroll.addView(body);
+        AlertDialog dialog = Theme.builder(ui).setTitle("Automation").setView(scroll)
+            .setPositiveButton("Close", null).create();
+        holder[0] = dialog;
+        DialogNavigation.bind(activity, dialog, DialogNavigation.Page.AUTOMATION, scroll, null);
+        dialog.setOnShowListener(d -> {
+            Theme.style(body);
+            for (Runnable r : recolor) r.run();  // after style(), which inks every label alike
+            // Size the window before applying Acrylic. At creation Android can report MATCH_PARENT;
+            // styling that first and narrowing it afterwards skips the floating-window blur setup.
+            fitWidth(dialog, body);
+            Theme.chrome(dialog);
+            Theme.card(dialog);
         });
         dialog.show();
     }
 
-    private static BooleanSupplier taskRow(Activity activity,Context ui,LinearLayout body,AlertDialog dialog,
-                                    List<Runnable> recolor,Task task,CheckBox filter){
-        String name=task.name,icon=task.icon;
+    /** Narrows the window to two tiles as wide as the longest task name needs (never wider than the screen). */
+    private static void fitWidth(AlertDialog dialog, LinearLayout body) {
+        android.view.Window w = dialog.getWindow();
+        if (w == null) return;
+        Context c = dialog.getContext();
+        float longest = 0;
+        java.util.ArrayDeque<View> todo = new java.util.ArrayDeque<>(); todo.add(body);
+        while (!todo.isEmpty()) {
+            View v = todo.poll();
+            if (v.getTag() instanceof TextView) {
+                TextView t = (TextView) v.getTag();
+                longest = Math.max(longest, android.text.Layout.getDesiredWidth(t.getText(), t.getPaint()));
+            }
+            if (v instanceof android.view.ViewGroup) for (int i = 0; i < ((android.view.ViewGroup) v).getChildCount(); i++) todo.add(((android.view.ViewGroup) v).getChildAt(i));
+        }
+        if (longest <= 0) return;
+        // Tile: padding 8 + icon 36 + gap 8 + name + padding 6, plus a little slack; then the 6dp gap between
+        // tiles, the body padding (16 a side) and the card's content inset (16 a side).
+        int tile = Math.round(longest) + Theme.dp(c, 8 + 36 + 8 + 6 + 12);
+        int want = 2 * tile + Theme.dp(c, 6 + 32 + 32);
+        int screen = c.getResources().getDisplayMetrics().widthPixels - Theme.dp(c, 24);
+        w.setLayout(Math.min(want, screen), w.getAttributes().height);
+    }
+
+    private static void category(Context ui, LinearLayout body, java.util.List<View> group, String label, java.util.List<Runnable> recolor) {
+        flush(ui, body, group);
+        TextView t = new TextView(ui); t.setText(label); t.setTextSize(13); t.setTypeface(Theme.medium());
+        t.setPadding(Theme.dp(ui, 4), Theme.dp(ui, body.getChildCount() == 0 ? 4 : 16), 0, Theme.dp(ui, 6));
+        body.addView(t); recolor.add(() -> t.setTextColor(Theme.accent()));
+    }
+
+    /** Lays out a category's tiles two to a row; an odd last tile keeps its half width. */
+    private static void flush(Context ui, LinearLayout body, java.util.List<View> group) {
+        int gap = Theme.dp(ui, 3);
+        for (int i = 0; i < group.size(); i += 2) {
+            LinearLayout row = new LinearLayout(ui); row.setOrientation(LinearLayout.HORIZONTAL);
+            for (int j = i; j < i + 2; j++) {
+                View cell = j < group.size() ? group.get(j) : new View(ui);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f);
+                lp.leftMargin = j == i ? 0 : gap; lp.rightMargin = j == i ? gap : 0;
+                row.addView(cell, lp);
+            }
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            params.bottomMargin = Theme.dp(ui, 6); body.addView(row, params);
+        }
+        group.clear();
+    }
+
+    /** One task tile: icon, name, and a status line while it runs or is blocked; tapping opens its dialog. */
+    private static void task(Context ui, java.util.List<View> group, AlertDialog[] holder, java.util.List<Runnable> recolor, String icon, boolean tint,
+                             String label, String about, boolean running, Runnable open) {
+        // A trailing * marks a task that walks or teleports: it is shown switched off while Location spoofing is off.
+        final boolean travel = label.endsWith("*"); final String name = travel ? label.substring(0, label.length() - 1) : label;
+        final boolean off = travel && !running && !Control.desiredEnabled();
         LinearLayout row = new LinearLayout(ui); row.setOrientation(LinearLayout.HORIZONTAL); row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(MapTheme.dp(ui, 60)); row.setPadding(MapTheme.dp(ui, 10), MapTheme.dp(ui, 8), MapTheme.dp(ui, 8), MapTheme.dp(ui, 8));
-        row.setClickable(true); row.setFocusable(true); row.setContentDescription(name);
+        row.setMinimumHeight(Theme.dp(ui, 60)); row.setPadding(Theme.dp(ui, 8), Theme.dp(ui, 8), Theme.dp(ui, 6), Theme.dp(ui, 8));
+        row.setClickable(true); row.setFocusable(true);
         LinearLayout tile = new LinearLayout(ui); tile.setGravity(Gravity.CENTER);
         ImageView image = new ImageView(ui); image.setScaleType(ImageView.ScaleType.FIT_CENTER);
         Bitmap bitmap = null;
         try (java.io.InputStream in = PgAssets.open(ui, "pgrazor/map-icons/" + icon)) { bitmap = BitmapFactory.decodeStream(in); }
         catch (Exception missing) { }
         if (bitmap != null) {
-            image.setImageBitmap(bitmap); tile.addView(image, new LinearLayout.LayoutParams(MapTheme.dp(ui, 28), MapTheme.dp(ui, 28)));
-            if (task.tint) recolor.add(() -> image.setColorFilter(SettingsUi.accent(), PorterDuff.Mode.SRC_IN));  // white art: theme accent
+            image.setImageBitmap(bitmap); tile.addView(image, new LinearLayout.LayoutParams(Theme.dp(ui, 28), Theme.dp(ui, 28)));
+            if (tint) recolor.add(() -> image.setColorFilter(Theme.accent(), PorterDuff.Mode.SRC_IN));  // white art: theme accent
         } else {
             MenuIcon glyph = new MenuIcon(ui, MenuIcon.AUTOMATION); glyph.accent = true;
-            tile.addView(glyph, new LinearLayout.LayoutParams(MapTheme.dp(ui, 20), MapTheme.dp(ui, 20)));
+            tile.addView(glyph, new LinearLayout.LayoutParams(Theme.dp(ui, 20), Theme.dp(ui, 20)));
         }
-        row.addView(tile, new LinearLayout.LayoutParams(MapTheme.dp(ui, 40), MapTheme.dp(ui, 40)));
-        LinearLayout texts = new LinearLayout(ui); texts.setOrientation(LinearLayout.VERTICAL); texts.setPadding(MapTheme.dp(ui, 12), 0, 0, 0);
-        TextView title = new TextView(ui); title.setText(name); title.setTextSize(15); title.setTypeface(SettingsUi.medium()); texts.addView(title);
-        TextView line = new TextView(ui); line.setTextSize(12); line.setMaxLines(2);
-        line.setEllipsize(android.text.TextUtils.TruncateAt.END); texts.addView(line);
+        row.addView(tile, new LinearLayout.LayoutParams(Theme.dp(ui, 36), Theme.dp(ui, 36)));
+        LinearLayout texts = new LinearLayout(ui); texts.setOrientation(LinearLayout.VERTICAL); texts.setPadding(Theme.dp(ui, 8), 0, 0, 0);
+        TextView title = new TextView(ui); title.setText(NewFeatures.label(name)); title.setTextSize(14); title.setTypeface(Theme.medium()); title.setMaxLines(2); texts.addView(title);
+        TextView line = new TextView(ui); line.setText(running ? "Running" : "Needs spoofing"); line.setTextSize(11); line.setMaxLines(1);
+        line.setEllipsize(android.text.TextUtils.TruncateAt.END); line.setVisibility(running || off ? View.VISIBLE : View.GONE); texts.addView(line);
+        row.setContentDescription(name + ". " + about);
         row.addView(texts, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        row.addView(new SettingsUi.Chevron(ui), new LinearLayout.LayoutParams(MapTheme.dp(ui, 24), MapTheme.dp(ui, 24)));
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        params.bottomMargin = MapTheme.dp(ui, 6); body.addView(row, params);
+        row.setTag(title);  // fitWidth() sizes the window to the longest name
+        group.add(row);
         recolor.add(() -> {
             row.setBackground(SettingsUi.ripple(SettingsUi.cardBackground(ui)));
-            tile.setBackground(SettingsUi.rounded(ui, SettingsUi.accentSoft(), 10));
+            tile.setBackground(SettingsUi.rounded(ui, Theme.accentSoft(), 10));
+            line.setTextColor(running ? Theme.accent() : Theme.muted());
         });
-        row.setOnClickListener(v->{
-            if(task.blocked()){toast(activity,Control.NEEDS_SPOOFING);return;}
-            dialog.dismiss();task.open.accept(activity);
-        });
-        return ()->{
-            boolean active=task.running.getAsBoolean();
-            boolean blocked=!active&&task.travel&&!Control.desiredEnabled();
-            row.setVisibility(!filter.isChecked()||active?View.VISIBLE:View.GONE);
-            if(row.getVisibility()==View.GONE)return active;
-            String detail=active?task.status.get():blocked?"Needs Location spoofing":task.about;
-            if(active&&(detail==null||detail.isEmpty()))detail="Running";
-            if(!detail.contentEquals(line.getText())){
-                line.setText(detail);
-            }
-            if(title.isActivated()!=active){
-                title.setActivated(active);title.setText(active?name+" · Running":name);
-            }
-            String description=title.getText()+", "+detail;
-            if(!description.contentEquals(row.getContentDescription()))row.setContentDescription(description);
-            int color=active?SettingsUi.accent():SettingsUi.muted();
-            if(line.getCurrentTextColor()!=color)line.setTextColor(color);
-            row.setAlpha(blocked?.65f:1f);
-            return active;
-        };
+        if (off) { row.setAlpha(0.45f); row.setOnClickListener(v -> Toast.makeText(ui, Control.NEEDS_SPOOFING, Toast.LENGTH_SHORT).show()); return; }
+        row.setOnClickListener(v -> { if (holder[0] != null) holder[0].dismiss(); open.run(); });
     }
 
     /** Keep the tap target with the text that was actually shown, including a just-finished task. */
@@ -257,48 +289,76 @@ public final class AutomationPanel {
         return new Status(title,first.open);
     }
 
+    /** The status overlay's tap: the dialog of the automation it is showing, else this panel. */
+    public static void showRunning(Activity activity) {
+        MultiAccount.Kind multi = MultiAccount.overlayVisible() ? MultiAccount.kind() : null;
+        if (multi == MultiAccount.Kind.RAID) AutoRaidDialog.show(activity);
+        else if (multi == MultiAccount.Kind.GYM) AutoGymDialog.show(activity);
+        else if (multi == MultiAccount.Kind.ROCKET) AutoRocketDialog.show(activity);
+        else if (multi == MultiAccount.Kind.MAX) AutoMaxDialog.show(activity);
+        else if (multi == MultiAccount.Kind.DAILIES) EzDailiesDialog.show(activity);
+        else if (Trade.overlayVisible()) TradeDialog.show(activity);
+        else if (EzDailies.running()) EzDailiesDialog.show(activity);
+        else if (AutoRaid.running()) AutoRaidDialog.show(activity);
+        else if (AutoRocket.running()) AutoRocketDialog.show(activity);
+        else if (AutoMax.running()) AutoMaxDialog.show(activity);
+        else if (AutoGym.running()) AutoGymDialog.show(activity);
+        else if (StampRally.running()) StampRallyDialog.show(activity);
+        else if (OneShotAutomation.remoteFeedRunning()) showRemoteFeed(activity);
+        else if (OneShotAutomation.overlayVisible()) showIncense(activity);  // a session, or the hold after one
+        else show(activity);
+    }
+
+    // While the incense is being started the walk isn't running yet: show the step's own progress.
+    private static String incenseStatus() {
+        return EzDailies.running() && !OneShotAutomation.incenseRunning() ? EzDailies.status() : OneShotAutomation.incenseStatus();
+    }
+
     public static void showIncense(Activity activity) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
-        Context ui = MapTheme.wrap(activity);
+        Context ui = Theme.wrap(activity);
         LinearLayout body = new LinearLayout(ui); body.setOrientation(LinearLayout.VERTICAL);
-        int pad = MapTheme.dp(ui, 16); body.setPadding(pad, pad, pad, pad);
+        int pad = Theme.dp(ui, 16); body.setPadding(pad, pad, pad, pad);
         TextView description = new TextView(ui);
-        description.setText("Activate Daily Adventure Incense in the game first. This steers a straight line at 10.5 km/h "
-            + "for up to 15 minutes, or 30 when an event doubles the incense. Stop any time. "
-            + "Galarian birds open automatically for you to handle. Walking and VGP stop. Move the joystick to resume idle walking.");
+        description.setText("Uses today's Daily Adventure Incense, or the one already running, and walks a straight line "
+            + "at 10.5 km/h until it ends. The walk pauses for Galarian birds and resumes when the map returns.");
         body.addView(description);
+        CheckBox birdAuto = new CheckBox(ui); birdAuto.setText("Auto-catch Galarian birds"); birdAuto.setChecked(Control.incenseBirdAuto());
+        birdAuto.setOnCheckedChangeListener((button, on) -> Control.setIncenseBirdAuto(on)); body.addView(birdAuto);
+        TextView birdHelp = new TextView(ui); birdHelp.setText("Auto Throw uses the best standard ball, an Excellent curveball and a Golden Razz or Razz if available. The walk resumes when the map returns."); body.addView(birdHelp);
         TextView headingLabel = new TextView(ui); headingLabel.setText("Heading (0–359°)"); body.addView(headingLabel);
         EditText headingInput = new EditText(ui); headingInput.setSingleLine(true);
         headingInput.setInputType(InputType.TYPE_CLASS_NUMBER); headingInput.setText(defaultHeading());
         body.addView(headingInput);
-        CheckBox longSession = new CheckBox(ui); longSession.setText("30-minute session"); body.addView(longSession);
-        TextView status = new TextView(ui); status.setText(OneShotAutomation.incenseStatus()); body.addView(status);
+        TextView status = new TextView(ui); status.setText(incenseStatus()); body.addView(status);
         Button start = new Button(ui); start.setAllCaps(false); start.setText("Start session"); body.addView(start);
         Button stop = new Button(ui); stop.setAllCaps(false); stop.setText("Stop session"); body.addView(stop);
         ScrollView scroll = new ScrollView(ui); scroll.addView(body);
-        AlertDialog dialog = new AlertDialog.Builder(ui).setTitle("Daily Incense Session").setView(scroll)
+        AlertDialog dialog = Theme.builder(ui).setTitle("Daily Incense Session").setView(scroll)
             .setPositiveButton("Close", null).create();
         Handler handler = new Handler(Looper.getMainLooper());
         Runnable update = () -> {
-            boolean running = OneShotAutomation.incenseRunning();
-            SettingsUi.enabled(headingInput, !running); longSession.setEnabled(!running);
+            boolean running = OneShotAutomation.incenseRunning() || EzDailies.running();
+            SettingsUi.enabled(headingInput, !running);
+            SettingsUi.enabled(birdAuto, !running);
             start.setEnabled(!running); stop.setEnabled(running||OneShotAutomation.idleBlocked());
-            status.setText(OneShotAutomation.incenseStatus());
+            status.setText(incenseStatus());
         };
         Runnable refresh = new Runnable() { public void run() { if (dialog.isShowing()) { update.run(); handler.postDelayed(this, 1000); } } };
         start.setOnClickListener(v -> {
             int heading;
             try { heading = parseHeading(headingInput.getText().toString()); }
             catch (IllegalArgumentException invalid) { headingInput.setError(invalid.getMessage()); return; }
-            try { OneShotAutomation.startIncense(heading, longSession.isChecked() ? 30 : 15); }
+            // Starts the incense, or picks up the one running, and walks for the time it has left (EZ Dailies' step).
+            try { EzDailies.startIncense(heading); }
             catch (IllegalArgumentException | IllegalStateException refused) { toast(activity, refused.getMessage()); }
             update.run();
         });
-        stop.setOnClickListener(v -> { OneShotAutomation.stopIncense(); update.run(); });
+        stop.setOnClickListener(v -> { EzDailies.stop(); OneShotAutomation.stopIncense(); update.run(); });
         DialogLifecycle.bind(activity, dialog, () -> handler.removeCallbacks(refresh));
         dialog.setOnShowListener(d -> {
-            MapTheme.style(body); MapTheme.styleButtons(dialog);
-            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(MapTheme.surface()));
+            Theme.style(body); Theme.chrome(dialog);
+            Theme.card(dialog);
             handler.post(refresh);
         });
         dialog.show();
@@ -307,9 +367,9 @@ public final class AutomationPanel {
     /** Remote Gym Feeding: one batch across currently defended gyms, using surplus berries. */
     public static void showRemoteFeed(Activity activity) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
-        Context ui = MapTheme.wrap(activity);
+        Context ui = Theme.wrap(activity);
         LinearLayout body = new LinearLayout(ui); body.setOrientation(LinearLayout.VERTICAL);
-        int pad = MapTheme.dp(ui, 16); body.setPadding(pad, pad, pad, pad);
+        int pad = Theme.dp(ui, 16); body.setPadding(pad, pad, pad, pad);
         TextView description = new TextView(ui);
         description.setText("Feeds the gyms you currently defend once, using surplus berries. Nanab is fed down to its "
             + "reserve, then surplus Razz. Pinap is optional and off by default. A single batch runs now — there is no "
@@ -327,7 +387,7 @@ public final class AutomationPanel {
         Button start = new Button(ui); start.setAllCaps(false); start.setText("Start feed"); body.addView(start);
         Button stop = new Button(ui); stop.setAllCaps(false); stop.setText("Stop feed"); body.addView(stop);
         ScrollView scroll = new ScrollView(ui); scroll.addView(body);
-        AlertDialog dialog = new AlertDialog.Builder(ui).setTitle("Remote Gym Feeding").setView(scroll)
+        AlertDialog dialog = Theme.builder(ui).setTitle("Remote Gym Feeding").setView(scroll)
             .setPositiveButton("Close", null).create();
         Handler handler = new Handler(Looper.getMainLooper());
         Runnable update = () -> {
@@ -360,8 +420,8 @@ public final class AutomationPanel {
         stop.setOnClickListener(v -> { OneShotAutomation.stopRemoteFeed(); update.run(); });
         DialogLifecycle.bind(activity, dialog, () -> handler.removeCallbacks(refresh));
         dialog.setOnShowListener(d -> {
-            MapTheme.style(body); MapTheme.styleButtons(dialog);
-            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(MapTheme.surface()));
+            Theme.style(body); Theme.chrome(dialog);
+            Theme.card(dialog);
             handler.post(refresh);
         });
         dialog.show();

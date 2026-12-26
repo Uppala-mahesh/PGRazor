@@ -10,8 +10,15 @@
 
 namespace pgr_auto_rocket {
 
-// "T1|token|running|targets|maxBattles|walk|transfer|cooldownMs|radiusM"
+// "T1|token|running|targets|maxBattles|walk|transfer|cooldownMs|radiusM[|gruntTypes]"
 //  targets: 0 grunts only, 1 grunts and leaders. transfer: 0 keep every catch, 1 apply the transfer rules.
+//  gruntTypes: which grunts to battle, bit 0 untyped (mixed) grunts and bit t HoloPokemonType t (1..18);
+//  left out means every grunt.
+//  species: optional comma-separated Pokédex numbers to catch (at most kMaxSpecies, only after gruntTypes);
+//  a grunt whose first Pokémon (the shadow reward) is not one of them is left as the battle opens. Absent = any.
+constexpr uint32_t kAllGruntTypes = (1u << 19) - 1;
+constexpr size_t kMaxSpecies = 30;
+constexpr uint64_t kMaxSpeciesId = 2000;
 struct Command {
     uint64_t token = 0;
     bool running = false;
@@ -21,6 +28,8 @@ struct Command {
     bool transfer = false;
     int64_t cooldown_ms = 0;
     int64_t radius_m = 0;
+    uint32_t grunt_types = kAllGruntTypes;
+    std::vector<int> species;
 };
 
 inline bool parse_u64(const char* s, size_t n, uint64_t limit, uint64_t& out) {
@@ -35,20 +44,40 @@ inline bool parse_u64(const char* s, size_t n, uint64_t limit, uint64_t& out) {
     return true;
 }
 
+// "1,147,2000": distinct-or-not Pokédex numbers, 1..kMaxSpeciesId, at most kMaxSpecies.
+inline bool parse_species(const char* s, size_t n, std::vector<int>& out) {
+    out.clear();
+    size_t start = 0;
+    for (size_t i = 0; i <= n; ++i) {
+        if (i < n && s[i] != ',') continue;
+        uint64_t id = 0;
+        if (!parse_u64(s + start, i - start, kMaxSpeciesId, id) || id == 0 || out.size() >= kMaxSpecies) return false;
+        out.push_back(static_cast<int>(id));
+        start = i + 1;
+    }
+    return true;
+}
+
 inline bool parse_command(const char* data, size_t size, Command& out) {
-    if (!data || size < 19 || size > 160 || data[0] != 'T' || data[1] != '1' || data[2] != '|') return false;
-    uint64_t v[8]{};
+    if (!data || size < 19 || size > 255 || data[0] != 'T' || data[1] != '1' || data[2] != '|') return false;
+    uint64_t v[9]{};
+    std::vector<int> species;
     size_t field = 0, start = 3;
     for (size_t i = 3; i <= size; ++i) {
         if (i < size && data[i] != '|') continue;
-        if (field >= 8) return false;
-        static const uint64_t limits[8] = {
-            static_cast<uint64_t>(INT64_MAX), 1, 1, 999, 1, 1, 7200000, 50000};
+        if (field == 9) {  // the species list, last
+            if (i < size || !parse_species(data + start, i - start, species)) return false;
+            ++field;
+            break;
+        }
+        if (field >= 9) return false;
+        static const uint64_t limits[9] = {
+            static_cast<uint64_t>(INT64_MAX), 1, 1, 999, 1, 1, 7200000, 50000, kAllGruntTypes};
         if (!parse_u64(data + start, i - start, limits[field], v[field])) return false;
         ++field;
         start = i + 1;
     }
-    if (field != 8 || v[0] == 0 || v[3] == 0) return false;
+    if ((field < 8 || field > 10) || v[0] == 0 || v[3] == 0 || (field >= 9 && v[8] == 0)) return false;
     Command c;
     c.token = v[0];
     c.running = v[1] == 1;
@@ -58,6 +87,8 @@ inline bool parse_command(const char* data, size_t size, Command& out) {
     c.transfer = v[5] == 1;
     c.cooldown_ms = static_cast<int64_t>(v[6]);
     c.radius_m = static_cast<int64_t>(v[7]);
+    c.grunt_types = field >= 9 ? static_cast<uint32_t>(v[8]) : kAllGruntTypes;
+    c.species = species;
     out = c;
     return true;
 }
@@ -74,9 +105,14 @@ inline Kind classify(int display_type, const DisplayTypes& t) {
     if (display_type == t.giovanni) return KIND_GIOVANNI;
     return KIND_NONE;
 }
-// Grunts always; leaders only when asked for. Giovanni is never battled automatically.
-inline bool wanted(Kind kind, int targets) {
-    return kind == KIND_GRUNT || (targets >= 1 && kind == KIND_LEADER);
+// Grunts of a chosen type; leaders only when asked for. Giovanni is never battled automatically.
+// grunt_type: 0 untyped, 1..18 typed, -1 not known (only taken while every grunt type is chosen).
+inline bool wanted(Kind kind, int targets, int grunt_type = 0, uint32_t grunt_types = kAllGruntTypes) {
+    if (kind == KIND_GRUNT) {
+        if (grunt_types == kAllGruntTypes) return true;
+        return grunt_type >= 0 && grunt_type <= 18 && (grunt_types >> grunt_type & 1u) != 0;
+    }
+    return targets >= 1 && kind == KIND_LEADER;
 }
 
 inline bool valid_coordinates(double lat, double lon) {
@@ -97,6 +133,7 @@ struct Candidate {
     std::string fort_id;
     double lat = 0.0, lon = 0.0;
     Kind kind = KIND_NONE;
+    int grunt_type = -1;  // HoloPokemonType 1..18, 0 untyped, -1 unknown
     int64_t end_ms = 0;  // server wall clock
 };
 
@@ -108,12 +145,13 @@ constexpr int64_t kArrivalMarginMs = 90000;  // time for the battle itself after
 // With a radius, only invasions within it of the anchor (where the session started) count.
 inline int select_target(const std::vector<Candidate>& candidates, double lat, double lon, int targets,
                          const std::map<std::string, int64_t>& quarantine, int64_t now_ms, int64_t wall_ms,
-                         bool walk, bool has_anchor, double anchor_lat, double anchor_lon, int64_t radius_m) {
+                         bool walk, bool has_anchor, double anchor_lat, double anchor_lon, int64_t radius_m,
+                         uint32_t grunt_types = kAllGruntTypes) {
     int best = -1;
     double best_d = 0.0;
     for (size_t i = 0; i < candidates.size(); ++i) {
         const Candidate& c = candidates[i];
-        if (!wanted(c.kind, targets) || !valid_coordinates(c.lat, c.lon)) continue;
+        if (!wanted(c.kind, targets, c.grunt_type, grunt_types) || !valid_coordinates(c.lat, c.lon)) continue;
         auto q = quarantine.find(c.key);
         if (q != quarantine.end() && q->second > now_ms) continue;
         if (radius_m > 0 && has_anchor && distance_m(anchor_lat, anchor_lon, c.lat, c.lon) > double(radius_m)) continue;
@@ -129,6 +167,13 @@ inline int select_target(const std::vector<Candidate>& candidates, double lat, d
 }
 
 constexpr int kMaxLossesInRow = 2;
+
+// Is a grunt leading with this Pokédex number worth winning? Any, when no species were chosen.
+inline bool species_wanted(const Command& c, int dex) {
+    if (c.species.empty()) return true;
+    for (int id : c.species) if (id == dex) return true;
+    return false;
+}
 
 // Is a modal titled this the leader's "Use your Rocket Radar?" prompt? (UTF-8 title.) Anything else seen
 // while a stop opens, such as "Your Pokemon storage is full", must not be answered with OK.

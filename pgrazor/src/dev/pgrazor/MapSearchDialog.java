@@ -32,18 +32,27 @@ public final class MapSearchDialog {
     private static final int INPUT_LIMIT = 2048;
 
     public static AlertDialog show(Activity activity, double biasLat, double biasLon, Selection callback) {
-        return show(activity, biasLat, biasLon, callback, PlaceSearchClient::new);
+        return open(activity,biasLat,biasLon,callback,null).dialog;
     }
 
     static AlertDialog show(Activity activity, double biasLat, double biasLon, Selection callback,
                             java.util.function.Supplier<PlaceSearchClient> clients) {
+        return open(activity,biasLat,biasLon,callback,clients,null).dialog;
+    }
+
+    static Controller open(Activity activity, double biasLat, double biasLon, Selection callback, SearchDraft draft) {
+        return open(activity,biasLat,biasLon,callback,PlaceSearchClient::new,draft);
+    }
+
+    static Controller open(Activity activity, double biasLat, double biasLon, Selection callback,
+                           java.util.function.Supplier<PlaceSearchClient> clients, SearchDraft draft) {
         if (callback == null) throw new IllegalArgumentException("callback required");
         // The bias only ranks results, so an out-of-range value falls back to the prime meridian
         // rather than refusing to open the search dialog.
         double lat = (Double.isFinite(biasLat) && Math.abs(biasLat) <= 90) ? biasLat : 0;
         double lon = (Double.isFinite(biasLon) && Math.abs(biasLon) <= 180) ? biasLon : 0;
 
-        Context ui = MapTheme.wrap(activity);
+        Context ui = Theme.wrap(activity);
         LinearLayout layout = new LinearLayout(ui);
         layout.setOrientation(LinearLayout.VERTICAL);
         int pad = dp(activity, 12);
@@ -57,6 +66,7 @@ public final class MapSearchDialog {
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         input.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
         input.setFilters(new InputFilter[] { new InputFilter.LengthFilter(INPUT_LIMIT) });
+        if(draft!=null)draft.restore(input);
 
         Button searchButton = button(ui, "Search");
         LinearLayout inputRow = new LinearLayout(ui);
@@ -94,22 +104,22 @@ public final class MapSearchDialog {
             return false;
         });
 
-        AlertDialog dialog = new AlertDialog.Builder(ui).setTitle("Find a place").setView(layout)
+        AlertDialog dialog = Theme.builder(ui).setTitle("Find a place").setView(layout)
             .setNegativeButton("Close", null).create();
         controller.dialog = dialog;
         DialogLifecycle.bind(activity, dialog, controller::close);
         dialog.setOnShowListener(d -> {
-            MapTheme.fullScreen(dialog); MapTheme.style(layout); MapTheme.styleButtons(dialog);
+            Theme.fullScreen(dialog); Theme.style(layout); Theme.chrome(dialog);
             SettingsUi.styleTree(ui, input);
             controller.start();
             input.requestFocus();
         });
         dialog.show();
-        return dialog;
+        return controller;
     }
 
     /** Owns the per-dialog client, executor and result rendering; nothing here touches teleport/walk/control. */
-    private static final class Controller {
+    static final class Controller {
         final Activity activity;
         final Context ui;
         final double biasLat, biasLon;
@@ -134,7 +144,7 @@ public final class MapSearchDialog {
         Controller(Activity activity, double biasLat, double biasLon, EditText input, Button searchButton,
                    TextView status, ScrollView scroller, LinearLayout saved, LinearLayout resultList, Selection callback,
                    java.util.function.Supplier<PlaceSearchClient> clients) {
-            this.activity = activity; this.ui = input.getContext();
+            this.activity = activity; this.ui = Theme.wrap(activity);
             this.biasLat = biasLat; this.biasLon = biasLon;
             this.input = input; this.searchButton = searchButton; this.status = status;
             this.scroller = scroller;

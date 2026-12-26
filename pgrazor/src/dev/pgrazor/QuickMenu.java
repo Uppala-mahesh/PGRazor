@@ -48,32 +48,36 @@ public final class QuickMenu {
         SETTINGS("Settings",MenuIcon.SETTINGS);
 
         final String name;
+        final String label;
         final int icon;
         final boolean travel;
         Entry(String name,int icon){this(name,icon,false);}
-        Entry(String name,int icon,boolean travel){this.name=name;this.icon=icon;this.travel=travel;}
+        Entry(String name,int icon,boolean travel){this.name=name;this.label=name;this.icon=icon;this.travel=travel;}
     }
     static final Entry[] CUSTOMIZABLE=java.util.Arrays.copyOf(Entry.values(),Entry.SETTINGS.ordinal());
+    private static final int AUTO_THROW_BIT=1<<Entry.CATCH.ordinal(),MAP_TAP_BIT=1<<Entry.MAP_TAP.ordinal(),
+        GIFTS_BIT=1<<Entry.GIFTS.ordinal(),SHINY_ONLY_BIT=1<<Entry.SHINY.ordinal(),
+        AUTO_TRANSFER_BIT=1<<Entry.TRANSFER.ordinal(),PIP_BIT=1<<Entry.PIP.ordinal();
     private static final String[] MAP_TAP_LABELS = {"Off", "Walk", "Teleport", "Walk / double tap teleport"};
     private static final String[] TAP_SHORT = {"Off", "Walk", "Jump", "Both"};
-    private static final int CARD_WIDTH=244, INSET=6, CELL_MIN=52;
+    private static final int CARD_WIDTH=244, LIST_WIDTH=208, ICON_CARD_WIDTH=72, INSET=6, CELL_MIN=52;
     private final Activity activity;
     private final Listener listener;
+    private final ViewGroup parent;
     private final View anchor;
     private final FrameLayout root;
     private final LinearLayout card;
     private final ScrollView viewport;
     private final Shortcut[] entries=new Shortcut[CUSTOMIZABLE.length+1];
     private Shortcut walk,autoThrow,mapTap,shiny,transfer,automation;
-    private boolean labels,inlineValue;
-    private int hidden=-1,columns;
+    private boolean labels,iconsOnly,inlineValue;
+    private int hidden=-1,columns,rowLimit=-1;
     private int[] order;
     private long nextCount;
     private double speed=Double.NaN;
-    private static final int LIST_WIDTH = 208;
 
     public QuickMenu(Activity activity, ViewGroup parent, View anchor, Listener listener) {
-        this.activity = activity; this.anchor = anchor; this.listener = listener;
+        this.activity = activity; this.parent=parent; this.anchor = anchor; this.listener = listener;
         root = new FrameLayout(activity);
         // A transparent scrim catches outside taps to dismiss without dimming the game.
         View scrim = new View(activity); scrim.setClickable(true); scrim.setOnClickListener(v -> hide());
@@ -104,7 +108,7 @@ public final class QuickMenu {
         viewport=new ScrollView(activity);viewport.setFillViewport(false);
         viewport.setElevation(dp(10));viewport.setClipToOutline(true);
         viewport.addView(card,new ScrollView.LayoutParams(-1,-2));
-        root.addView(viewport,new FrameLayout.LayoutParams(dp(Control.quickMenuLabels()?LIST_WIDTH:CARD_WIDTH),-2));
+        root.addView(viewport,new FrameLayout.LayoutParams(dp(Control.quickMenuIconsOnly()?ICON_CARD_WIDTH:Control.quickMenuLabels()?LIST_WIDTH:CARD_WIDTH),-2));
         root.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{if(isShowing()&&(r-l!=or-ol||b-t!=ob-ot))position();});
         root.setOnApplyWindowInsetsListener((v,insets)->{if(isShowing())viewport.post(this::position);return insets;});
 
@@ -115,6 +119,21 @@ public final class QuickMenu {
 
     private Shortcut add(Entry entry,Runnable action){
         return entries[entry.ordinal()]=new Shortcut(entry,action);
+    }
+
+    // Match the live shortcut even when its row is hidden, especially Map vs. Game map tap.
+    static void updateIconState(int bit, MenuIcon icon) {
+        if (bit == AUTO_THROW_BIT) icon.setOff(!Control.autoThrow());
+        else if (bit == MAP_TAP_BIT) {
+            int mode = Control.mapTapMode();
+            icon.setMode(mode);
+            icon.setOff(mode == 0);
+        } else if (bit == SHINY_ONLY_BIT) icon.setOff(!SmartCatchSettings.shinyOnly());
+        else if (bit == AUTO_TRANSFER_BIT) icon.setOff(!Control.autoTransferEnabled());
+    }
+
+    private static boolean requiresSpoofing(int bit) {
+        return bit==1||bit==2||bit==4||bit==8||bit==16||bit==32||bit==64||bit==128||bit==MAP_TAP_BIT;
     }
 
     private final class Shortcut extends LinearLayout {
@@ -130,8 +149,8 @@ public final class QuickMenu {
             super(activity);name=entry.name;travel=entry.travel;
             bit=entry==Entry.SETTINGS?0:1<<entry.ordinal();
             icon=new MenuIcon(activity,entry.icon);addView(icon);
-            title=SettingsUi.text(activity,name,14,SettingsUi.ink());title.setTypeface(SettingsUi.medium());addView(title);
-            value=SettingsUi.text(activity,"",11,SettingsUi.muted());value.setTypeface(SettingsUi.medium());addView(value);
+            title=SettingsUi.text(activity,name,14,Theme.ink());title.setTypeface(Theme.medium());addView(title);
+            value=SettingsUi.text(activity,"",11,Theme.muted());value.setTypeface(Theme.medium());addView(value);
             setFocusable(true);setContentDescription(bit==0?"Settings. Hold to customize shortcuts.":name);
             setOnLongClickListener(v->{
                 if(bit==0){hide();listener.onCustomizeMenu();return true;}
@@ -149,15 +168,22 @@ public final class QuickMenu {
         }
 
         void layoutMode(){
-            setOrientation(labels?HORIZONTAL:VERTICAL);setGravity(labels?Gravity.CENTER_VERTICAL:Gravity.CENTER);
-            setMinimumHeight(dp(labels?48:56));
-            int side=dp(labels?10:1);setPadding(side,dp(4),side,dp(4));
-            int size=dp(labels?22:26);icon.setLayoutParams(new LayoutParams(size,size));
-            title.setVisibility(labels?VISIBLE:GONE);title.setPadding(dp(10),0,dp(4),0);
-            title.setLayoutParams(new LayoutParams(0,-2,1f));
-            value.setTextSize(labels?12:11);value.setGravity(Gravity.CENTER);
-            value.setIncludeFontPadding(false);value.setPadding(0,labels?0:dp(2),0,0);
-            value.setMaxWidth(dp(labels?86:56));
+            if(iconsOnly){
+                setOrientation(VERTICAL);setGravity(Gravity.CENTER);
+                setMinimumHeight(dp(48));int side=dp(4);setPadding(side,dp(4),side,dp(4));
+                int size=dp(26);icon.setLayoutParams(new LayoutParams(size,size));
+                title.setVisibility(GONE);value.setVisibility(GONE);
+            }else{
+                setOrientation(labels?HORIZONTAL:VERTICAL);setGravity(labels?Gravity.CENTER_VERTICAL:Gravity.CENTER);
+                setMinimumHeight(dp(labels?48:56));
+                int side=dp(labels?10:1);setPadding(side,dp(4),side,dp(4));
+                int size=dp(labels?22:26);icon.setLayoutParams(new LayoutParams(size,size));
+                title.setVisibility(labels?VISIBLE:GONE);title.setPadding(dp(10),0,dp(4),0);
+                title.setLayoutParams(new LayoutParams(0,-2,1f));
+                value.setTextSize(labels?12:11);value.setGravity(Gravity.CENTER);
+                value.setIncludeFontPadding(false);value.setPadding(0,labels?0:dp(2),0,0);
+                value.setMaxWidth(dp(labels?86:56));
+            }
             render();
         }
 
@@ -170,18 +196,24 @@ public final class QuickMenu {
             if(isShowing())schedulePosition();
         }
         void render(){
-            title.setText(inlineValue&&!detail.isEmpty()?name+" · "+detail:name);
-            value.setText(labels?detail:shortText);value.setVisibility(inlineValue||value.length()==0?GONE:VISIBLE);
-            title.setTextColor(SettingsUi.ink());value.setTextColor(active?SettingsUi.accent():SettingsUi.muted());
+            title.setText(inlineValue&&!detail.isEmpty()?name+" \u00b7 "+detail:name);
+            value.setText(labels?detail:shortText);
+            value.setVisibility(!iconsOnly&&!inlineValue&&value.length()>0?VISIBLE:GONE);
+            title.setVisibility(!iconsOnly&&labels?VISIBLE:GONE);
+            title.setTextColor(Theme.ink());value.setTextColor(active?Theme.accent():Theme.muted());
             icon.accent=true;icon.invalidate();
-            int fill=active?SettingsUi.accentSoft():bit==0?SettingsUi.raised():android.graphics.Color.TRANSPARENT;
+            int fill=active?Theme.accentSoft():bit==0?Theme.raised():android.graphics.Color.TRANSPARENT;
             setBackground(SettingsUi.ripple(SettingsUi.rounded(activity,fill,12)));
         }
     }
 
     private void updateControls(){
         boolean allowed=Control.desiredEnabled();
-        for(Shortcut item:entries)if(item.travel)item.setAlpha(allowed?1f:.48f);
+        for(Shortcut item:entries){
+            if(item.travel)item.setAlpha(allowed?1f:.48f);
+            updateIconState(item.bit,item.icon);
+            item.render();
+        }
         double kmh=Control.engine.speedKmh;
         if(Double.compare(speed,kmh)!=0){
             speed=kmh;String number=String.format(Locale.US,"%.1f",kmh);
@@ -201,14 +233,15 @@ public final class QuickMenu {
     }
 
     private void arrange(int width){
-        boolean list=Control.quickMenuLabels();
+        boolean compact=Control.quickMenuIconsOnly();
+        boolean list=Control.quickMenuLabels()&&!compact;
         int cols=UiViewportPolicy.menuColumns(width-2*dp(INSET),dp(CELL_MIN),list);
         int mask=Control.quickMenuHidden();
         int[] saved=Control.quickMenuOrder();
         boolean inline=list&&width<dp(206*activity.getResources().getConfiguration().fontScale);
-        if(inline==inlineValue&&cols==columns&&list==labels&&mask==hidden&&java.util.Arrays.equals(saved,order))return;
+        if(inline==inlineValue&&cols==columns&&list==labels&&compact==iconsOnly&&mask==hidden&&java.util.Arrays.equals(saved,order))return;
         inlineValue=inline;
-        labels=list;columns=cols;hidden=mask;order=saved;
+        labels=list;iconsOnly=compact;columns=cols;hidden=mask;order=saved;
         for(int i=0;i<card.getChildCount();i++)((LinearLayout)card.getChildAt(i)).removeAllViews();
         card.removeAllViews();
         LinearLayout line=null;
@@ -227,7 +260,7 @@ public final class QuickMenu {
     }
 
     private void alignCaptions(){
-        if(labels)return;
+        if(labels||iconsOnly)return;
         for(int i=0;i<card.getChildCount();i++){
             LinearLayout line=(LinearLayout)card.getChildAt(i);
             boolean captions=false;
@@ -243,7 +276,8 @@ public final class QuickMenu {
     private void schedulePosition(){card.removeCallbacks(reposition);card.post(reposition);}
     public void onRefresh(){
         if(!isShowing())return;
-        if(hidden!=Control.quickMenuHidden()||labels!=Control.quickMenuLabels())schedulePosition();
+        if(hidden!=Control.quickMenuHidden()||labels!=(Control.quickMenuLabels()&&!Control.quickMenuIconsOnly())
+            ||iconsOnly!=Control.quickMenuIconsOnly()||rowLimit!=Control.quickMenuRows())schedulePosition();
         updateControls();
     }
     public void applyScale(float scale){viewport.setPivotX(0);viewport.setPivotY(0);viewport.setScaleX(scale);viewport.setScaleY(scale);if(isShowing())card.post(this::position);}
@@ -260,7 +294,8 @@ public final class QuickMenu {
         android.graphics.Rect safe=UiViewport.bounds(root);
         int margin=dp(8);safe.inset(Math.min(margin,safe.width()/4),Math.min(margin,safe.height()/4));
         float scale=Math.max(.01f,viewport.getScaleX());
-        int desired=Control.quickMenuLabels()?LIST_WIDTH:CARD_WIDTH;
+        boolean compact=Control.quickMenuIconsOnly();
+        int desired=compact?ICON_CARD_WIDTH:Control.quickMenuLabels()?LIST_WIDTH:CARD_WIDTH;
         int width=UiViewportPolicy.menuExtent(dp(desired),safe.width(),scale);
         arrange(width);
         alignCaptions();
@@ -268,6 +303,9 @@ public final class QuickMenu {
         // Keep some of the game visible and let the viewport scroll the rest; it is a menu, not a sheet.
         int height=Math.min(UiViewportPolicy.menuExtent(card.getMeasuredHeight(),safe.height(),scale),
             Math.max(1,Math.round(safe.height()*0.82f/scale)));
+        int limit=Math.max(1,Control.quickMenuRows());
+        rowLimit=limit;
+        height=Math.min(height,Math.max(dp(48),limit*dp(56)));
         ViewGroup.LayoutParams lp=viewport.getLayoutParams();
         if(lp.width!=width||lp.height!=height){lp.width=width;lp.height=height;viewport.setLayoutParams(lp);}
         int cw=Math.round(width*scale),ch=Math.round(height*scale),gap=dp(8);
@@ -283,7 +321,7 @@ public final class QuickMenu {
 
     public void applyTheme() {
         viewport.setBackground(SettingsUi.cardBackground(activity));
-        for(Shortcut item:entries)item.render();
+        for(Shortcut item:entries)if(item!=null)item.render();
         if(isShowing())schedulePosition();
     }
 

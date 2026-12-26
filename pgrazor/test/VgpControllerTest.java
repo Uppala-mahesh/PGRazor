@@ -48,8 +48,8 @@ public final class VgpControllerTest {
         // A live cooldown trips VGP off through the heartbeat and shows the sticky pause reason.
         Cooldown.remaining=5000;
         check(!Control.vgpEnabled(),"Live cooldown trips VGP off");
-        check(Control.vgpStatus().equals("Paused for active cooldown; tap VGP to resume once it clears"),"Pause reason shown");
-        check(logged("vgp-cooldown-guard","VGP switched off; cooldown active"),"Guard trip logged");
+        check(Control.vgpStatus().equals("Paused for active cooldown; tap Autopilot to resume once it clears"),"Pause reason shown");
+        check(logged("vgp-cooldown-guard","Autopilot switched off; cooldown active"),"Guard trip logged");
 
         // No auto-resume: clearing the cooldown does not turn VGP back on.
         Cooldown.remaining=0;
@@ -59,13 +59,35 @@ public final class VgpControllerTest {
         Control.setVgpEnabled(true);
         check(Control.vgpEnabled(),"Manual re-enable after cooldown clears");
 
+        // Auto-off timer: a new length restarts a running countdown; at the end Autopilot goes off once,
+        // with a reason, and it does not come back by itself.
+        Control.setVgpTimerMinutes(15);
+        check(Control.vgpTimerMinutes()==15&&Control.vgpEnabled(),"Timer set while on");
+        Control.setVgpStatus("Ready");
+        check(Control.vgpStatus().equals("Ready · off in 15 min"),"Timer shown: "+Control.vgpStatus());
+        android.os.SystemClock.now+=14*60000L;
+        check(Control.vgpEnabled()&&Control.vgpStatus().equals("Ready · off in 1 min"),"Still on before the end: "+Control.vgpStatus());
+        android.os.SystemClock.now+=60000L;
+        check(!Control.vgpEnabled(),"Timer ended switches Autopilot off");
+        check(Control.vgpStatus().equals("Timer ended; tap Autopilot to start")&&Control.vgpStatusNeedsAttention(),"Timer reason shown");
+        check(logged("vgp-timer","Autopilot switched off; timer ended"),"Timer trip logged");
+        android.os.SystemClock.now+=60*60000L;
+        check(!Control.vgpEnabled(),"No auto-resume after the timer");
+        Control.setVgpEnabled(true);
+        check(Control.vgpEnabled()&&Control.vgpStatus().equals("Ready · off in 15 min"),"Turning on restarts the timer: "+Control.vgpStatus());
+        Control.setVgpTimerMinutes(7);
+        check(Control.vgpTimerMinutes()==15,"Unlisted length refused");
+        Control.setVgpTimerMinutes(0);
+        android.os.SystemClock.now+=60*60000L;
+        check(Control.vgpEnabled()&&Control.vgpStatus().equals("Ready"),"Timer off keeps Autopilot on");
+
         // Enable is refused while a cooldown is live and the guard is armed.
         Control.setVgpEnabled(false);
         check(!Control.vgpEnabled(),"Explicit off");
         Cooldown.remaining=5000;
         Control.setVgpEnabled(true);
         check(!Control.vgpEnabled(),"Enable refused during live cooldown");
-        check(Control.vgpStatus().equals("Cooldown active; tap VGP after it clears"),"Refusal reason shown");
+        check(Control.vgpStatus().equals("Cooldown active; tap Autopilot after it clears"),"Refusal reason shown");
         check(Control.vgpStatusNeedsAttention(),"A refusal shows the status pill even when it is turned off");
         check(logged("vgp-cooldown-guard","Enable refused; cooldown active"),"Refusal logged");
 
@@ -82,7 +104,7 @@ public final class VgpControllerTest {
         Control.suspendForBackground();
         android.os.Handler.drain();
         check(!Control.vgpEnabled(),"Background switches VGP off");
-        check(Control.vgpStatus().equals("App left foreground; tap VGP to start"),"Background reason shown");
+        check(Control.vgpStatus().equals("App left foreground; tap Autopilot to start"),"Background reason shown");
         check(Control.vgpStatusNeedsAttention(),"Backgrounding a running VGP shows the reason even with the pill off");
         Control.suspendForBackground();
         android.os.Handler.drain();
@@ -107,8 +129,23 @@ public final class VgpControllerTest {
         check(Control.vgpTargetX()==0.25f,"Out-of-range marker leaves prior coordinates intact");
 
         // The option mask is a saved preference, independent of the runtime flag.
-        Control.setVgpOptions(5);
-        check(Control.vgpOptions()==5,"Option mask stored");
+        Control.setVgpOptions(3);
+        check(Control.vgpOptions()==3,"Option mask stored");
+        // Mode cycle: Pokémon & PokéStops (3) -> Pokémon only (1) -> PokéStops only (2) -> 3,
+        // preserving notification (4) and Power Spot (8) bits.
+        check(Control.cycleVgpMode()==1 && Control.vgpOptionsSetting()==1,"Cycle from 3 -> Pokémon only (1)");
+        check(Control.cycleVgpMode()==2 && Control.vgpOptionsSetting()==2,"Cycle from 1 -> PokéStops only (2)");
+        check(Control.cycleVgpMode()==3 && Control.vgpOptionsSetting()==3,"Cycle from 2 -> Pokémon & PokéStops (3)");
+        Control.setVgpOptions(15); // bits 1+2+4+8 (notifications + Power Spots)
+        check(Control.cycleVgpMode()==1 && Control.vgpOptionsSetting()==13,"Cycle from 15 keeps bits 4 and 8 (13)");
+        check(Control.cycleVgpMode()==2 && Control.vgpOptionsSetting()==14,"Cycle from 13 keeps bits 4 and 8 (14)");
+        check(Control.cycleVgpMode()==3 && Control.vgpOptionsSetting()==15,"Cycle from 14 restores 15");
+        // Neither bit (0, or Power Spots only = 8) cycles cleanly into Pokémon & PokéStops while keeping bit 8.
+        Control.setVgpOptions(8);
+        check(Control.cycleVgpMode()==3 && Control.vgpOptionsSetting()==11,"Cycle from 8 -> 11 (keeps Power Spots)");
+        Control.setVgpOptions(-1);
+        check(Control.vgpOptionsSetting()==15,"Negative options mask clamped to 0..15");
+        check(Control.cycleVgpMode()==1 && Control.vgpOptionsSetting()==13,"Cycle from clamped 15 switches to 13");
 
         // Exercise the actual Java permission boundary, not a source slice evaluated as JS.
         Control.configureQuickSummary(true); Control.setQuickSummaryReady(true,"Ready");

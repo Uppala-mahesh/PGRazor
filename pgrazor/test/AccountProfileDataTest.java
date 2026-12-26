@@ -21,6 +21,7 @@ public final class AccountProfileDataTest {
         File current=store.dataFile(b,"pgrazor-settings-v1.properties");put(current);
         File shared=new File(files,"unrelated-game-file"),feed=new File(prefs,"pgrazor-livefeed-session.xml");put(shared);put(feed);
         File defaultPrefs=new File(prefs,"pgrazor-map.xml");put(defaultPrefs);
+        File personal=new File(prefs,"gym-itinerary-v1.xml");put(personal);
         File defaultRoutes=new File(new File(files,"pgrazor-gpx-routes-v1"),"route.gpx");put(defaultRoutes);
         File history=new File(files,"pgrazor-nest-index-v1.bin"),backup=new File(files,history.getName()+".bak"),pending=new File(files,history.getName()+".new");
         put(history);put(backup);put(pending);
@@ -28,6 +29,7 @@ public final class AccountProfileDataTest {
         File tours = new File(files,"pgrazor-stamp-rallies.json"), pendingTours = new File(files,tours.getName()+".tmp");
         File currentTours = store.dataFile(b,tours.getName()); put(tours); put(pendingTours); put(currentTours);
         AccountProfileData.delete(store,files,prefs,a);store.remove(a);
+        check(!personal.exists(),"gym-itinerary-v1 removed with default account");
         check(!tours.exists() && !pendingTours.exists() && currentTours.exists(),"delete only the inactive profile's tours");
         check(!history.exists()&&!backup.exists()&&!pending.exists()&&!reports.exists(),"profile reports and retired sighting files removed");
         AccountProfileStore reloaded=new AccountProfileStore(files);

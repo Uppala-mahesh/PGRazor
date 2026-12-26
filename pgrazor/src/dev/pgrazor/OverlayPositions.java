@@ -37,8 +37,8 @@ final class OverlayPositions {
 
     static void show(Activity activity,OverlayDrag[] handles){
         if(activity.isFinishing()||activity.isDestroyed()||handles==null)return;
-        Context ui=MapTheme.wrap(activity);
-        int pad=MapTheme.dp(ui,16);
+        Context ui=Theme.wrap(activity);
+        int pad=Theme.dp(ui,16);
         LinearLayout panel=new LinearLayout(ui);panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(pad,pad,pad,pad);
         panel.addView(SettingsUi.title(ui,"Overlay positions"));
@@ -64,7 +64,7 @@ final class OverlayPositions {
                     String name=title(handle.key());
                     LinearLayout row=new LinearLayout(ui);row.setGravity(Gravity.CENTER_VERTICAL);
                     row.setPadding(0,pad/4,0,pad/4);
-                    row.addView(SettingsUi.text(ui,name,15,SettingsUi.ink()),new LinearLayout.LayoutParams(0,-2,1));
+                    row.addView(SettingsUi.text(ui,name,15,Theme.ink()),new LinearLayout.LayoutParams(0,-2,1));
                     Button reset=SettingsUi.button(ui,"Reset");
                     reset.setContentDescription("Reset "+name);
                     reset.setOnClickListener(v->reset(handle));
@@ -90,7 +90,7 @@ final class OverlayPositions {
         all.setOnClickListener(v->rows.reset(handles));
         undo.setOnClickListener(v->{if(!history.isEmpty())history.removeLast().run();rows.update();});
         DialogLifecycle.bind(activity,dialog,history::clear);
-        dialog.setOnShowListener(d->{MapTheme.fullScreen(dialog);MapTheme.style(panel);rows.update();});
+        dialog.setOnShowListener(d->{Theme.fullScreen(dialog);Theme.style(panel);rows.update();});
         dialog.show();
     }
 }

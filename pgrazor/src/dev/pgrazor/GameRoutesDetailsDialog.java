@@ -21,34 +21,34 @@ import org.json.JSONObject;
  * about once a second and redraws the Route name, phase, direction, length and completed count plus a
  * simple {@link GameRoutesPathView} preview with the start/end markers and the current avatar. All
  * native work stays behind Control; the dialog only reads a cheap immutable JSON snapshot on the UI
- * thread and polls only while shown. Themed with {@link MapTheme}; scoped by {@link DialogLifecycle}.
+ * thread and polls only while shown. Themed with {@link Theme}; scoped by {@link DialogLifecycle}.
  */
 public final class GameRoutesDetailsDialog {
     private GameRoutesDetailsDialog() {}
 
     public static AlertDialog show(Activity activity) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return null;
-        Context ctx = MapTheme.wrap(activity);
+        Context ctx = Theme.wrap(activity);
         LinearLayout layout = new LinearLayout(ctx);
         layout.setOrientation(LinearLayout.VERTICAL);
-        int pad = MapTheme.dp(ctx, 18);
-        layout.setPadding(pad, MapTheme.dp(ctx, 8), pad, 0);
+        int pad = Theme.dp(ctx, 18);
+        layout.setPadding(pad, Theme.dp(ctx, 8), pad, 0);
 
         TextView name = label(ctx, "Route run", 18);
         layout.addView(name);
         TextView meta = label(ctx, "", 13);
-        meta.setPadding(0, MapTheme.dp(ctx, 6), 0, MapTheme.dp(ctx, 10));
+        meta.setPadding(0, Theme.dp(ctx, 6), 0, Theme.dp(ctx, 10));
         layout.addView(meta);
 
         GameRoutesPathView path = new GameRoutesPathView(ctx);
-        layout.addView(path, new LinearLayout.LayoutParams(-1, MapTheme.dp(ctx, 200)));
+        layout.addView(path, new LinearLayout.LayoutParams(-1, Theme.dp(ctx, 200)));
 
         TextView note = label(ctx, "", 11);
         note.setGravity(Gravity.CENTER_HORIZONTAL);
-        note.setPadding(0, MapTheme.dp(ctx, 8), 0, 0);
+        note.setPadding(0, Theme.dp(ctx, 8), 0, 0);
         layout.addView(note);
 
-        AlertDialog dialog = new AlertDialog.Builder(ctx)
+        AlertDialog dialog = Theme.builder(ctx)
             .setTitle("Route run")
             .setView(layout)
             .setNegativeButton("Close", null)
@@ -56,8 +56,8 @@ public final class GameRoutesDetailsDialog {
             .create();
 
         Controller controller = new Controller(activity, dialog, name, meta, path, note);
-        DialogLifecycle.bind(activity, dialog, controller::close);
-        dialog.setOnShowListener(d -> { MapTheme.style(layout); MapTheme.styleButtons(dialog); controller.attach(); });
+        DialogLifecycle.bindRetained(activity, dialog, controller::pause, controller::resume);
+        dialog.setOnShowListener(d -> { Theme.style(layout); Theme.chrome(dialog); controller.attach(); });
         dialog.show();
         return dialog;
     }
@@ -67,7 +67,7 @@ public final class GameRoutesDetailsDialog {
         private final TextView name, meta, note; private final GameRoutesPathView path;
         private final Handler main = new Handler(Looper.getMainLooper());
         private final Runnable poll = this::poll;
-        private boolean closed;
+        private boolean paused;
 
         Controller(Activity a, AlertDialog d, TextView name, TextView meta, GameRoutesPathView path, TextView note) {
             this.activity = a; this.dialog = d; this.name = name; this.meta = meta; this.path = path; this.note = note;
@@ -78,9 +78,22 @@ public final class GameRoutesDetailsDialog {
             poll();
         }
 
+        void pause() {
+            if (paused) return;
+            paused = true;
+            main.removeCallbacks(poll);
+        }
+
+        void resume() {
+            if (!paused) return;
+            paused = false;
+            poll();
+            Control.event("dialog-restored", "GAME_ROUTE_DETAILS");
+        }
+
         private void poll() {
-            if (closed) return;
-            if (activity.isFinishing() || activity.isDestroyed()) { if (dialog.isShowing()) dialog.dismiss(); else close(); return; }
+            if (paused || !dialog.isShowing()) return;
+            if (activity.isFinishing() || activity.isDestroyed()) { dialog.dismiss(); return; }
             render(Control.gameRoutesDetails());
             main.removeCallbacks(poll);
             main.postDelayed(poll, 1000);
@@ -121,16 +134,10 @@ public final class GameRoutesDetailsDialog {
         }
 
         private void stop() {
-            if (closed) return;
+            if (paused || !dialog.isShowing()) return;
             Control.stopGameRoutes();
             Toast.makeText(activity, "Route automation stopped.", Toast.LENGTH_SHORT).show();
             poll();
-        }
-
-        void close() {
-            if (closed) return;
-            closed = true;
-            main.removeCallbacksAndMessages(null);
         }
     }
 

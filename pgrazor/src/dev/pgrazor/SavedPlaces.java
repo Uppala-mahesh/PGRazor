@@ -138,6 +138,59 @@ public final class SavedPlaces {
         }
     }
 
+    /** Removes the place with this stable ID; false when it was already gone. */
+    public boolean remove(String id) throws IOException {
+        synchronized (LOCK) {
+            List<Entry> entries = new ArrayList<>(snapshot().entries);
+            boolean removed = false;
+            for (int i = entries.size() - 1; i >= 0; i--) if (entries.get(i).id.equals(id)) { entries.remove(i); removed = true; }
+            if (removed) write(entries);
+            return removed;
+        }
+    }
+
+    /** Renames a place, keeping its position, folder and stable ID; false when it no longer exists. */
+    public boolean rename(String id, String name) throws IOException {
+        synchronized (LOCK) {
+            List<Entry> entries = new ArrayList<>(snapshot().entries);
+            for (int i = 0; i < entries.size(); i++) {
+                Entry old = entries.get(i);
+                if (!old.id.equals(id)) continue;
+                Entry renamed = new Entry(old.id, name, old.latitude, old.longitude, old.folder);
+                for (Entry other : entries)
+                    if (!other.id.equals(id) && other.name.equalsIgnoreCase(renamed.name))
+                        throw new IllegalArgumentException("A place with this name already exists. Choose another name.");
+                entries.set(i, renamed);
+                write(entries);
+                return true;
+            }
+            return false;
+        }
+    }
+
+    /** What {@link #addAll} did: added, skipped because the name was taken, skipped because Favorites was full. */
+    public static final class Added {
+        public final int added, duplicates, full;
+        Added(int added, int duplicates, int full) { this.added = added; this.duplicates = duplicates; this.full = full; }
+    }
+
+    /** Adds places in order with one save; existing names and entries past the limit are skipped. */
+    public Added addAll(List<Entry> incoming) throws IOException {
+        synchronized (LOCK) {
+            List<Entry> entries = new ArrayList<>(snapshot().entries);
+            Set<String> names = new HashSet<>();
+            for (Entry e : entries) names.add(e.name.toLowerCase(Locale.ROOT));
+            int added = 0, duplicates = 0, full = 0;
+            for (Entry e : incoming) {
+                if (!names.add(e.name.toLowerCase(Locale.ROOT))) { duplicates++; continue; }
+                if (entries.size() >= LIMIT) { full++; continue; }
+                entries.add(e); added++;
+            }
+            if (added > 0) write(entries);
+            return new Added(added, duplicates, full);
+        }
+    }
+
     static final class Plan {
         final List<Entry> candidates;
         final int duplicates, full, available;

@@ -59,6 +59,208 @@
 - Open **Running now** in Settings to see active tasks and their progress. The Automation panel also has a **Running only** filter.
 - Going back from a Settings search result keeps the query and your place in the list.
 - Fixed restoring menu backups containing Mini window. The draggable automation status now stays inside the visible screen when its size changes.
+### New features
+
+- **iPlateau** joins Feeds with its World map and Hundo Monitor. Sign in with Discord to use the monitor’s 100% IV sightings in Shiny Sniper.
+- **Acrylic UI** adds optional translucent menus and dialogs in both themes. Quick Access can also show icons only. Thanks to @Archit-barge for [#118](https://github.com/jpitty03/PGRazor/pull/118).
+- **Keep Max Battle Pokémon** protects Max Battle catches and Pokémon with an unknown catch origin from auto-transfer. Turn it on under Pokémon & Transfer → Always keep. Thanks to @luisleineweber for [#140](https://github.com/jpitty03/PGRazor/pull/140).
+- **Auto Rocket** lets you choose which Shadow Pokémon to catch. It skips unwanted leads and checks the reward before using a berry or throwing a ball. Thanks to @yijian0905 for [#120](https://github.com/jpitty03/PGRazor/pull/120).
+- **Map and Nearby** show possible Shadow Pokémon catches at Rocket stops with icons and names. A ✨ marks Pokémon that can be shiny, and the date shows when the lineup was last retrieved. Thanks to @luisleineweber for [#144](https://github.com/jpitty03/PGRazor/pull/144).
+
+### Improvements & fixes
+
+- More **PGRazor windows** now pick up where you left off after switching apps, including your scroll position, selections and unsaved edits.
+- **Quick menu** customization now shows each shortcut’s icon and lets you choose how many rows to display before scrolling. Light Acrylic menus have better contrast.
+- **Smart battling** chooses counters for all three slots in Team GO Rocket battles against grunts, leaders and Giovanni. It puts a counter to the likely opener first. Thanks to @luisleineweber for [#137](https://github.com/jpitty03/PGRazor/pull/137).
+- **Auto Rocket** runs more smoothly when opening stops and leaving battles. Settings backups now restore your **Catch only** species selection.
+- **PokéStop Tour** now saves the Visit only count when you finish or stop a tour. Stamp and spin progress stays separate.
+- **Skip cutscenes** now skips Stamp Rally introductions. Auto Gym and Auto Raid wait for the weekly reward button to become available before claiming rewards.
+- Turning off **Hide the 3D world** restores the full map, even after you open other screens while the map is hidden. Thanks to @luisleineweber for [#134](https://github.com/jpitty03/PGRazor/pull/134).
+- **Pokémon storage** refreshes visible IVs when you change the IV format or hide or show the overlay. Thanks to @luisleineweber for [#143](https://github.com/jpitty03/PGRazor/pull/143).
+- Hold the **Autopilot** button to cycle between catching and spinning, catching only, and spinning only. Power Spot collection stays unchanged. Thanks to @7sarus for [#44](https://github.com/jpitty03/PGRazor/pull/44).
+- **Settings backups** now include saved GPX routes. Importing replaces routes with matching names and keeps your other routes. Thanks to @luisleineweber for [#139](https://github.com/jpitty03/PGRazor/pull/139).
+- The new [security policy](SECURITY.md) explains how to report vulnerabilities privately. Thanks to @HarryHicks for [#127](https://github.com/jpitty03/PGRazor/pull/127).
+
+## v0.3.30
+
+[Full release notes](docs/releases/v0.3.30.md)
+
+### New features
+
+- **Raid premium catch** (Raids, off by default) gives Excellent throws against legendary, mythical and Ultra Beast bosses in manually opened raids. With **Catch berries & overlay** on, it uses Golden Razz first, then regular Razz, regardless of your berry priority. Thanks to @Untangled3761 for [#121](https://github.com/jpitty03/PGRazor/pull/121).
+
+### Improvements & fixes
+
+- **Hide overlay** stays on when you switch apps or lock your phone. Tap with three fingers to show the controls again. Thanks to @luisleineweber for [#143](https://github.com/jpitty03/PGRazor/pull/143).
+- **Settings and World map** reopen where you left off after switching apps, including your scroll position, map pin, zoom and unfinished search.
+- **Send & Open Gifts** and **EZ Dailies** now use **Add an owned sticker** from Friend gifts. The batch shows how many gifts went out with stickers and keeps sending if you run out.
+- **Shiny Sniper** shows each source's search area. With **Min IV** below 100%, LivePokeMap searches up to 5 km around you even when travel is set to **No limit**.
+- When **LivePokeMap** limits local results, the feed and Shiny Sniper try a smaller radius on the next refresh, first 4.9 km and then 3 km if needed. Both show the radius in use.
+- **PTC account import** shows a three-second countdown between accounts.
+- **Tap to walk** waits briefly for a second tap so you can double-tap to teleport without starting a walk. Double taps now use the distance between taps on your screen.
+
+## v0.3.29
+
+[Full release notes](docs/releases/v0.3.29.md)
+
+### New features
+
+- **Shiny Sniper** can walk to each target at your selected speed. Turn on **Walk to each Pokémon** to skip targets you can't reach in time and check each one on arrival. Teleporting remains the default.
+- **Auto-catch Galarian birds** is off by default for Daily Incense walks and EZ Button Dailies. Turn it on to use Auto Throw without Autopilot, with the best available standard ball, an Excellent curveball and a Golden Razz or Razz Berry when available.
+
+### Improvements & fixes
+
+- **PokéStop Tour** runs more smoothly during spins and stamp rallies.
+- **Coordinates & speed** accepts custom speeds up to 100 km/h.
+- **Shiny Sniper** now requires Live map sharing to be on.
+- When no defender qualifies at a gym, Auto Gym and Gym Slotter skip that gym for one minute and keep checking others. Logs show each defender’s Pokédex number and whether it was tagged or chosen by lowest CP.
+- EZ Button Dailies tracks each account’s progress by the local date at your in-game location. **Reset today's record** clears only that account’s checklist in PGRazor. In-game rewards and limits stay the same.
+- Settings backups and log exports now verify the saved file. On Android 10 and newer, the non-root app has separate buttons to save to **Downloads/PGRazor** or choose another location.
+- For manual Galarian bird encounters, walking and account switching pause until you return to the map. The walk resumes if there’s time left.
+- If the catch screen doesn’t appear after PGRazor tries to open a Galarian bird encounter, it checks for the same bird once more.
+- Automations dismiss the Daily Incense summary and the Weekly Challenge progress card so they don’t block encounters on the map.
+- **Skip cutscenes** leaves Pokémon Appraisal open until you dismiss it. Thanks to [@7sarus](https://github.com/7sarus) for [#129](https://github.com/jpitty03/PGRazor/pull/129).
+
+## v0.3.28
+
+[Full release notes](docs/releases/v0.3.28.md)
+
+### Improvements & fixes
+
+- Minimal graphics keeps the normal map view distance while hiding the sky and scenery.
+- Auto-Raid reuses the saved boss lineup when ScrapedDuck confirms it is unchanged.
+- Reopening PoGoCoordinates refreshes the boss, task and reward filter choices.
+- PoGoCoordinates leaves missing despawn times unknown and drops those sightings on the next search.
+- Live feeds keep server-supplied refresh intervals between 5 seconds and 10 minutes.
+- Shiny Sniper stops and asks you to check the game if a submitted catch has no result after three minutes.
+- Floating panels stay within reach after resizing or rotating. Use Overlay positions in Settings to reset a moved panel.
+
+### Contributors
+
+- Thanks to [@Uppala-mahesh](https://github.com/Uppala-mahesh) for Auto-Raid lineup caching ([#84](https://github.com/jpitty03/PGRazor/pull/84)), PoGoCoordinates filter and despawn fixes ([#85](https://github.com/jpitty03/PGRazor/pull/85), [#86](https://github.com/jpitty03/PGRazor/pull/86)), live feed refresh limits ([#87](https://github.com/jpitty03/PGRazor/pull/87)), the Shiny Sniper timeout ([#88](https://github.com/jpitty03/PGRazor/pull/88)) and floating panel positioning ([#90](https://github.com/jpitty03/PGRazor/pull/90)).
+
+## v0.3.27
+
+[Full release notes](docs/releases/v0.3.27.md)
+
+### New features
+
+- **Multi-account runs** let Auto-Raid, Auto Gym, Auto Rocket, Auto Max and EZ Button Dailies cycle through saved accounts and return to the first. Enable Sync location and choose whether to wait for cooldowns or skip accounts.
+- **Team selection** happens before Auto-Raid and Auto Gym start. For trainers without a team, pick one, ask each time or skip them.
+- **PTC import** adds accounts from a CSV with a `username,password` header under Switch account. Optional setup guides new accounts through their first steps.
+- **Research** can claim Special, Timed, weekly and pass rewards. You still choose branching rewards.
+- **Complete tasks automatically** handles buddy and wild snapshots. Autopilot can use berries, adjust throw ratings and add curveballs for research.
+- **Evolve a new catch, then transfer** works for tasks that accept any Pokémon. It requires Auto Transfer, respects keep rules and spends at most 25 candy per evolution.
+- **Autopilot** adds a 15-minute to 4-hour timer and a Highest ball limit. Your shiny, IV and legendary Ultra Ball rules still take priority.
+- **World map** marks lured PokéStops with coloured rings. Tap a stop to see its lure.
+- **Shiny Pokémon** sparkle in storage when storage IVs are on.
+- **Hide the 3D world** keeps menus available while the map is hidden.
+
+### Improvements & fixes
+
+- Multi-account Auto-Raid pauses if it can’t confirm an encounter’s outcome.
+- Keep costume covers clones and holds catches for review when costume status is unknown.
+- Shiny Sniper lets you select multiple LivePokeMap regions.
+- Session stats adds a seven-day view. Global settings shares GPX routes across accounts.
+- Manual gym spins count toward cooldown. Cooldown history shows catches.
+- Research notifications pause the level-up timer. Automations try to dismiss startup news, weekly prompts and raid reminders.
+- Minimal graphics hides more scenery. Lure effects stay visible.
+- Evolve before transferring keeps its queue when menus open. Gift checks run in parallel.
+- Auto-Raid can join a lobby with up to 15 seconds of cooldown left and leaves if the battle would start too early.
+- Auto-Raid and Auto Max close the XP screen even with Skip cutscenes off.
+- Daily Incense Session starts the incense automatically. EZ Button Dailies also uses the remaining incense time.
+- Skip cutscenes advances the professor’s dialogue. Weekly group selection stays manual.
+- Settings backups include research picks. Log exports cover the full run.
+- Thanks to [@sadiesilverhand](https://github.com/sadiesilverhand) for Auto-Raid cooldown timing ([#112](https://github.com/jpitty03/PGRazor/pull/112)).
+
+## v0.3.26
+
+[Full release notes](docs/releases/v0.3.26.md)
+
+### New features
+
+- **Bulk transfer any Pokémon** (Pokémon & Transfer): The game's storage multi-select can now pick and transfer shiny, lucky, legendary and mythical Pokémon too. Favorites, your buddy, gym defenders and Pokémon the game never lets you transfer (such as Zygarde) stay out, and the game's own warning still asks before legendaries go.
+- **Grunt types** (Map, Auto Rocket): Rocket stops on the PGRazor map show the grunt's type, such as Water or Dragon. Auto Rocket can battle only the grunt types you pick from a grid of type icons; picking none battles every grunt.
+- **Location backgrounds in storage** (Pokémon & Transfer): Pokémon with a location background show it softly behind them in the storage list. It follows the game's own background setting.
+- **Encounter card** (Pokémon & Transfer): The IV line is now a card under the game's nameplate, with your Candy and XL Candy for that Pokémon in the game's own candy art.
+- **NEW tags** (Settings): New features are marked with a small "NEW" tag on their row, card and category, so you can see what an update added.
+- **Keep research Pokémon** (Pokémon & Transfer): A new Always keep rule stops auto-transfer from sending away Pokémon caught from research encounters. It is off until you tick it.
+- **Visit only** (PokéStop Tour): Goes to every stop of a tour without stamping, spinning or catching. When teleporting, it waits for the map to load at each stop before moving on. The tour's saved progress is left as it was.
+- **Gym list** (Automation > Auto Gym): Preview each trip and get a reminder for the next gym after eight hours.
+
+### Improvements & fixes
+
+- **Auto transfer:** Hatched Pokémon now follow your transfer rules too, the same as catches. Only Pokémon that hatch while Auto transfer is on are checked; ones already in storage are never touched.
+- **Auto Rocket:** Opening the PGRazor panel or a quick-menu item while it waits at a stop no longer ends the run.
+- **Smart healing:** No longer tries to heal Pokémon stored in a fusion or held for a trade, which the game refuses.
+- **EZ Button Dailies:** Each account now keeps its own "done for today"; switching accounts no longer shows every account as done.
+- **Berry priority:** Silver Pinap Berry now shows your real count and is fed when chosen; it used to show 0 and never be used.
+- **Autopilot status:** A catch kept by Keep raid Pokémon now says "Kept: raid" instead of "could not be checked".
+- **Quick menu:** "Only shinies" is now "Autopilot shinies only", since it only changes what Autopilot catches.
+- **Quick catch:** When a Pokémon flees, the encounter closes right after the ball instead of playing the run-away scene, like Auto throw. Raid, Rocket, Max Battle and research reward encounters keep the game's own ending.
+- **EZ Button Dailies:** Daily Incense Session is now the last daily, "Daily Incense walk". It uses today's Daily Adventure Incense itself, walks for as long as the incense lasts, and is skipped when there is none left.
+- **Menus and dialogs:** One look everywhere: centred titles, rounded cards, side-by-side buttons that are no longer cut off at the bottom, and the Settings toggle. Dialogs open more smoothly.
+- **Automation:** Tasks are shown in two columns.
+
+### Contributors
+
+- Thanks to [@dhanush-c-c](https://github.com/dhanush-c-c) for smoother dialogs ([#50](https://github.com/jpitty03/PGRazor/pull/50)).
+- Thanks to [@Uppala-mahesh](https://github.com/Uppala-mahesh) for the Gym list ([#78](https://github.com/jpitty03/PGRazor/pull/78)).
+
+## v0.3.25
+
+[Full release notes](docs/releases/v0.3.25.md)
+
+### New features
+
+- **Catch on map: hold to open.** With Catch on map on, press and hold a Pokémon to open its normal encounter instead of catching it on the map. Once the hold counts, the Pokémon grows and your phone vibrates, so you know you can let go. Auto throw leaves that encounter to you.
+
+- **EZ Button Dailies: cycle buddies.** Buddy hearts can now go through every Pokémon with a tag (#buddy unless you change it): each one is swapped in, played with, fed treats and photographed, then the next. Swaps skip the swap screen, use at most 20 of the game's daily buddy swaps, and end with your own buddy back.
+
+### Improvements & fixes
+
+- **Game update:** Supports Pokémon GO 0.441.2.
+- **Auto transfer:** Pokémon caught by tapping them on the map now follow your transfer rules instead of Keep all, whose button only shows on the catch screen. Turning off the Keep-all overlay button also turns Keep all off, so it can't stay on unseen.
+- **Google sign-in:** A browser sign-in is now kept, so when the game asks you to sign in again, PGRazor renews it in the background instead of opening the browser.
+- **Quick spin:** With a full bag, tapping a PokéStop opens it as usual instead of trying a spin that gives nothing.
+
+## v0.3.24
+
+[Full release notes](docs/releases/v0.3.24.md)
+
+### New features
+
+- **Ludicrous catch speed** (Autopilot > Catch speed): Autopilot throws each ball as soon as the server answers the last one, about 4 catches a second in busy areas.
+
+### Improvements & fixes
+
+- **Auto transfer:** Keep costume now also keeps event Pokémon whose outfit is a special form, such as the anniversary and balloon Pikachu.
+- **Smart battling:** One set of battle tactics now runs every battle (Team Leader training, Rocket, gyms, raids and Max Battles), using only what fits each. It picks the better charged attack, saves its energy when fast attacks will finish the opponent and fires its strongest attack when about to faint. In Rocket battles and training it baits shields with the cheaper attack and only uses a Protect Shield when it helps; in gyms, raids and Max Battles it only dodges charged attacks that hurt.
+- **Account switching:** If an account's saved sign-in turns out to belong to another account, switching to it no longer keeps landing on that other account. PGRazor clears the bad sign-in and asks you to sign in to it once.
+- **Friends:** Adding friends from the PGRazor pool is about three times faster, and the status no longer reads "Done: Done:".
+- **EZ Button Dailies:** Team Leader training now starts after you've battled a Team Leader yourself, instead of stopping with "The training battle did not start".
+- **Mateo gift exchange:** Waits up to 30 seconds for the gift to send instead of 10, so slower phones no longer stop before opening Mateo's gift.
+
+## v0.3.23
+
+[Full release notes](docs/releases/v0.3.23.md)
+
+### New features
+
+- **Keep raid Pokémon** (Pokémon & Transfer > Always keep): Auto-transfer skips Pokémon caught in raids. Off by default.
+- **Area catch** (Catch & Collect > Auto throw): With Catch on map on, tapping a Pokémon also catches every wild, lure and incense Pokémon within 15, 30 or 50 m of it, with a ring and a sound. Off by default.
+- **Area spin** (Catch & Collect > PokéStops): Tapping a blue PokéStop in range spins it and every other PokéStop in range at once, without opening it, with a ring showing the range. With only Quick spin on, tapping a stop spins just that one, also without opening it. Purple and Team GO Rocket stops open as usual. Off by default.
+- **Show rewards** (Catch & Collect > PokéStops): Stops spun by tapping release the game's own item bubbles, and catches on the map show the game's own Stardust and Candy toasts at the top right. On by default.
+
+### Improvements & fixes
+
+- **Autopilot:** VGP+ is now called Autopilot and is the only mode. Plain VGP is gone, so the VGP+ checkbox is gone too, and Autopilot has its own settings page; your ball, berry and throw settings apply whenever the button is on.
+- **Settings:** Catching is now **Catch & Collect** and also holds PokéStops, Routes, Items and Boosts.
+- **Shiny Sniper:** The on checkbox is now a **Start Shiny Sniper** / **Stop Shiny Sniper** button. With a max distance set, the feed counts show only Pokémon within it ("3 within 10 km").
+- **Research auto-delete:** A ticked task that comes back after being deleted, like the Community Day "Catch 5 Pokémon while in a party", is now deleted again instead of staying until the game restarts.
+- **Catch on map:** Shows NO BALLS instead of STOPPED when you have no Poké, Great or Ultra Balls left.
+- **Account switching:** Waits up to 8 seconds for the old game to close before showing "Couldn't finish switching accounts", which appeared on most switches on some phones.
+- **IV display:** League crests and the Background badge no longer disappear partway through a session.
 
 ## v0.3.22
 

@@ -22,6 +22,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -46,9 +47,9 @@ public final class StampRallyDialog {
     }
 
     private static void show(Activity activity,StampRallyStore store) {
-        Context ui = MapTheme.wrap(activity);
+        Context ui = Theme.wrap(activity);
         LinearLayout body = new LinearLayout(ui); body.setOrientation(LinearLayout.VERTICAL);
-        int pad = MapTheme.dp(ui, 16); body.setPadding(pad, pad, pad, pad);
+        int pad = Theme.dp(ui, 16); body.setPadding(pad, pad, pad, pad);
 
         boolean writable = !store.damaged();
         if (!writable) body.addView(SettingsUi.caption(ui,"Some tours could not be read. The saved file is protected. You can still view and export readable stops."));
@@ -59,6 +60,7 @@ public final class StampRallyDialog {
         TextView status = new TextView(ui); body.addView(status);
         Button stop = button(body, "Stop");
         Button travel = button(body, "");
+        CheckBox visitOnly = new CheckBox(ui); visitOnly.setText("Visit only"); body.addView(visitOnly);
         CheckBox stampStops = new CheckBox(ui); stampStops.setText("Stamp PokéStops"); body.addView(stampStops);
         CheckBox catchRewards = new CheckBox(ui); catchRewards.setText("Catch reward Pokémon"); body.addView(catchRewards);
         CheckBox spinStops = new CheckBox(ui); spinStops.setText("Spin PokéStops (waits for cooldown)"); body.addView(spinStops);
@@ -70,7 +72,7 @@ public final class StampRallyDialog {
         TextView empty = new TextView(ui); empty.setText("Choose a rally above to save a tour."); empty.setGravity(Gravity.CENTER);
         Button importButton = button(body, "Import GPX");
 
-        final String[] shown = {null};
+        List<StampRallyData> shown = new ArrayList<>();
         final Runnable[] update = {null};
         update[0] = () -> {
             boolean running = StampRally.running();
@@ -79,32 +81,44 @@ public final class StampRallyDialog {
             travel.setText("Travel: " + (store.walk() ? "Walk" : "Teleport"));
             SettingsUi.enabled(travel, writable && !running);
             refreshing[0] = true;
+            visitOnly.setChecked(store.visitOnly());
             stampStops.setChecked(store.stampStops());
             catchRewards.setChecked(store.catchRewards());
             spinStops.setChecked(store.spinStops());
             refreshing[0] = false;
-            SettingsUi.enabled(stampStops, writable && !running);
-            SettingsUi.enabled(catchRewards, writable && !running && store.stampStops());  // rewards come from stamps
-            SettingsUi.enabled(spinStops, writable && !running);
+            boolean visit = store.visitOnly();  // only goes to each point; the other options don't apply
+            SettingsUi.enabled(visitOnly, !running);
+            SettingsUi.enabled(stampStops, writable && !running && !visit);
+            SettingsUi.enabled(catchRewards, writable && !running && !visit && store.stampStops());  // rewards come from stamps
+            SettingsUi.enabled(spinStops, writable && !running && !visit);
             SettingsUi.enabled(importButton, writable && !running);
             SettingsUi.enabled(browse, writable && !running);
+            stop.setEnabled(running);
             stop.setVisibility(running ? View.VISIBLE : View.GONE);
             List<StampRallyData> rallies = store.list();
             boolean open = !writable || store.listOpen();
             header.setText((open ? "▾  " : "▸  ") + "Tours (" + rallies.size() + ")");
             list.setVisibility(open ? View.VISIBLE : View.GONE);
             String runningId = StampRally.runningId();
-            StringBuilder signature = new StringBuilder(String.valueOf(runningId));
-            for (StampRallyData r : rallies) signature.append('|').append(r.id).append(r.name()).append(r.summary());
-            if (signature.toString().equals(shown[0])) return;
-            shown[0] = signature.toString();
-            list.removeAllViews();
-            if (rallies.isEmpty()) list.addView(empty);
-            for (StampRallyData r : rallies) {
-                Button row = button(list, r.name() + "\n" + (r.id.equals(runningId) ? "Running · " : "") + r.summary());
-                row.setOnClickListener(v -> options(activity, store, r, update[0]));
+            // Progress changes frequently. Rebuild buttons only if the tours or their order changed.
+            boolean rebuild = list.getChildCount() == 0 || !shown.equals(rallies);
+            if (rebuild) {
+                shown.clear();
+                shown.addAll(rallies);
+                list.removeAllViews();
+                if (rallies.isEmpty()) list.addView(empty);
             }
-            MapTheme.style(list);
+            for (int i = 0; i < rallies.size(); i++) {
+                StampRallyData r = rallies.get(i);
+                String text = r.name() + "\n" + (r.id.equals(runningId) ? "Running · " : "") + r.summary(visit);
+                if (rebuild) {
+                    button(list, text).setOnClickListener(v -> options(activity, store, r, update[0]));
+                } else {
+                    Button row = (Button) list.getChildAt(i);
+                    if (!text.contentEquals(row.getText())) row.setText(text);
+                }
+            }
+            if (rebuild) Theme.style(list);
         };
 
         header.setOnClickListener(v -> {
@@ -116,6 +130,8 @@ public final class StampRallyDialog {
             try { store.setWalk(i == 1); } catch (IOException e) { toast(activity, e.getMessage()); }
             update[0].run();
         }));
+        visitOnly.setOnCheckedChangeListener((v, on) -> { if (refreshing[0]) return;
+            try { store.setVisitOnly(on); } catch (IOException e) { toast(activity, e.getMessage()); } update[0].run(); });
         stampStops.setOnCheckedChangeListener((v, on) -> { if (refreshing[0]) return;
             try { store.setStampStops(on); } catch (IOException e) { toast(activity, e.getMessage()); } update[0].run(); });
         catchRewards.setOnCheckedChangeListener((v, on) -> { if (refreshing[0]) return;
@@ -153,7 +169,7 @@ public final class StampRallyDialog {
 
         update[0].run();
         ScrollView scroll = new ScrollView(ui); scroll.addView(body);
-        AlertDialog dialog = new AlertDialog.Builder(ui).setTitle("PokéStop Tour").setView(scroll)
+        AlertDialog dialog = Theme.builder(ui).setTitle("PokéStop Tour").setView(scroll)
             .setPositiveButton("Done", null).create();
         self[0] = dialog;
         Runnable refresh = new Runnable() {
@@ -162,8 +178,8 @@ public final class StampRallyDialog {
         Runnable unsubscribe = RallyLibrary.watch(activity, edition -> source.setText(edition.label()));
         DialogLifecycle.bind(activity, dialog, () -> { MAIN.removeCallbacks(refresh); unsubscribe.run(); });
         dialog.setOnShowListener(d -> {
-            MapTheme.style(body); MapTheme.styleButtons(dialog);
-            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(MapTheme.surface()));
+            Theme.style(body); Theme.chrome(dialog);
+            Theme.card(dialog);
             MAIN.post(refresh);
         });
         dialog.show();
@@ -178,11 +194,13 @@ public final class StampRallyDialog {
             });
             return;
         }
-        boolean finished = rally.complete(), retry = finished && rally.count(StampRallyData.MISSED) > 0;
-        boolean canStart = !StampRally.running() && (!finished || retry);
-        String action = retry ? "Retry missed" : rally.visited() > 0 ? "Resume" : "Start";
-        String[] labels = canStart ? new String[]{"View progress",action,"Rename","Reset progress","Delete"}
-            : new String[]{"View progress","Rename","Reset progress","Delete"};
+        boolean visit = store.visitOnly();
+        boolean finished = rally.complete(), retry = !visit && finished && rally.count(StampRallyData.MISSED) > 0;
+        boolean canStart = !StampRally.running() && (visit || !finished || retry);
+        String action = retry ? "Retry missed" : !visit && rally.visited() > 0 ? "Resume" : "Start";
+        String reset = visit ? "Reset visit count" : "Reset progress";
+        String[] labels = canStart ? new String[]{"View progress",action,"Rename",reset,"Delete"}
+            : new String[]{"View progress","Rename",reset,"Delete"};
         choose(activity,rally.name(),labels,i -> {
             if (i == 0) { TourProgressDialog.show(activity,rally); return; }
             switch (canStart ? i-1 : i) {
@@ -191,8 +209,8 @@ public final class StampRallyDialog {
                     catch (IllegalArgumentException | IllegalStateException refused) { toast(activity, refused.getMessage()); }
                     break;
                 case 1: rename(activity, store, rally, update); return;
-                case 2: confirm(activity, "Reset progress?", rally.name(), "Reset", () -> {
-                    try { store.reset(rally.id); } catch (IOException e) { toast(activity, e.getMessage()); }
+                case 2: confirm(activity, reset + "?", rally.name(), "Reset", () -> {
+                    try { store.reset(rally.id, visit); } catch (IOException e) { toast(activity, e.getMessage()); }
                     update.run();
                 }); return;
                 case 3: confirm(activity, "Delete tour?", rally.name(), "Delete", () -> {
@@ -205,16 +223,16 @@ public final class StampRallyDialog {
     }
 
     private static void rename(Activity activity, StampRallyStore store, StampRallyData rally, Runnable update) {
-        Context ui = MapTheme.wrap(activity);
+        Context ui = Theme.wrap(activity);
         EditText edit = new EditText(ui); edit.setSingleLine(true); edit.setText(rally.name());
         edit.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         edit.setFilters(new InputFilter[]{new InputFilter.LengthFilter(StampRallyData.NAME_LIMIT)});
         edit.setSelection(edit.getText().length());
-        AlertDialog d = new AlertDialog.Builder(ui).setTitle("Rename").setView(edit)
+        AlertDialog d = Theme.builder(ui).setTitle("Rename").setView(edit)
             .setPositiveButton("Save", null).setNegativeButton("Cancel", null).create();
         DialogLifecycle.bind(activity, d, null);
-        d.setOnShowListener(x -> { MapTheme.style(edit); MapTheme.styleButtons(d);
-            d.getWindow().setBackgroundDrawable(new ColorDrawable(MapTheme.surface()));
+        d.setOnShowListener(x -> { Theme.style(edit); Theme.chrome(d);
+            Theme.card(d);
             d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(w -> {
                 try { store.rename(rally.id, edit.getText().toString()); d.dismiss(); update.run(); }
                 catch (IllegalArgumentException | IOException e) { edit.setError(e.getMessage()); }
@@ -265,23 +283,23 @@ public final class StampRallyDialog {
     private interface Chosen { void pick(int index); }
 
     private static void choose(Activity a, String title, String[] labels, Chosen chosen) {
-        Context ui = MapTheme.wrap(a);
-        AlertDialog d = new AlertDialog.Builder(ui).setTitle(title).setNegativeButton("Cancel", null).create();
+        Context ui = Theme.wrap(a);
+        AlertDialog d = Theme.builder(ui).setTitle(title).setNegativeButton("Cancel", null).create();
         ChoiceList.attach(d, labels, chosen::pick);
         DialogLifecycle.bind(a, d, null);
-        d.setOnShowListener(x -> { MapTheme.styleButtons(d);
-            d.getWindow().setBackgroundDrawable(new ColorDrawable(MapTheme.surface()));
+        d.setOnShowListener(x -> { Theme.chrome(d);
+            Theme.card(d);
         });
         d.show();
     }
 
     private static void confirm(Activity a, String title, String detail, String action, Runnable yes) {
-        Context ui = MapTheme.wrap(a);
-        AlertDialog d = new AlertDialog.Builder(ui).setTitle(title).setMessage(detail)
+        Context ui = Theme.wrap(a);
+        AlertDialog d = Theme.builder(ui).setTitle(title).setMessage(detail)
             .setPositiveButton(action, (x, w) -> yes.run()).setNegativeButton("Cancel", null).create();
         DialogLifecycle.bind(a, d, null);
-        d.setOnShowListener(x -> { MapTheme.styleButtons(d);
-            d.getWindow().setBackgroundDrawable(new ColorDrawable(MapTheme.surface()));
+        d.setOnShowListener(x -> { Theme.chrome(d);
+            Theme.card(d);
         });
         d.show();
     }

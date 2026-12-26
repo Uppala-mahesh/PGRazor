@@ -12,6 +12,7 @@ import android.graphics.Paint;
 import android.graphics.RectF;
 import android.os.Handler;
 import android.os.Looper;
+import android.widget.FrameLayout;
 import android.widget.TextView;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -113,11 +114,14 @@ final class MapPoiLayer {
 
     void draw(Canvas canvas) {
         if (layers == 0) return; float radius = dp(11); long now = System.currentTimeMillis();
+        // Two passes: Team GO Rocket stops last, so their type labels stay on top of neighbouring stops.
+        for (int pass = 0; pass < 2; pass++)
         for (int i = 0; i < pois.length(); i++) { JSONObject point = pois.optJSONObject(i); if (point == null || !poiVisible(point, now)) continue;
+            if ((rocketName(point, now) != null) != (pass == 1)) continue;
             double lat = point.optDouble("lat", Double.NaN), lon = point.optDouble("lon", Double.NaN); if (!Double.isFinite(lat) || !Double.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) continue;
             float x = projector.screenX(lon), y = projector.screenY(lat);
-            float extent = "stop".equals(point.optString("kind")) ? radius : dp(27);
-            if (x < -radius - 3 || x > projector.width() + radius + 3 || y < -extent || y > projector.height() + radius + 3) continue;
+            float extent = "stop".equals(point.optString("kind")) ? radius + dp(18) : dp(27);
+            if (x < -radius - dp(30) || x > projector.width() + radius + dp(30) || y < -extent || y > projector.height() + radius + 3) continue;
             drawMarker(canvas, point, x, y, radius, now);
         }
     }
@@ -141,11 +145,12 @@ final class MapPoiLayer {
                 paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(Math.max(2, radius / 5f)); paint.setColor(Color.rgb(242, 110, 30));
                 canvas.drawCircle(x, y, radius + 2, paint); paint.setStyle(Paint.Style.FILL);
             }
-            drawIconOrFallback(canvas, markerIcons.get(raidIcon(point)), x, y, radius, point.optBoolean("egg") ? "E" : "R", Color.rgb(151, 65, 205));
+            drawIconOrFallback(canvas, loadIcon(raidIcon(point)), x, y, radius, point.optBoolean("egg") ? "E" : "R", Theme.MARK_RAID);
             if (point.optBoolean("egg")) { paint.setColor(Color.rgb(65, 45, 85)); canvas.drawCircle(x + radius * .8f, y + radius * .8f, radius * .45f, paint); paint.setColor(Color.WHITE); paint.setTextAlign(Paint.Align.CENTER); paint.setTextSize(radius * .65f); canvas.drawText("E", x + radius * .8f, y + radius * 1.02f, paint); }
         } else if (stop) {
             Bitmap stopIcon = markerIcons.get("stop.png");
             boolean rocket = rocketName(point, now) != null;
+            drawLure(canvas, point, x, y, radius);
             if (stopIcon != null && stopIcon.getWidth() > 0 && stopIcon.getHeight() > 0) {
                 // PokeMiners pokestop_near art, aspect-fit within the marker diameter and centred; no white backing or halo.
                 float scale = Math.min(2 * radius / stopIcon.getWidth(), 2 * radius / stopIcon.getHeight());
@@ -157,6 +162,16 @@ final class MapPoiLayer {
                     paint.setColor(Color.rgb(208, 32, 38)); canvas.drawCircle(bx, by, r, paint);
                     paint.setColor(Color.WHITE); paint.setTextAlign(Paint.Align.CENTER); paint.setFakeBoldText(true); paint.setTextSize(r * 1.4f);
                     canvas.drawText("R", bx, by + r * .5f, paint); paint.setFakeBoldText(false);
+                    int type = rocketType(point);
+                    if (PokemonTypes.valid(type)) { // a typed grunt: its type in a pill of the type's colour under the stop
+                        String label = PokemonTypes.name(type);
+                        paint.setTextSize(Math.max(dp(9), radius * .62f)); paint.setFakeBoldText(true);
+                        float w = paint.measureText(label) / 2f + dp(4), h = paint.getTextSize() * .72f + dp(2), py = y + radius + h;
+                        RectF pill = new RectF(x - w, py - h, x + w, py + h);
+                        paint.setColor(Color.WHITE); canvas.drawRoundRect(new RectF(pill.left - dp(1), pill.top - dp(1), pill.right + dp(1), pill.bottom + dp(1)), h + dp(1), h + dp(1), paint);
+                        paint.setColor(PokemonTypes.color(type)); canvas.drawRoundRect(pill, h, h, paint);
+                        paint.setColor(Color.WHITE); canvas.drawText(label, x, py + paint.getTextSize() * .36f, paint); paint.setFakeBoldText(false);
+                    }
                 }
             } else {
                 // Fallback only if the asset can't be decoded: vector cyan disc with a thin white halo and white "S".
@@ -167,9 +182,29 @@ final class MapPoiLayer {
         } else { // gym: a team-colour ring sits behind the disc
             paint.setColor(Color.WHITE); canvas.drawCircle(x, y, radius + 3, paint);
             paint.setColor(teamColor(point.optString("team", null))); canvas.drawCircle(x, y, radius + 1, paint);
-            drawIconOrFallback(canvas, markerIcons.get("gym.png"), x, y, radius * 0.92f, "G", Color.rgb(223, 124, 35));
+            drawIconOrFallback(canvas, loadIcon("gym.png"), x, y, radius * 0.92f, "G", Theme.MARK_GYM);
         }
         if (!stop) drawDefenderLabel(canvas, point, x, y, radius); // gyms and gym-hosted raids; never stops
+    }
+
+    /** A lured stop: a soft halo and ring in the lure's colour behind the stop, with petals round it. */
+    private void drawLure(Canvas canvas, JSONObject point, float x, float y, float radius) {
+        int lure = Theme.lureIndex(point.optInt("lure", 0));
+        if (lure < 0) return;
+        int color = Theme.LURE[lure];
+        float ring = radius * 1.28f;
+        paint.setStyle(Paint.Style.FILL); paint.setColor((color & 0xffffff) | 0x55000000); canvas.drawCircle(x, y, ring, paint);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(Math.max(dp(2), radius / 4f) + dp(1.5f)); paint.setColor(Color.WHITE); canvas.drawCircle(x, y, ring, paint);
+        paint.setStrokeWidth(Math.max(dp(2), radius / 4f)); paint.setColor(color); canvas.drawCircle(x, y, ring, paint);
+        paint.setStyle(Paint.Style.FILL);
+        float orbit = ring + radius * .34f, petal = Math.max(dp(1.5f), radius * .17f);
+        for (int i = 0; i < 6; i++) {
+            double a = Math.toRadians(i * 60 - 90);
+            float px = x + (float) Math.cos(a) * orbit, py = y + (float) Math.sin(a) * orbit;
+            paint.setColor(Color.WHITE); canvas.drawCircle(px, py, petal + dp(1), paint);
+            paint.setColor(color); canvas.drawCircle(px, py, petal, paint);
+        }
     }
 
     /** "(6-slots)/6" defenders just below a gym/raid marker; invalid or missing slots show "--/6". */
@@ -192,6 +227,13 @@ final class MapPoiLayer {
         paint.setColor(Color.WHITE); paint.setTextAlign(Paint.Align.CENTER); paint.setTextSize(radius * 1.25f); canvas.drawText(letter, x, y + radius * .43f, paint);
     }
 
+    private Bitmap loadIcon(String name) {
+        if (markerIcons.containsKey(name)) return markerIcons.get(name);
+        Bitmap bitmap = null;
+        try (InputStream in = PgAssets.open(context, "pgrazor/map-icons/" + name)) { bitmap = BitmapFactory.decodeStream(in); }
+        catch (IOException | RuntimeException ignored) { bitmap = null; }
+        markerIcons.put(name, bitmap); return bitmap;
+    }
     /** Asset name for a raid cue, chosen from the game-resolved tier text (never the icon file name). */
     private static String raidIcon(JSONObject point) {
         String tier = point.optString("tier", ""); String n = tier.toLowerCase(Locale.US);
@@ -254,8 +296,9 @@ final class MapPoiLayer {
         if (closed || hits.isEmpty()) return;
         if (hits.size() == 1) { select.accept(hits.get(0)); return; }
         String[] labels = new String[hits.size()]; for (int i = 0; i < labels.length; i++) labels[i] = poiShortLabel(hits.get(i));
-        AlertDialog chooser = ChoiceList.attach(new AlertDialog.Builder(dialogContext).setTitle("Nearby here (" + hits.size() + ")")
+        AlertDialog chooser = ChoiceList.attach(Theme.builder(dialogContext).setTitle("Nearby here (" + hits.size() + ")")
             .setNegativeButton("Close", null).create(), labels, which -> select.accept(hits.get(which)));
+        chooser.setOnShowListener(d -> Theme.chrome(chooser));
         registerPoiDialog(chooser); chooser.show();
     }
     String poiShortLabel(JSONObject point) {
@@ -270,16 +313,18 @@ final class MapPoiLayer {
     void showPoiDetails(JSONObject initial) {
         if (closed) return;
         final String id = initial.optString("id", "");
+        final FrameLayout panel = new FrameLayout(dialogContext);
         final TextView body = new TextView(dialogContext);
         int pad = dp(18); body.setPadding(pad, pad, pad, pad); body.setTextSize(14);
+        panel.addView(body, FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT);
         final double latitude = initial.optDouble("lat", Double.NaN), longitude = initial.optDouble("lon", Double.NaN);
         final boolean valid = Double.isFinite(latitude) && Double.isFinite(longitude) && Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180;
-        AlertDialog.Builder builder = new AlertDialog.Builder(dialogContext).setTitle(poiTitle(initial)).setView(body).setNegativeButton("Close", null);
+        AlertDialog.Builder builder = Theme.builder(dialogContext).setTitle(poiTitle(initial)).setView(panel).setNegativeButton("Close", null);
         if (walk != null) builder.setNeutralButton("Walk", null);
         if (teleport != null) builder.setPositiveButton("Teleport", null);
         final AlertDialog dialog = builder.create();
         dialog.setOnShowListener(d -> {
-            MapTheme.styleButtons(dialog);
+            Theme.chrome(dialog);
             if (walk != null) {
                 dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setEnabled(valid);
                 dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {
@@ -297,8 +342,30 @@ final class MapPoiLayer {
         refresh[0] = () -> {
             if (closed || !dialog.isShowing()) return;
             JSONObject live = id.isEmpty() ? null : findPoi(id);
-            dialog.setTitle(poiTitle(live != null ? live : initial));
-            body.setText(poiDetailsText(live != null ? live : initial, live == null));
+            JSONObject point = live != null ? live : initial;
+            long now = System.currentTimeMillis();
+            String rocket = rocketName(point, now);
+            // The same dialog can outlive the invasion or pick up a new one.
+            if (rocket != null) {
+                if (panel.getChildAt(0) == body) {
+                    panel.removeView(body);
+                    panel.addView(new RocketStopView(dialogContext), FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT);
+                }
+                dialog.setTitle("Team GO Rocket");
+                int lure = Theme.lureIndex(point.optInt("lure", 0));
+                String place = (live == null ? "Last known location" : "PokéStop")
+                    + (lure >= 0 ? " · " + Theme.LURE_NAMES[lure] + " active" : "")
+                    + (valid ? String.format(Locale.US, " · %.6f, %.6f", latitude, longitude) : "");
+                ((RocketStopView) panel.getChildAt(0)).update(point.optString("rocketKey", ""), rocket,
+                    point.optLong("incidentEnd"), now, place);
+            } else {
+                if (panel.getChildAt(0) != body) {
+                    panel.removeAllViews();
+                    panel.addView(body);
+                }
+                dialog.setTitle(poiTitle(point));
+                body.setText(poiDetailsText(point, live == null));
+            }
             main.postDelayed(refresh[0], 1000);
         };
         dialog.setOnDismissListener(d -> { poiDialogs.remove(dialog); main.removeCallbacks(refresh[0]); });
@@ -322,8 +389,8 @@ final class MapPoiLayer {
         boolean stop = "stop".equals(p.optString("kind"));
         if (stop) {
             sb.append("PokéStop loaded nearby by the game.\n");
-            String rocket = rocketName(p, now);
-            if (rocket != null) sb.append("\nTeam GO Rocket ").append(rocket).append(" — ends in ").append(countdown(p.optLong("incidentEnd") - now)).append('\n');
+            int lure = Theme.lureIndex(p.optInt("lure", 0));
+            if (lure >= 0) sb.append('\n').append(Theme.LURE_NAMES[lure]).append(" active\n");
         }
         else {
             String team = p.optString("team", "");
@@ -356,8 +423,13 @@ final class MapPoiLayer {
      *  incident is the game's raw IncidentDisplayType: 1 grunt, 2 leader, 3 Giovanni, 4 grunt (variant). */
     private static String rocketName(JSONObject p, long now) {
         if (p.optLong("incidentEnd") <= now) return null;
-        switch (p.optInt("incident", 0)) { case 1: case 4: return "Grunt"; case 2: return "Leader"; case 3: return "Giovanni"; default: return null; }
+        switch (p.optInt("incident", 0)) {
+            case 1: case 4: { int type = rocketType(p); return PokemonTypes.valid(type) ? PokemonTypes.name(type) + " grunt" : "Grunt"; }
+            case 2: return "Leader"; case 3: return "Giovanni"; default: return null;
+        }
     }
+    /** A typed grunt's HoloPokemonType (1..18), else 0. */
+    private static int rocketType(JSONObject p) { int t = p.optInt("rocketType", 0); return PokemonTypes.valid(t) ? t : 0; }
     private static String countdown(long millis) {
         long total = Math.max(0, millis) / 1000;
         if (total >= 3600) return String.format(Locale.US, "%d:%02d:%02d", total / 3600, total / 60 % 60, total % 60);

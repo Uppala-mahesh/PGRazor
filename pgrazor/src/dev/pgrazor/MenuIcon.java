@@ -19,6 +19,8 @@ final class MenuIcon extends View {
     boolean disabled;
     /** Draws in the theme accent colour instead of ink. */
     boolean accent;
+    private boolean off;
+    private int mode;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final Bitmap artwork;
 
@@ -46,10 +48,14 @@ final class MenuIcon extends View {
         }
     }
 
+    void setOff(boolean value) { if (off != value) { off = value; invalidate(); } }
+    void setMode(int value) { if (mode != value) { mode = value; invalidate(); } }
+
     protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
         float scale = Math.min(getWidth(), getHeight()) / 24f; canvas.save(); canvas.scale(scale, scale);
-        paint.setColor(disabled ? SettingsUi.muted() : accent ? tint() : SettingsUi.ink());
+        paint.setColor(disabled ? Theme.muted() : accent ? Theme.accent() : Theme.ink());
+        paint.clearShadowLayer();
         paint.setStrokeCap(Paint.Cap.ROUND); paint.setStrokeJoin(Paint.Join.ROUND);
         switch (kind) {
             case ROUTES:
@@ -261,6 +267,7 @@ final class MenuIcon extends View {
                 break;
             }
         }
+        if(off){paint.clearShadowLayer();paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(2.2f);paint.setColor(Theme.danger());canvas.drawLine(4,20,20,4,paint);}
         canvas.restore();
     }
 }

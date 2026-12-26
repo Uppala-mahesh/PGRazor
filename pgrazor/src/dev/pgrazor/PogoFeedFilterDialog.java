@@ -90,7 +90,7 @@ public final class PogoFeedFilterDialog {
             scroll.addView(content, new ScrollView.LayoutParams(-1, -2));
             populate();
 
-            dialog = new AlertDialog.Builder(ui)
+            dialog = Theme.builder(ui)
                 .setTitle(myShinies ? "My Shinies filters" : "Filters")
                 .setView(scroll)
                 .setPositiveButton("Apply", null)   // overridden so invalid input does not dismiss
@@ -98,11 +98,11 @@ public final class PogoFeedFilterDialog {
                 .setNegativeButton("Cancel", null)   // default dismiss: no change applied
                 .create();
             if (sink != null) sink.track(dialog);
-            FeedTheme.style(scroll); FeedTheme.styleGameButtons(scroll);
+            Theme.style(scroll); Theme.buttons(scroll);
             android.view.Window w = dialog.getWindow();
-            if (w != null) w.setBackgroundDrawable(FeedTheme.dialogBackground(ui));
+            if (w != null) w.setBackgroundDrawable(Theme.dialogBackground(ui));
             dialog.setOnShowListener(d -> {
-                FeedTheme.styleButtons(dialog); FeedTheme.gameFooter(dialog, null);
+                Theme.chrome(dialog);
                 refreshSpeciesMode();
                 dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> onApplyClicked());
                 dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> onResetClicked());
@@ -136,7 +136,7 @@ public final class PogoFeedFilterDialog {
                 pvpSection();
                 shiniesSection();
             }
-            FeedTheme.style(content); FeedTheme.styleGameButtons(content);
+            Theme.style(content); Theme.buttons(content);
             refreshSpeciesMode();
         }
 
@@ -364,7 +364,7 @@ public final class PogoFeedFilterDialog {
             sv.addView(listCol);
             body.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
 
-            AlertDialog manager = new AlertDialog.Builder(ui)
+            AlertDialog manager = Theme.builder(ui)
                 .setTitle("Filter presets")
                 .setView(body)
                 .setNegativeButton("Close", null)
@@ -409,7 +409,7 @@ public final class PogoFeedFilterDialog {
                     rename.setOnClickListener(v -> {
                         final EditText field = new EditText(ui);
                         field.setSingleLine(true); field.setText(n); field.setSelection(n.length());
-                        AlertDialog ask = new AlertDialog.Builder(ui)
+                        AlertDialog ask = Theme.builder(ui)
                             .setTitle("Rename preset")
                             .setView(field)
                             .setPositiveButton("Rename", null)
@@ -417,7 +417,7 @@ public final class PogoFeedFilterDialog {
                             .create();
                         if (sink != null) sink.track(ask);
                         ask.setOnShowListener(d2 -> {
-                            FeedTheme.styleButtons(ask); FeedTheme.gameFooter(ask, null);
+                            Theme.chrome(ask);
                             ask.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v2 -> {
                                 String next = field.getText().toString().trim();
                                 if (next.isEmpty() || next.length() > 40) { toast("Use a preset name of 1 to 40 characters."); return; }
@@ -440,7 +440,7 @@ public final class PogoFeedFilterDialog {
                         if (n.equals(editingPreset)) { editingPreset = null; populate(); }
                         rebuild[0].run();
                     });
-                    FeedTheme.style(row); FeedTheme.styleGameButtons(row);
+                    Theme.style(row); Theme.buttons(row);
                 }
             };
             save.setOnClickListener(v -> {
@@ -455,7 +455,7 @@ public final class PogoFeedFilterDialog {
                 toast("Preset saved.");
             });
 
-            manager.setOnShowListener(d -> { FeedTheme.style(body); FeedTheme.styleGameButtons(body); FeedTheme.styleButtons(manager); FeedTheme.gameFooter(manager, null); rebuild[0].run(); });
+            manager.setOnShowListener(d -> { Theme.style(body); Theme.buttons(body); Theme.chrome(manager); rebuild[0].run(); });
             manager.show();
         }
 
@@ -501,20 +501,20 @@ public final class PogoFeedFilterDialog {
             TextView t = label(text, 13);
             t.setAllCaps(true);
             t.setTypeface(null, android.graphics.Typeface.BOLD);
-            t.setTextColor(FeedTheme.accent());
+            t.setTextColor(Theme.accent());
             t.setPadding(0, dp(14), 0, dp(4));
             content.addView(t);
         }
 
         private TextView caption(String text) {
             TextView t = label(text, 12);
-            t.setTextColor(FeedTheme.muted());
+            t.setTextColor(Theme.muted());
             t.setPadding(0, 0, 0, dp(4));
             return t;
         }
 
         private void highlight(Button b, boolean on) {
-            FeedTheme.gameSelected(b, on);
+            Theme.selected(b, on);
         }
 
         private int dp(float v) { return Math.round(v * activity.getResources().getDisplayMetrics().density); }
