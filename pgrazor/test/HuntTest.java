@@ -179,6 +179,16 @@ public final class HuntTest {
         check(masked.rules==ALL&&widened.rules==ALL&&widened.started==1000&&widened.saves==1,"unknown rule flags dropped without changing start");
         SavedWindow invalid=new SavedWindow(MISSING,1000);
         check(Hunt.Window.apply(invalid,SHINY,true,0,4000).startedAt==4000&&invalid.started==4000,"active apply without a start begins now");
+        SavedWindow kept=new SavedWindow(MISSING|SHINY,1000);
+        Hunt.Window restarted=Hunt.Window.restart(kept,50000);
+        check(restarted.rules==(MISSING|SHINY)&&restarted.startedAt==50000&&kept.rules==(MISSING|SHINY)&&kept.started==50000&&kept.saves==1,"restart window keeps saved rules and begins now");
+        check(Hunt.Window.restore(kept,90000).startedAt==50000&&kept.saves==1,"restarted window start persists across restore");
+        SavedWindow off=new SavedWindow(0,1000);
+        Hunt.Window offRestart=Hunt.Window.restart(off,50000);
+        check(offRestart.rules==0&&offRestart.startedAt==0&&off.started==0,"restart window stays off without saved rules");
+        SavedWindow unknownRestart=new SavedWindow(-1,1000);
+        Hunt.Window knownRestart=Hunt.Window.restart(unknownRestart,60000);
+        check(knownRestart.rules==ALL&&unknownRestart.rules==ALL&&unknownRestart.started==60000&&unknownRestart.saves==1,"restart window drops unknown rule flags");
         long windowStart=Instant.parse("2026-12-25T09:02:00Z").toEpochMilli();
         TimeZone kolkata=TimeZone.getTimeZone("Asia/Kolkata");
         check(Hunt.windowStartLine(windowStart,windowStart+60000,true,kolkata,Locale.US).equals("Goal window started Fri, Dec 25 · 14:32 (local time) · 1m elapsed."),"window start formats local 24-hour time");

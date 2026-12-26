@@ -140,6 +140,17 @@ final class Hunt {
             storage.save(rules,started);
             return new Window(rules,started);
         }
+
+        /**
+         * Starts a fresh catch and Stardust measurement window from now while keeping the saved rules.
+         * With no saved rules the hunt stays off and no window is created.
+         */
+        static Window restart(Storage storage,long now){
+            int rules=storage.rules()&ALL;
+            long started=rules==0?0:now;
+            storage.save(rules,started);
+            return new Window(rules,started);
+        }
     }
 
     /** Compact elapsed duration, rounded down so a just-started window never claims more time than it has. */

@@ -102,6 +102,27 @@ class LiveFeedJavaTests(unittest.TestCase):
         guide = (ROOT.parent / 'website/src/featureGuides.js').read_text(encoding='utf-8')
         self.assertIn('Hunt status shows the saved window start in local time and elapsed time', guide)
 
+    def test_hunt_restart_window_keeps_saved_rules(self):
+        """Restart window resets only the goal-window start while keeping saved rules."""
+        source = lambda name: (ROOT / 'src/dev/pgrazor' / name).read_text(encoding='utf-8')
+        hunt = source('Hunt.java')
+        self.assertIn('static Window restart(Storage storage,long now)', hunt)
+        feeds = source('NearbyFeeds.java')
+        self.assertIn('void restartHunt()', feeds)
+        self.assertIn('Hunt.Window.restart(huntStorage(),System.currentTimeMillis())', feeds)
+        self.assertIn('Control.nearbyHunt=window.rules', feeds)
+        self.assertIn('huntStartedAt=window.startedAt', feeds)
+        dialog = source('HuntDialog.java')
+        self.assertIn('button("Restart window")', dialog)
+        self.assertIn('feeds.restartHunt();refresh();', dialog)
+        self.assertIn('Restart window starts a fresh window from now', dialog)
+        hunt_test = (ROOT / 'test/HuntTest.java').read_text(encoding='utf-8')
+        self.assertIn('restart window keeps saved rules and begins now', hunt_test)
+        self.assertIn('restarted window start persists across restore', hunt_test)
+        self.assertIn('restart window stays off without saved rules', hunt_test)
+        guide = (ROOT.parent / 'website/src/featureGuides.js').read_text(encoding='utf-8')
+        self.assertIn('Restart window starts a fresh catch and Stardust measurement window from now', guide)
+
     def test_smart_hunt_storage_rules_wait_for_a_current_snapshot(self):
         """Nearby, details and Hunt dialogs must label or wait while the kept snapshot is previous."""
         source = lambda name: (ROOT / 'src/dev/pgrazor' / name).read_text(encoding='utf-8')

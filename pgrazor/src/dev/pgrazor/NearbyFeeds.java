@@ -65,6 +65,12 @@ final class NearbyFeeds {
         alerts.clear();
         huntStartedAt=window.startedAt;
     }
+    /** Starts a fresh catch and Stardust goal window from now while keeping this profile's saved hunt rules. */
+    void restartHunt(){
+        Hunt.Window window=Hunt.Window.restart(huntStorage(),System.currentTimeMillis());
+        Control.nearbyHunt=window.rules;
+        huntStartedAt=window.startedAt;
+    }
     /** Restores this profile's saved preset and original goal-window start after Nearby closes or the profile returns. */
     private void restoreHunt(){
         Hunt.Window window=Hunt.Window.restore(huntStorage(),System.currentTimeMillis());
