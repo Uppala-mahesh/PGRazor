@@ -45,7 +45,8 @@ final class NearbyFeeds {
     static final int[] MIN_IV_CHOICES = {0, 50, 66, 80, 90, 100};
 
     private static final String KEY_TARGETS = "nearbyTargets";
-    private static final String KEY_HUNT = "nearbyHunt", KEY_HUNT_GOAL = "nearbyHuntGoal", KEY_DUST_GOAL = "nearbyDustGoal";
+    private static final String KEY_HUNT = "nearbyHunt", KEY_HUNT_GOAL = "nearbyHuntGoal", KEY_DUST_GOAL = "nearbyDustGoal",
+        KEY_HUNT_STARTED = "nearbyHuntStarted";
     private final java.util.BitSet targets = new java.util.BitSet();
     private boolean focused;
     private final Hunt.Alerts alerts=new Hunt.Alerts();
@@ -53,13 +54,41 @@ final class NearbyFeeds {
     private String huntProfile;
     private long huntStartedAt;
 
+    /**
+     * Saves the user's Smart Hunt action and its goal-window start for this account. Applying rule
+     * changes while a hunt is active keeps its start; starting from inactive or after End hunt begins now.
+     */
     void hunt(int rules){
-        rules&=Hunt.ALL;
-        Control.nearbyHunt=rules;
+        boolean active=Control.nearbyHunt!=0;
+        Hunt.Window window=Hunt.Window.apply(huntStorage(),rules,active,huntStartedAt,System.currentTimeMillis());
+        Control.nearbyHunt=window.rules;
         alerts.clear();
-        // The hunt preset (rules) is per account: targets already load per profile, so the rules do too.
-        prefs().edit().putInt(KEY_HUNT,rules).apply();
-        huntStartedAt=rules!=0?System.currentTimeMillis():0;
+        huntStartedAt=window.startedAt;
+    }
+    /** Restores this profile's saved preset and original goal-window start after Nearby closes or the profile returns. */
+    private void restoreHunt(){
+        Hunt.Window window=Hunt.Window.restore(huntStorage(),System.currentTimeMillis());
+        Control.nearbyHunt=window.rules;
+        alerts.clear();
+        huntStartedAt=window.startedAt;
+    }
+    private Hunt.Window.Storage huntStorage(){
+        return new Hunt.Window.Storage(){
+            public int rules(){return readInt(KEY_HUNT,0);}
+            public long started(){return readLong(KEY_HUNT_STARTED,0);}
+            public void save(int rules,long started){
+                prefs().edit().putInt(KEY_HUNT,rules).putLong(KEY_HUNT_STARTED,started).apply();
+            }
+        };
+    }
+    private long readLong(String key,long fallback){
+        try{return prefs().getLong(key,fallback);}catch(ClassCastException e){return fallback;}
+    }
+    /** Stops the live hunt when Nearby closes without overwriting the saved per-profile preset. */
+    private void suspendHunt(){
+        Control.nearbyHunt=0;
+        alerts.clear();
+        huntStartedAt=0;
     }
     long huntStartedAt(){return huntStartedAt;}
     int huntGoal(){return Hunt.sanitizeGoal(readInt(KEY_HUNT_GOAL,0));}
@@ -155,12 +184,12 @@ final class NearbyFeeds {
         String id=AccountProfiles.currentId();
         if(!java.util.Objects.equals(huntProfile,id)){
             huntProfile=id;lastSelection=null;
-            // Restore this profile's saved hunt preset instead of silently dropping the hunt.
-            hunt(readInt(KEY_HUNT,0)&Hunt.ALL);
+            // Restore this profile's saved hunt preset and goal window instead of silently dropping either.
+            restoreHunt();
         }else if(Control.nearbyHunt==0){
-            // Account switches clear the mask in memory (Control.quiesceAccounts) but keep the preset.
-            int saved=readInt(KEY_HUNT,0)&Hunt.ALL;
-            if(saved!=0)hunt(saved);
+            // Account switches clear the mask in memory (Control.quiesceAccounts) and closing Nearby pauses it;
+            // keep the saved preset and its window start instead of starting the hunt window over.
+            restoreHunt();
         }
         String value;
         try { value = prefs().getString(KEY_TARGETS, ""); }
@@ -190,7 +219,15 @@ final class NearbyFeeds {
     boolean matches(int dex) { return !focused || dex > 0 && targets.get(dex); }
     boolean includes(NearbyItem item) {
         return (!focused||item.isPokemon()&&matches(item.dexId()))&&
-            Hunt.matches(Control.nearbyHunt,item,PokemonDumpSettings.inventory());
+            Hunt.matches(Control.nearbyHunt,item,PokemonDumpSettings.inventory(),PokemonDumpSettings.snapshotStale());
+    }
+    /** True while the active hunt's collection rules must wait for a current storage snapshot. */
+    boolean storageStale() {
+        return Hunt.usesStorage(Control.nearbyHunt)&&PokemonDumpSettings.snapshotStale();
+    }
+    /** True when this item passes every other rule and only the previous storage snapshot blocks it. */
+    boolean blockedByPreviousStorage(NearbyItem item) {
+        return storageStale()&&Hunt.matches(Control.nearbyHunt,item,PokemonDumpSettings.inventory());
     }
 
     int show() { return readInt(KEY_SHOW, NearbyItem.SHOW_DEFAULT) & NearbyItem.SHOW_ALL; }
@@ -259,10 +296,7 @@ final class NearbyFeeds {
     /** Nobody shows Nearby any more (the list closed and the overlay is off): stop at once instead of waiting for the lease. */
     void release() {
         if (overlay() != OVERLAY_OFF) return;
-        // Closing Nearby pauses the session. Only End hunt clears the saved preset.
-        Control.nearbyHunt=0;
-        alerts.clear();
-        huntStartedAt=0;
+        suspendHunt();
         focused = false;
         for (Feed f : feeds) f.stop();
         Control.nearby.close();

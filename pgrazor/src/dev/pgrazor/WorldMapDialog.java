@@ -70,10 +70,12 @@ public final class WorldMapDialog {
     static AlertDialog showGuide(Activity activity, NestCatalog.Report nest, SightingWalk plan) {
         if (nest != null) return showPin(activity,nest.lat,nest.lon,
             nest.place + " · " + NearbyFeeds.get(activity).speciesName(nest.dex));
+        releaseJoystick(activity);
         return showGuide(activity,Control.engine.latitude,Control.engine.longitude,null,plan,plan == null ? null : plan.route());
     }
 
     static AlertDialog showGpx(Activity activity, GpxRoute route) {
+        releaseJoystick(activity);
         return showGuide(activity,Control.engine.latitude,Control.engine.longitude,null,null,route);
     }
 
@@ -99,8 +101,13 @@ public final class WorldMapDialog {
         }, incoming, title, plan);
     }
 
+    private static void releaseJoystick(Activity activity){
+        Pad pad=Control.panelFor(activity);
+        if(pad!=null)pad.releaseMapJoystick();
+    }
+
     private static boolean ready(Activity activity) {
-        if (Control.canEnable()) return true;
+        if (Control.canEnable()) {releaseJoystick(activity);return true;}
         Toast.makeText(activity,"Location adapter is not ready.",Toast.LENGTH_SHORT).show();
         return false;
     }
@@ -259,6 +266,7 @@ public final class WorldMapDialog {
             MapTheme.fullScreen(dialog);
             MapTheme.style(layout);
             if (pinTitle != null) map.select(latitude,longitude,pinTitle,16);
+            else if (routes == null) map.select(latitude,longitude);
             if (routes != null) routes.attach(dialog,incoming);
         });
         dialog.show();

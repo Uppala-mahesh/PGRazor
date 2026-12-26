@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Keep Smart Hunt goals and storage results scoped to the active profile. Hold collection rules until a stale read is refreshed.
+- Restore destination actions for map results and release direction lock for walk previews. Handle date-line grid coverage and map links with separate pins and camera centers.
+- Use current location for Favorites, prevent repeated defender observations from counting twice and restrict route counters to in-session measurements.
+
 ### New features
 
 - **Bulk transfer any Pokémon** (Pokémon & Transfer): The game's storage multi-select can now pick and transfer shiny, lucky, legendary and mythical Pokémon too. Favorites, your buddy, gym defenders and Pokémon the game never lets you transfer (such as Zygarde) stay out, and the game's own warning still asks before legendaries go.

@@ -1,11 +1,13 @@
 package dev.pgrazor;
 
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Date;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.TimeZone;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -56,6 +58,7 @@ final class Hunt {
         }
 
         boolean accept(int index,int count,boolean done,JSONArray rows){
+            // A final done chunk may carry only tags; an empty part chunk is invalid.
             if(captured!=0||index!=next||count<1||count>MAX_STOCK||index>=count||
                next!=0&&count!=parts||done!=(index+1==count)||rows==null||
                (rows.length()==0&&!done)||rows.length()>MAX_STOCK-total)return false;
@@ -102,6 +105,57 @@ final class Hunt {
         }
     }
 
+    /**
+     * One account's Smart Hunt preset and the start of its catch/Stardust goal window. Pure Java:
+     * NearbyFeeds stores the rules and start in that profile's preferences, while reopening Nearby
+     * or returning to the profile restores the same window. A missing, future or malformed saved
+     * start falls back to now so measurements never claim to cover more time than they do.
+     */
+    static final class Window {
+        interface Storage {
+            int rules();
+            long started();
+            void save(int rules,long started);
+        }
+        final int rules;
+        final long startedAt;
+        private Window(int rules,long startedAt){this.rules=rules;this.startedAt=startedAt;}
+
+        /** Restores the saved preset; a saved start in the past is kept, otherwise the window starts now. */
+        static Window restore(Storage storage,long now){
+            int raw=storage.rules(),rules=raw&ALL;
+            long saved=storage.started();
+            long started=rules==0?0:saved>0&&saved<=now?saved:now;
+            if(raw!=rules||saved!=started)storage.save(rules,started);
+            return new Window(rules,started);
+        }
+
+        /**
+         * Applies the user's hunt action. A new window starts only when hunting was inactive;
+         * applying rule changes to an active hunt keeps its window. Zero rules ends the hunt and clears both.
+         */
+        static Window apply(Storage storage,int rules,boolean active,long currentStart,long now){
+            rules&=ALL;
+            long started=rules==0?0:active&&currentStart>0&&currentStart<=now?currentStart:now;
+            storage.save(rules,started);
+            return new Window(rules,started);
+        }
+    }
+
+    /**
+     * Local start line for the saved catch and Stardust goal window. Empty when no window is
+     * current or the saved start is not in the past, matching restore's fallback rule.
+     */
+    static String windowStartLine(long startedAt,long now,boolean use24Hour,TimeZone zone,Locale locale){
+        if(startedAt<=0||startedAt>now)return "";
+        SimpleDateFormat format=new SimpleDateFormat(use24Hour?"EEE, MMM d · HH:mm":"EEE, MMM d · h:mm a",locale);
+        format.setTimeZone(zone);
+        return "Goal window started "+format.format(new Date(startedAt))+" (local time).";
+    }
+    static String windowStartLine(long startedAt,long now,boolean use24Hour){
+        return windowStartLine(startedAt,now,use24Hour,TimeZone.getDefault(),Locale.getDefault());
+    }
+
     static int sanitizeGoal(int goal){return Math.max(0,Math.min(MAX_GOAL,goal));}
 
     /**
@@ -135,7 +189,45 @@ final class Hunt {
         return goalText+partial+counts+" since this hunt began.";
     }
 
+    /** Short local age label for a completed storage snapshot. */
+    static String snapshotAge(long captured,long now){
+        if(captured<=0)return "unknown time";
+        long seconds=Math.max(0,(now-captured)/1000);
+        if(seconds<60)return "just now";
+        long minutes=seconds/60;
+        if(minutes<60)return minutes+(minutes==1?" minute ago":" minutes ago");
+        long hours=minutes/60;
+        if(hours<24)return hours+(hours==1?" hour ago":" hours ago");
+        long days=hours/24;
+        return days+(days==1?" day ago":" days ago");
+    }
+
+    /** Status line for the collection snapshot, marking it previous while a refresh is incomplete. */
+    static String snapshotLine(Inventory bag,boolean stale,long now){
+        String age=snapshotAge(bag.captured,now);
+        return (stale?"Previous snapshot · ":"")+bag.total+" stored · "+bag.size()+" species · "+age;
+    }
+
+    /** Header for the collection list, marking a previous snapshot while a refresh is incomplete. */
+    static String collectionSnapshotLine(Inventory bag,boolean stale,long now){
+        String age=snapshotAge(bag.captured,now);
+        return (stale?"Previous snapshot captured ":"Snapshot captured ")+age+
+            (stale?" — latest refresh incomplete.":".")+
+            "\n"+bag.total+" stored · "+bag.shiny+" shiny · "+bag.perfect+" perfect";
+    }
+
+    /** True when the active rules include a collection comparison, which needs a current storage snapshot. */
+    static boolean usesStorage(int rules){return (rules&STORAGE)!=0;}
+
     static boolean matches(int rules,NearbyItem item,Inventory bag){
+        return matches(rules,item,bag,false);
+    }
+
+    /**
+     * @param stale true while the kept snapshot is marked previous (refresh incomplete, failed or profile
+     * switched). Storage rules wait for a current read instead of matching the previous collection.
+     */
+    static boolean matches(int rules,NearbyItem item,Inventory bag,boolean stale){
         if((rules&ACTIVE)==0)return true;
         if(!item.isPokemon()||item.dexId()<=0)return false;
         if((rules&LOADED)!=0&&item.row==null)return false;
@@ -153,7 +245,7 @@ final class Hunt {
             if((rules&PERFECT)!=0&&sum!=45||(rules&ZERO)!=0&&sum!=0)return false;
         }
         if((rules&STORAGE)==0)return true;
-        if(bag==null||bag.captured==0)return false;
+        if(stale||bag==null||bag.captured==0)return false;
         Owned owned=bag.get(item.dexId());
         if((rules&MISSING)!=0&&owned!=null)return false;
         if((rules&MISSING_SHINY)!=0&&owned!=null&&!owned.needsShiny())return false;
@@ -161,85 +253,61 @@ final class Hunt {
     }
 
     static final class Alerts {
-        private static final long ALIAS_MS=10*60*1000L;
-        private final LinkedHashMap<String,Long> seen=new LinkedHashMap<>();
-        private final LinkedHashMap<String,Long> feedAliases=new LinkedHashMap<>();
-        private final LinkedHashMap<String,Long> feedIdAliases=new LinkedHashMap<>();
-        private final LinkedHashMap<String,Long> loadedAliases=new LinkedHashMap<>();
+        /** How long two sources may pair by place: a later spawn on the same spot alerts again. */
+        private static final long PLACE_MS=10*60*1000L;
+        /** One alert already raised: its identity and place, until the spawn ends. */
+        private static final class Sighting {
+            private final int dex;
+            private final double lat,lon;
+            private final long since;
+            private String id;
+            private boolean game;
+            private long until;
+            Sighting(int dex,double lat,double lon,String id,boolean game,long since,long until){
+                this.dex=dex; this.lat=lat; this.lon=lon; this.id=id; this.game=game;
+                this.since=since; this.until=until;
+            }
+            /** One spawn already alerted: equal id, or the same species and place inside the pairing window. */
+            boolean same(String id,boolean game,NearbyItem item,long now){
+                if(this.id!=null&&id!=null){
+                    if(this.id.equals(id))return true;
+                    // The game numbers every spawn on its own, so two ids it gave are two sightings.
+                    if(this.game&&game)return false;
+                }
+                if(dex!=item.dexId()||now-since>PLACE_MS)return false;
+                return NearbyData.distanceMeters(lat,lon,item.lat,item.lon)<=NearbyMerger.MATCH_METERS;
+            }
+            /** Feeds and the game use different id spaces; keep a game id once the spawn is loaded. */
+            void merge(String id,boolean game,long end){
+                if(id!=null&&(this.id==null||game&&!this.game)){this.id=id;this.game=game;}
+                until=Math.max(until,end);
+            }
+        }
+        private final ArrayList<Sighting> seen=new ArrayList<>();
         private long next;
-        void clear(){seen.clear();feedAliases.clear();feedIdAliases.clear();loadedAliases.clear();next=0;}
+        void clear(){seen.clear();next=0;}
         int count(){return seen.size();}
         List<NearbyItem> fresh(List<NearbyItem> items,long now,boolean ready){
             List<NearbyItem> fresh=new ArrayList<>();
             if(now<next)return fresh;
+            for(int i=seen.size()-1;i>=0;i--)if(seen.get(i).until<=now)seen.remove(i);
             for(NearbyItem item:items){
                 if(!item.isPokemon()||item.row!=null&&!ready)continue;
                 long end=item.endsAt(now);
                 if(end>0&&end<=now)continue;
-                boolean feed=item.row==null;
-                String id=feed?item.feed.encounterId:item.row.base.encounterId;
-                boolean anonymous=id==null||id.isEmpty();
-                String spatial=item.dexId()+"@"+Math.round(item.lat*100000)+","+Math.round(item.lon*100000);
-                String key=id!=null&&!id.isEmpty()?"e:"+id:(feed?"s:":"l:")+spatial;
-                Long previous=seen.get(key);
-                if(previous!=null&&previous>now)continue;
-                // A feed and the loaded encounter it becomes may carry different keys, and either can
-                // arrive first. Suppress the transition once, then remember the loaded key.
-                if(feed){
-                    if(anonymous){
-                        String alias=nearAlias(loadedAliases,item.dexId(),item.lat,item.lon,now);
-                        if(alias!=null){loadedAliases.remove(alias);remember(key,end);continue;}
-                    }
-                }else{
-                    String alias=nearAlias(feedAliases,item.dexId(),item.lat,item.lon,now);
-                    if(alias!=null){feedAliases.remove(alias);remember(key,end);continue;}
-                    if(anonymous){
-                        alias=nearAlias(feedIdAliases,item.dexId(),item.lat,item.lon,now);
-                        if(alias!=null){feedIdAliases.remove(alias);remember(key,end);continue;}
-                    }
-                }
-                remember(key,end);
-                // A feed with a trusted ID is only paired with an ID-less loaded row; a loaded row
-                // with a different trusted ID is never merged by position.
-                if(feed)putAlias(anonymous?feedAliases:feedIdAliases,spatial,aliasUntil(end,now),now);
-                else putAlias(loadedAliases,spatial,aliasUntil(end,now),now);
+                String id=item.row!=null?item.row.base.encounterId:item.feed.encounterId;
+                if(id!=null&&id.isEmpty())id=null;
+                boolean game=item.row!=null;
+                long until=end>0?end:Long.MAX_VALUE;
+                Sighting known=null;
+                for(Sighting sighting:seen)if(sighting.same(id,game,item,now)){known=sighting;break;}
+                if(known!=null){known.merge(id,game,until);continue;}
+                if(seen.size()>=MAX_ALERTS)seen.remove(0);
+                seen.add(new Sighting(item.dexId(),item.lat,item.lon,id,game,now,until));
                 fresh.add(item);
             }
             if(!fresh.isEmpty())next=now+QUIET_MS;
             return fresh;
-        }
-        private void remember(String key,long end){
-            if(seen.size()>=MAX_ALERTS)seen.remove(seen.keySet().iterator().next());
-            seen.put(key,end>0?end:Long.MAX_VALUE);
-        }
-        private static long aliasUntil(long end,long now){return Math.min(end>0?end:now+ALIAS_MS,now+ALIAS_MS);}
-        private static void putAlias(LinkedHashMap<String,Long> aliases,String spatial,long until,long now){
-            if(aliases.size()>=MAX_ALERTS){
-                java.util.Iterator<java.util.Map.Entry<String,Long>> it=aliases.entrySet().iterator();
-                while(it.hasNext()){
-                    if(it.next().getValue()<=now)it.remove();
-                }
-            }
-            if(aliases.size()>=MAX_ALERTS)aliases.remove(aliases.keySet().iterator().next());
-            aliases.put(spatial,until);
-        }
-        /** A feed without an encounter ID may report the same spawn within the merger's position tolerance. */
-        private static String nearAlias(LinkedHashMap<String,Long> aliases,int species,double lat,double lon,long now){
-            java.util.Iterator<java.util.Map.Entry<String,Long>> it=aliases.entrySet().iterator();
-            while(it.hasNext()){
-                java.util.Map.Entry<String,Long> entry=it.next();
-                if(entry.getValue()<=now){it.remove();continue;}
-                String alias=entry.getKey();
-                int at=alias.indexOf('@'),comma=alias.indexOf(',',at+1);
-                if(at<0||comma<0)continue;
-                try{
-                    int dex=Integer.parseInt(alias.substring(0,at));
-                    double alat=Long.parseLong(alias.substring(at+1,comma))/100000.0;
-                    double alon=Long.parseLong(alias.substring(comma+1))/100000.0;
-                    if(dex==species&&NearbyData.distanceMeters(lat,lon,alat,alon)<=NearbyMerger.MATCH_METERS)return alias;
-                }catch(NumberFormatException ignored){}
-            }
-            return null;
         }
     }
 }

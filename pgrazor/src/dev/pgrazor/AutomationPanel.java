@@ -213,7 +213,7 @@ public final class AutomationPanel {
                 title.setActivated(active);title.setText(active?name+" · Running":name);
             }
             String description=title.getText()+", "+detail;
-            if(!description.contentEquals(row.getContentDescription()))row.setContentDescription(description);
+            if(!android.text.TextUtils.equals(description,row.getContentDescription()))row.setContentDescription(description);
             int color=active?SettingsUi.accent():SettingsUi.muted();
             if(line.getCurrentTextColor()!=color)line.setTextColor(color);
             row.setAlpha(blocked?.65f:1f);

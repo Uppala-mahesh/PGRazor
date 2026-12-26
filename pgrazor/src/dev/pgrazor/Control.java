@@ -38,6 +38,7 @@ public final class Control {
     public static void accountLogoutFailed(){AccountProfiles.logoutFailed();}
     public static void accountSignInResetComplete(){AccountProfiles.signInResetComplete();}
     public static void accountSessionSaved(){AccountProfiles.sessionSaved();}
+    static Pad panelFor(Activity owner){return pad!=null && pad.activity==owner?pad:null;}
     static Activity accountActivity(){return pad==null?null:pad.activity;}
     static final WalkRecorder recorder=new WalkRecorder();
     static void quiesceAccounts() throws IOException {
@@ -134,12 +135,15 @@ public final class Control {
         gameRoutes.tick(hostLive()&&canEnable());
         String status=gameRoutes.status();
         if(!status.equals(gameRoutesLastStatus)){gameRoutesLastStatus=status;event("game-routes",status);}
-        boolean runningNow=gameRoutes.running();
+        updateRouteHistory(false);
+    }
+    private static synchronized void updateRouteHistory(boolean background) {
+        boolean runningNow=!background&&gameRoutes.running();
         if(gameRoutesWasRunning&&!runningNow){
             // The run has ended (completed, stopped or halted): keep its measured performance, complete or not.
             long now=System.currentTimeMillis();
             boolean complete=gameRoutes.completions()>=gameRoutes.maxCompletions()&&gameRoutes.maxCompletions()>0;
-            SessionStatsHistory.Change change=gameRoutesRunStartedAt>0?SessionStats.change(now-gameRoutesRunStartedAt):null;
+            SessionStatsHistory.Change change=gameRoutesRunStartedAt>0?SessionStats.during(gameRoutesRunStartedAt,now):null;
             RoutePerformanceStore.record(RoutePerformance.make(gameRoutesRunStartedAt,now,complete,gameRoutes.completions(),RoutePerformance.MODE_ROUTE,change));
             gameRoutesWasRunning=false; gameRoutesRunStartedAt=0;
         }else if(!gameRoutesWasRunning&&runningNow){
@@ -147,7 +151,7 @@ public final class Control {
         }
         if(gpxLoopStartedAt>0){
             MotionEngine.RouteProgress progress=engine.routeProgress();
-            if(!progress.active||!progress.looping)finishGpxLoop(System.currentTimeMillis());
+            if(background||!progress.active||!progress.looping)finishGpxLoop(System.currentTimeMillis());
         }
     }
     /** Stamps a user/GPX loop so its measured performance is kept when it stops; a new loop first ends the old one. */
@@ -162,7 +166,7 @@ public final class Control {
         gpxLoopStartedAt=0;
         if(startedAt<=0)return;
         // A user/GPX loop has no game-confirmed completion, so it is kept as incomplete with 0 routes.
-        SessionStatsHistory.Change change=SessionStats.change(now-startedAt);
+        SessionStatsHistory.Change change=SessionStats.during(startedAt,now);
         RoutePerformanceStore.record(RoutePerformance.make(startedAt,now,false,0,RoutePerformance.MODE_GPX_LOOP,change));
     }
     public static volatile String connection = "PREVIEW - game not connected";
@@ -1334,6 +1338,7 @@ public final class Control {
     public static void suspendForBackground() {
         recorder.finish("Recording ended when the app left the foreground.");
         gameRoutes.stop("App left foreground; check the active in-game Route before restarting");
+        updateRouteHistory(true);
         gameRoutesPlanning=false;gameRoutes.setPlanning(false);
         requestInteractionStop();
         OneShotAutomation.reset();

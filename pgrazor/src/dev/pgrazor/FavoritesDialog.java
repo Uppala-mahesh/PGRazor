@@ -125,6 +125,7 @@ final class FavoritesDialog {
             LinearLayout body = column();
             body.setFocusableInTouchMode(true);
             body.addView(search);
+            nearest.setEnabled(false);
             nearest.setText("Nearest first");
             nearest.setMinHeight(dp(48));
             SettingsUi.styleTree(ui, nearest);
@@ -144,7 +145,7 @@ final class FavoritesDialog {
                 | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
             show(dialog);
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-                if (onMap == null) save(Control.engine.latitude, Control.engine.longitude, null);
+                if (onMap == null) save(Control.currentLatitude(), Control.currentLongitude(), null);
                 else save(lat, lon, name);
             });
             list.setOnItemClickListener((parent, row, position, id) -> actions(getItem(position).place));
@@ -159,7 +160,7 @@ final class FavoritesDialog {
         void load() {
             int request = ++revision;
             if (catalog == null) notice.setText("Loading favorites…");
-            double lat = Control.engine.latitude, lon = Control.engine.longitude;
+            double lat = Control.currentLatitude(), lon = Control.currentLongitude();
             boolean hours24 = android.text.format.DateFormat.is24HourFormat(ui);
             work(dialog, () -> new FavoriteCatalog(new SavedPlaces(activity).read(), lat, lon, System.currentTimeMillis(), hours24),
                 data -> {
@@ -279,6 +280,7 @@ final class FavoritesDialog {
     }
 
     void save(double lat, double lon, String name) {
+        if(!CooldownState.valid(lat,lon)){toast("Waiting for your location.");return;}
         if (!closed && alive()) editor(null, lat, lon, name);
     }
 
@@ -357,7 +359,7 @@ final class FavoritesDialog {
             private void resume(Uri uri) {
                 if (!alive()) return;
                 FavoritesDialog target = closed ? new FavoritesDialog(activity,teleport,walk,null) : FavoritesDialog.this;
-                target.open(Control.engine.latitude,Control.engine.longitude,null);
+                target.open(Control.currentLatitude(),Control.currentLongitude(),null);
                 if (uri != null) target.review(uri);
             }
         });
@@ -481,6 +483,7 @@ final class FavoritesDialog {
         if (size > 8) {
             EditText query = field("Find a place in this file");
             body.addView(query);
+            dialog.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
             TextView empty = SettingsUi.caption(ui,"No matching places");
             body.addView(empty);
             list.setEmptyView(empty);

@@ -13,6 +13,7 @@ import java.util.Locale;
 /** An in-activity panel: no root or system-overlay permission needed. */
 public final class Pad {
     final Activity activity;
+    void releaseMapJoystick(){stick.release(true);}
     private final FrameLayout parent;
     // Every on-screen overlay lives in this full-screen layer so "Hide overlay" can hide them all at once;
     // the three-finger watcher brings them back.

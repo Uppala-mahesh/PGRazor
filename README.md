@@ -8,6 +8,10 @@ The settings panel is grouped into Play, Automation and App cards, with an insta
 
 <p align="center"><img src="website/public/images/main-menu.png" width="320" alt="PGRazor dark-theme main settings menu with feature sections and Discord footer"></p>
 
+## Fork phone test
+
+See the [phone test checklist](docs/releases/v0.3.25-phone.1.md). In **Feeds → Nearby → Hunt**, saved goals keep their original start time when Nearby reopens. Use **Read storage** after changing accounts or when the collection is marked stale. Collection filters wait for a current snapshot.
+
 ## Features and guides
 
 The feature listand how-to guides live on the website, so there is one place to keep them current:

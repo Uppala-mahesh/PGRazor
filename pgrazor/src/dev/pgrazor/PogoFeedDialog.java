@@ -124,6 +124,9 @@ public final class PogoFeedDialog {
         private final ExecutorService net = Executors.newSingleThreadExecutor(task -> {
             Thread t = new Thread(task, "pgrazor-pogofeed"); t.setDaemon(true); return t;
         });
+        private final ExecutorService statsWorker = Executors.newSingleThreadExecutor(task -> {
+            Thread t = new Thread(task, "pgrazor-pogoapi"); t.setDaemon(true); return t;
+        });
         private final PogoFeedClient client;
         private final PogoFeedIcons icons;
         private volatile org.json.JSONObject speciesNames;
@@ -187,7 +190,7 @@ public final class PogoFeedDialog {
             icons = new PogoFeedIcons(activity);
             showingLogin = !client.signedIn();
             // Warm the PoGoAPI caches off the main thread so detail rows can read them instantly.
-            net.execute(() -> {
+            statsWorker.execute(() -> {
                 try {
                     PogoApiStats.install(new java.io.File(activity.getCacheDir(), "pgrazor-pogoapi"));
                     PogoApiStats.stats(); PogoApiStats.moves(); PogoApiStats.maxCp();
@@ -1463,9 +1466,9 @@ public final class PogoFeedDialog {
                     .append(st.defense).append('/').append(st.stamina).append('\n');
                 int maxCp = PogoApiStats.cachedMaxCpFor(e.dexId, form);
                 if (maxCp > 0) sb.append("Max CP: ").append(maxCp).append('\n');
-                int[] knownMoves = PogoApiStats.cachedMovesFor(e.dexId, form);
+                String[] knownMoves = PogoApiStats.cachedMovesFor(e.dexId, form);
                 if (knownMoves != null && knownMoves.length > 0)
-                    sb.append("Current moves: ").append(knownMoves.length).append(" known\n");
+                    sb.append("Current moves: ").append(String.join(", ", knownMoves)).append("\n");
             }
             return sb.toString().trim();
         }
@@ -1527,6 +1530,7 @@ public final class PogoFeedDialog {
             for (AlertDialog d : new ArrayList<>(children)) { try { d.dismiss(); } catch (RuntimeException ignored) {} }
             children.clear();
             try { client.cancel(); } catch (RuntimeException ignored) {} // disconnect any live connection off the UI
+            statsWorker.shutdownNow();
             net.shutdownNow();
             try { android.webkit.CookieManager.getInstance().flush(); } catch (RuntimeException ignored) {}
             if (feedWebView != null) { try { feedWebView.destroy(); } catch (RuntimeException ignored) {} feedWebView = null; }

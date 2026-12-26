@@ -191,6 +191,7 @@ public final class CatchChance {
     'dev/pgrazor/SessionStats.java': '''package dev.pgrazor;
 public final class SessionStats {
  public static void publish(String detail){}
+ public static SessionStatsHistory.Change during(long start,long end){return null;}
  public static SessionStatsHistory.Change change(long windowMs){return null;}
 }''',
     'dev/pgrazor/RoutePerformance.java': '''package dev.pgrazor;

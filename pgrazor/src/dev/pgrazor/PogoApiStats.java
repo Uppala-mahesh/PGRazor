@@ -1,13 +1,15 @@
 package dev.pgrazor;
 
 import org.json.JSONArray;
-import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
@@ -121,6 +123,7 @@ public final class PogoApiStats {
 
     /** Points the disk cache at the app's private cache directory. Safe to call repeatedly. */
     public static void install(File cacheDirectory) {
+        if (cacheDirectory != null && cacheDirectory.equals(directory)) return;
         install(cacheDirectory, TTL_MS, SYSTEM_CLOCK);
     }
 
@@ -150,17 +153,17 @@ public final class PogoApiStats {
         return statsFor(dex, 0);
     }
 
-    /** Current move ids by species/form key; empty when unavailable. */
+    /** Current moves by species/form key; empty when unavailable. */
     @SuppressWarnings("unchecked")
-    public static Map<Long, int[]> moves() {
+    public static Map<Long, String[]> moves() {
         Object value = load(Kind.MOVES);
-        return value == null ? Collections.emptyMap() : (Map<Long, int[]>) value;
+        return value == null ? Collections.emptyMap() : (Map<Long, String[]>) value;
     }
 
-    /** Current move ids for one species/form; an empty array when unavailable. */
-    public static int[] movesFor(int dex, int form) {
-        int[] moves = moves().get(key(dex, form));
-        return moves == null ? new int[0] : moves;
+    /** Current moves for one species/form; an empty array when unavailable. */
+    public static String[] movesFor(int dex, int form) {
+        String[] moves = moves().get(key(dex, form));
+        return moves == null ? new String[0] : moves;
     }
 
     /** Maximum CP by species/form key; empty when unavailable. */
@@ -179,24 +182,24 @@ public final class PogoApiStats {
     /** Cached-only base stats for UI display: never triggers a download. */
     @SuppressWarnings("unchecked")
     public static Stats cachedStatsFor(int dex, int form) {
-        Object value = load(Kind.STATS, false);
+        Object value = MEMORY.get(Kind.STATS);
         if (value == null) return null;
         return ((Map<Long, Stats>) value).get(key(dex, form));
     }
 
     /** Cached-only current moves for UI display: never triggers a download. */
     @SuppressWarnings("unchecked")
-    public static int[] cachedMovesFor(int dex, int form) {
-        Object value = load(Kind.MOVES, false);
-        if (value == null) return new int[0];
-        int[] moves = ((Map<Long, int[]>) value).get(key(dex, form));
-        return moves == null ? new int[0] : moves;
+    public static String[] cachedMovesFor(int dex, int form) {
+        Object value = MEMORY.get(Kind.MOVES);
+        if (value == null) return new String[0];
+        String[] moves = ((Map<Long, String[]>) value).get(key(dex, form));
+        return moves == null ? new String[0] : moves;
     }
 
     /** Cached-only maximum CP for UI display: never triggers a download. */
     @SuppressWarnings("unchecked")
     public static int cachedMaxCpFor(int dex, int form) {
-        Object value = load(Kind.MAX_CP, false);
+        Object value = MEMORY.get(Kind.MAX_CP);
         if (value == null) return 0;
         Integer cp = ((Map<Long, Integer>) value).get(key(dex, form));
         return cp == null ? 0 : cp;
@@ -209,16 +212,12 @@ public final class PogoApiStats {
 
     // ------------------------------------------------------------------ loading
 
-    private static Object load(Kind kind) {
-        return load(kind, true);
-    }
-
     /**
      * Memory and fresh-disk hits return without touching any lock, so a slow download for one
      * dataset never blocks cache reads or other datasets. Only a genuine miss takes that kind's
      * own token, and the network fetch happens while holding only that token.
      */
-    private static Object load(Kind kind, boolean allowFetch) {
+    private static Object load(Kind kind) {
         long now = clock.now();
         Long at = MEMORY_AT.get(kind);
         if (at != null && fresh(at, now, ttl)) {
@@ -234,7 +233,6 @@ public final class PogoApiStats {
             MEMORY_AT.put(kind, cached.fetchedAt);
             return cached.parsed;
         }
-        if (!allowFetch) return cached == null ? null : cached.parsed;
 
         Object token = INFLIGHT.computeIfAbsent(kind, k -> new Object());
         synchronized (token) {
@@ -244,8 +242,14 @@ public final class PogoApiStats {
                 Object memory = MEMORY.get(kind);
                 if (memory != null) return memory;
             }
-            Fetched fetched = fetcher.fetch(kind, cached == null ? "" : cached.etag);
-            if (fetched == null) return cached == null ? null : cached.parsed;
+            if (cached != null) MEMORY.putIfAbsent(kind, cached.parsed);
+            Fetched fetched;
+            try {
+                fetched = fetcher.fetch(kind, cached == null ? "" : cached.etag);
+            } catch (RuntimeException offline) {
+                return MEMORY.get(kind);
+            }
+            if (fetched == null) return MEMORY.get(kind);
             long fetchedAt = clock.now();
             if (fetched.notModified) {
                 if (cached == null) return null;
@@ -310,11 +314,21 @@ public final class PogoApiStats {
         return out;
     }
 
+    private static int formOf(JSONObject row, int fallback) {
+        int id = firstInt(row, -1, "form_id", "form");
+        if (id >= 0) return id;
+        Object value = row.opt("form");
+        if (value == null || value == JSONObject.NULL) return firstInt(row, fallback, "default_form");
+        // A name alone cannot establish an alternate form's game id.
+        return "Normal".equalsIgnoreCase(value.toString().trim()) ? 0 : -1;
+    }
+
     private static void addStats(Map<Long, Stats> out, JSONObject o, int keyDex, int keyForm) {
         int dex = firstInt(o, 0, "pokemon_id", "pokeapi_id", "id", "dex");
         if (dex <= 0) dex = keyDex;
         if (dex <= 0 || dex > MAX_DEX) return;
-        int form = firstInt(o, keyForm, "form", "form_id", "default_form");
+        int form = formOf(o,keyForm);
+        if (form < 0) return;
         int attack = firstInt(o, 0, "base_attack", "attack");
         int defense = firstInt(o, 0, "base_defense", "defense");
         int stamina = firstInt(o, 0, "base_stamina", "stamina");
@@ -325,11 +339,10 @@ public final class PogoApiStats {
     /**
      * Reads PoGoAPI's {@code current_pokemon_moves.json}: entries keyed by {@code pokemon_id} and
      * {@code form} with {@code quick_moves}/{@code charge_moves} (also {@code fast_moves},
-     * {@code moves}) arrays of move ids or {@code {move_id}} objects. Name-only moves are ignored
-     * rather than guessed at.
+     * {@code moves}) arrays of names, move ids or {@code {move_id}} objects.
      */
-    static Map<Long, int[]> parseMoves(String json) {
-        Map<Long, int[]> out = new HashMap<>();
+    static Map<Long, String[]> parseMoves(String json) {
+        Map<Long, String[]> out = new HashMap<>();
         JSONArray array = rootArray(json, "pokemon_moves", "moves", "data", "pokemon");
         if (array != null) {
             int limit = Math.min(array.length(), MAX_ENTRIES);
@@ -352,13 +365,14 @@ public final class PogoApiStats {
         return out;
     }
 
-    private static void addMoves(Map<Long, int[]> out, JSONObject o, int keyDex, int keyForm) {
+    private static void addMoves(Map<Long, String[]> out, JSONObject o, int keyDex, int keyForm) {
         int dex = firstInt(o, 0, "pokemon_id", "pokeapi_id", "id", "dex");
         if (dex <= 0) dex = keyDex;
         if (dex <= 0 || dex > MAX_DEX) return;
-        int form = firstInt(o, keyForm, "form", "form_id", "default_form");
-        List<Integer> moves = new ArrayList<>();
-        String[] groups = {"quick_moves", "fast_moves", "charge_moves", "moves", "current_moves"};
+        int form = formOf(o,keyForm);
+        if (form < 0) return;
+        List<String> moves = new ArrayList<>();
+        String[] groups = {"quick_moves", "fast_moves", "charge_moves", "charged_moves", "moves", "current_moves"};
         for (String group : groups) {
             JSONArray list = o.optJSONArray(group);
             if (list == null) continue;
@@ -368,25 +382,27 @@ public final class PogoApiStats {
                 int moveId = 0;
                 if (item instanceof Number) {
                     double number = ((Number) item).doubleValue();
-                    if (Double.isFinite(number) && Math.floor(number) == number) moveId = (int) number;
+                    if (integer(number)) moveId = (int) number;
                 } else if (item instanceof JSONObject) {
                     moveId = firstInt((JSONObject) item, 0, "move_id", "id");
                 } else if (item instanceof String) {
                     try {
                         moveId = Integer.parseInt(((String) item).trim());
                     } catch (NumberFormatException ignored) {
-                        // A move name carries no id to store.
+                        String name = ((String)item).trim();
+                        if (!name.isEmpty() && name.length() <= 80 && !name.matches(".*[\\p{Cntrl}].*")
+                                && !moves.contains(name)) moves.add(name);
                     }
                 }
-                if (moveId > 0 && !moves.contains(moveId)) moves.add(moveId);
+                if (moveId > 0 && !moves.contains(String.valueOf(moveId))) moves.add(String.valueOf(moveId));
             }
         }
         if (moves.isEmpty()) {
             int single = firstInt(o, 0, "move_id");
-            if (single > 0) moves.add(single);
+            if (single > 0) moves.add(String.valueOf(single));
         }
         if (moves.isEmpty()) return;
-        int[] ids = new int[moves.size()];
+        String[] ids = new String[moves.size()];
         for (int i = 0; i < ids.length; i++) ids[i] = moves.get(i);
         out.put(key(dex, form), ids);
     }
@@ -417,7 +433,7 @@ public final class PogoApiStats {
                 if (value instanceof JSONObject) {
                     addMaxCp(out, (JSONObject) value, dexForm[0], dexForm[1]);
                 } else if (value instanceof Number) {
-                    int cp = ((Number) value).intValue();
+                    int cp = firstInt(root, 0, keyText);
                     if (cp > 0) out.put(key(dexForm[0], dexForm[1]), cp);
                 }
             }
@@ -429,7 +445,8 @@ public final class PogoApiStats {
         int dex = firstInt(o, 0, "pokemon_id", "pokeapi_id", "id", "dex");
         if (dex <= 0) dex = keyDex;
         if (dex <= 0 || dex > MAX_DEX) return;
-        int form = firstInt(o, keyForm, "form", "form_id", "default_form");
+        int form = formOf(o,keyForm);
+        if (form < 0) return;
         int cp = firstInt(o, 0, "max_cp", "maxCp", "maximum_cp", "cp");
         if (cp > 0) out.put(key(dex, form), cp);
     }
@@ -444,7 +461,7 @@ public final class PogoApiStats {
                 JSONArray array = root.optJSONArray(key);
                 if (array != null) return array;
             }
-        } catch (JSONException | RuntimeException ignored) {
+        } catch (Exception ignored) {
             // Garbage in, empty dataset out.
         }
         return null;
@@ -456,7 +473,7 @@ public final class PogoApiStats {
         if (text.startsWith("[")) return null;
         try {
             return new JSONObject(text);
-        } catch (JSONException | RuntimeException ignored) {
+        } catch (Exception ignored) {
             return null;
         }
     }
@@ -479,12 +496,16 @@ public final class PogoApiStats {
         }
     }
 
+    private static boolean integer(double number) {
+        return number >= Integer.MIN_VALUE && number <= Integer.MAX_VALUE && number == Math.rint(number);
+    }
+
     private static int firstInt(JSONObject o, int fallback, String... keys) {
         for (String name : keys) {
             Object value = o.opt(name);
             if (value instanceof Number) {
                 double number = ((Number) value).doubleValue();
-                if (Double.isFinite(number)) return (int) number;
+                if (integer(number)) return (int) number;
             } else if (value instanceof String) {
                 try {
                     return Integer.parseInt(((String) value).trim());
@@ -544,27 +565,27 @@ public final class PogoApiStats {
         if (folder == null || body == null) return false;
         byte[] payload = body.getBytes(StandardCharsets.UTF_8);
         if (payload.length == 0 || payload.length > kind.cap) return false;
-        File temporary = new File(folder, kind.file + ".part");
+        File temporary = null;
         File file = new File(folder, kind.file);
         try {
             if (!folder.isDirectory() && !folder.mkdirs() && !folder.isDirectory()) return false;
             String header = HEADER + "\n" + fetchedAt + "\n" + (etag == null ? "" : etag) + "\n";
+            temporary = File.createTempFile(kind.file, ".part", folder);
             try (FileOutputStream out = new FileOutputStream(temporary)) {
                 out.write(header.getBytes(StandardCharsets.UTF_8));
                 out.write(payload);
+                out.getFD().sync();
             }
-            if (file.exists() && !file.delete()) {
-                temporary.delete();
-                return false;
-            }
-            if (!temporary.renameTo(file)) {
-                temporary.delete();
-                return false;
+            try {
+                Files.move(temporary.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException unsupported) {
+                Files.move(temporary.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING);
             }
             return true;
-        } catch (IOException e) {
-            temporary.delete();
+        } catch (IOException | SecurityException e) {
             return false;
+        } finally {
+            if (temporary != null) temporary.delete();
         }
     }
 
