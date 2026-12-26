@@ -142,15 +142,28 @@ final class Hunt {
         }
     }
 
+    /** Compact elapsed duration, rounded down so a just-started window never claims more time than it has. */
+    static String elapsedLabel(long elapsedMs){
+        if(elapsedMs<60000)return "under 1m";
+        long minutes=elapsedMs/60000;
+        if(minutes<60)return minutes+"m";
+        long hours=minutes/60;
+        if(hours<24)return hours+"h"+(minutes%60==0?"":" "+(minutes%60)+"m");
+        long days=hours/24;
+        return days+"d"+(hours%24==0?"":" "+(hours%24)+"h");
+    }
+
     /**
-     * Local start line for the saved catch and Stardust goal window. Empty when no window is
-     * current or the saved start is not in the past, matching restore's fallback rule.
+     * Local start line for the saved catch and Stardust goal window, with elapsed time since it
+     * began. Empty when no window is current or the saved start is not in the past, matching
+     * restore's fallback rule.
      */
     static String windowStartLine(long startedAt,long now,boolean use24Hour,TimeZone zone,Locale locale){
         if(startedAt<=0||startedAt>now)return "";
         SimpleDateFormat format=new SimpleDateFormat(use24Hour?"EEE, MMM d · HH:mm":"EEE, MMM d · h:mm a",locale);
         format.setTimeZone(zone);
-        return "Goal window started "+format.format(new Date(startedAt))+" (local time).";
+        return "Goal window started "+format.format(new Date(startedAt))+" (local time) · "
+            +elapsedLabel(now-startedAt)+" elapsed.";
     }
     static String windowStartLine(long startedAt,long now,boolean use24Hour){
         return windowStartLine(startedAt,now,use24Hour,TimeZone.getDefault(),Locale.getDefault());
