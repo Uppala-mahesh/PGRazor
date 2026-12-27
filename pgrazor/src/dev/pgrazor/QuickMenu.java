@@ -144,6 +144,9 @@ public final class QuickMenu {
         final String name;
         boolean active;
         String detail="",shortText="";
+        private String drawnTitle=null,drawnValue=null;
+        private int drawnTitleColor=0,drawnValueColor=0,drawnFill=Integer.MIN_VALUE;
+        private boolean drawnTitleVisible,drawnValueVisible;
 
         Shortcut(Entry entry,Runnable action){
             super(activity);name=entry.name;travel=entry.travel;
@@ -196,23 +199,29 @@ public final class QuickMenu {
             if(isShowing())schedulePosition();
         }
         void render(){
-            title.setText(inlineValue&&!detail.isEmpty()?name+" \u00b7 "+detail:name);
-            value.setText(labels?detail:shortText);
-            value.setVisibility(!iconsOnly&&!inlineValue&&value.length()>0?VISIBLE:GONE);
-            title.setVisibility(!iconsOnly&&labels?VISIBLE:GONE);
-            title.setTextColor(Theme.ink());value.setTextColor(active?Theme.accent():Theme.muted());
-            icon.accent=true;icon.invalidate();
+            String wantTitle=inlineValue&&!detail.isEmpty()?name+" \u00b7 "+detail:name;
+            String wantValue=labels?detail:shortText;
+            if(!wantTitle.equals(drawnTitle)){drawnTitle=wantTitle;title.setText(wantTitle);}
+            if(!wantValue.equals(drawnValue)){drawnValue=wantValue;value.setText(wantValue);}
+            boolean wantValueVisible=!iconsOnly&&!inlineValue&&value.length()>0;
+            boolean wantTitleVisible=!iconsOnly&&labels;
+            if(wantTitleVisible!=drawnTitleVisible){drawnTitleVisible=wantTitleVisible;title.setVisibility(wantTitleVisible?VISIBLE:GONE);}
+            if(wantValueVisible!=drawnValueVisible){drawnValueVisible=wantValueVisible;value.setVisibility(wantValueVisible?VISIBLE:GONE);}
+            int titleColor=Theme.ink(),valueColor=active?Theme.accent():Theme.muted();
+            if(titleColor!=drawnTitleColor){drawnTitleColor=titleColor;title.setTextColor(titleColor);}
+            if(valueColor!=drawnValueColor){drawnValueColor=valueColor;value.setTextColor(valueColor);}
+            if(!icon.accent){icon.accent=true;icon.invalidate();}
             int fill=active?Theme.accentSoft():bit==0?Theme.raised():android.graphics.Color.TRANSPARENT;
-            setBackground(SettingsUi.ripple(SettingsUi.rounded(activity,fill,12)));
+            if(fill!=drawnFill){drawnFill=fill;setBackground(SettingsUi.ripple(SettingsUi.rounded(activity,fill,12)));}
         }
     }
 
     private void updateControls(){
         boolean allowed=Control.desiredEnabled();
+        float alpha=allowed?1f:.48f;
         for(Shortcut item:entries){
-            if(item.travel)item.setAlpha(allowed?1f:.48f);
+            if(item.travel&&item.getAlpha()!=alpha)item.setAlpha(alpha);
             updateIconState(item.bit,item.icon);
-            item.render();
         }
         double kmh=Control.engine.speedKmh;
         if(Double.compare(speed,kmh)!=0){
