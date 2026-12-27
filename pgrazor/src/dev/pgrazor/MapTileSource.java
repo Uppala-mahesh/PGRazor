@@ -48,7 +48,7 @@ final class MapTileSource {
         void onTilesChanged();
     }
 
-    private static final int WORKERS = 4;
+    private static final int WORKERS = 2;
     private final Host host;
     private final TextView status;
     private final MapTileCache cache;
@@ -80,9 +80,8 @@ final class MapTileSource {
         this.host = host;
         this.status = status;
         this.connection = connection;
-        String style = dark ? "dark_all" : "rastertiles/voyager";
-        base = "https://basemaps.cartocdn.com/" + style + "/";
-        cache = new MapTileCache(new File(directory, dark ? "dark" : "voyager"));
+        base = "https://tile.openstreetmap.org/";
+        cache = new MapTileCache(new File(directory, dark ? "osm-dark" : "osm"));
     }
 
     void setViewport(List<Tile> tiles) {
@@ -272,14 +271,14 @@ final class MapTileSource {
         }
 
         private Bitmap download() throws IOException {
-            HttpURLConnection request = connection.open(new URL(base + tile.zoom + "/" + tile.x + "/" + tile.y + "@2x.png"));
+            HttpURLConnection request = connection.open(new URL(base + tile.zoom + "/" + tile.x + "/" + tile.y + ".png"));
             http = request;
             boolean reusable = false;
             try {
                 if (cancelled || closed) return null;
                 request.setConnectTimeout(8000); request.setReadTimeout(8000);
                 request.setInstanceFollowRedirects(false);
-                request.setRequestProperty("User-Agent", "PGRazor (+https://github.com/jpitty03/PGRazor)");
+                request.setRequestProperty("User-Agent", "PGRazor/0.1 (+https://github.com/jpitty03/PGRazor)");
                 request.setRequestProperty("Accept", "image/png");
                 int code = request.getResponseCode();
                 if (code == 429 || code == 503) {

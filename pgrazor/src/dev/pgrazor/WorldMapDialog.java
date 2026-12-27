@@ -232,7 +232,7 @@ public final class WorldMapDialog {
         status.setOnClickListener(v -> map.retry());
         bottom.addView(status, new LinearLayout.LayoutParams(-2, -2));
         TextView credit = label(ui, "", 11);
-        credit.setText(Html.fromHtml("© <a href=\"https://www.openstreetmap.org/copyright\">OpenStreetMap contributors</a> · © <a href=\"https://carto.com/attributions\">CARTO</a>", Html.FROM_HTML_MODE_LEGACY));
+        credit.setText(Html.fromHtml("© <a href=\"https://www.openstreetmap.org/copyright\">OpenStreetMap contributors</a>", Html.FROM_HTML_MODE_LEGACY));
         credit.setMovementMethod(LinkMovementMethod.getInstance());
         credit.setBackgroundColor(MapTheme.surface());
         credit.setPadding(dp(ui, 4), dp(ui, 2), dp(ui, 4), dp(ui, 2));
@@ -928,7 +928,7 @@ public final class WorldMapDialog {
             tileSize = dp(activity, 256); slop = ViewConfiguration.get(activity).getScaledTouchSlop();
             tiles = new MapTileSource(new MapTileSource.Host() {
                 public void onTilesChanged() { postInvalidateOnAnimation(); }
-            }, status, new File(activity.getCacheDir(), "pgrazor-carto-tiles"), MapTheme.dark());
+            }, status, new File(activity.getCacheDir(), "pgrazor-map-tiles"), MapTheme.dark());
             poiLayer = new MapPoiLayer(activity, MapTheme.wrap(activity), new MapPoiLayer.Projector() {
                 public float screenX(double lon) { return projectX(lon); }
                 public float screenY(double lat) { return projectY(lat); }
