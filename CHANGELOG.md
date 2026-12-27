@@ -10,7 +10,7 @@
 
 - Smart Hunt status shows the saved goal-window start in local time and how long it has been running, so you can confirm how long catch and Stardust counts have been measured.
 
-- Smart Hunt's Restart window action starts a fresh catch and Stardust goal window from now while keeping the saved rules; End hunt still clears the preset.
+- Smart Hunt's Restart window action asks for confirmation, then starts a fresh catch and Stardust goal window from now while keeping the saved rules; Cancel keeps the current window and its counts, and End hunt still clears the preset.
 
 - Smart Hunt now rejects storage reads containing fractional, text or overflowing IV and species values before they can change collection comparisons. A complete read holding only eggs, or ending with a tags-only chunk, is still accepted.
 

@@ -58,10 +58,7 @@ final class HuntDialog {
         if(active){
             Button restart=button("Restart window");
             body.addView(restart,-1,-2);
-            restart.setOnClickListener(v->{
-                if(!sameProfile()){dialog.dismiss();return;}
-                feeds.restartHunt();refresh();message("Goal window restarted from now.");
-            });
+            restart.setOnClickListener(v->confirmRestart());
         }
         LinearLayout buttons=new LinearLayout(ui);
         Button scan=button("Read storage");browse=button("View collection");
@@ -100,7 +97,7 @@ final class HuntDialog {
         goalInput.setSingleLine(true);
         goalInput.setTextSize(15);
         body.addView(goalInput,-1,-2);
-        note("Counts only confirmed catches since this hunt began. The status above shows the saved window start in local time and elapsed time. Closing Nearby or applying rule changes keeps this window; Restart window starts a fresh window from now while keeping your saved rules; End hunt resets it. Encounters are shown separately and never count toward the goal. Your hunt rules and goal are saved for this account profile.");
+        note("Counts only confirmed catches since this hunt began. The status above shows the saved window start in local time and elapsed time. Closing Nearby or applying rule changes keeps this window; Restart window asks first, then starts a fresh window from now while keeping your saved rules; End hunt resets it. Encounters are shown separately and never count toward the goal. Your hunt rules and goal are saved for this account profile.");
         section("Stardust goal");
         dustInput=new EditText(ui);
         dustInput.setText(String.valueOf(feeds.dustGoal()));
@@ -109,7 +106,7 @@ final class HuntDialog {
         dustInput.setSingleLine(true);
         dustInput.setTextSize(15);
         body.addView(dustInput,-1,-2);
-        note("Counts measured Stardust earned since this hunt began; spending and net are shown separately. Closing Nearby keeps this window; Restart window starts a fresh window from now while keeping your saved rules; End hunt resets it. Per-species bonus estimates are not counted toward the goal.");
+        note("Counts measured Stardust earned since this hunt began; spending and net are shown separately. Closing Nearby keeps this window; Restart window asks first, then starts a fresh window from now while keeping your saved rules; End hunt resets it. Per-species bonus estimates are not counted toward the goal.");
         ScrollView scroll=new ScrollView(ui);scroll.addView(body);
         AlertDialog.Builder builder=new AlertDialog.Builder(ui).setTitle("Smart hunt").setView(scroll)
             .setPositiveButton(active?"Apply":"Start hunt",null).setNegativeButton("Cancel",null);
@@ -124,6 +121,21 @@ final class HuntDialog {
             refresh();
         });
         NearbyDetails.track(children,dialog);dialog.show();
+    }
+
+    /** Restarting resets the measured catch and Stardust window, so ask before doing it. */
+    private void confirmRestart(){
+        if(!sameProfile()){dialog.dismiss();return;}
+        AlertDialog confirm=new AlertDialog.Builder(ui).setTitle("Restart goal window?")
+            .setMessage("Start a fresh catch and Stardust measurement window from now? Your saved rules stay; Cancel keeps the current window and its counts.")
+            .setNegativeButton("Cancel",null)
+            .setPositiveButton("Restart",(d,w)->{
+                if(!sameProfile()){dialog.dismiss();return;}
+                feeds.restartHunt();refresh();message("Goal window restarted from now.");
+            }).create();
+        NearbyDetails.track(children,confirm);
+        confirm.setOnShowListener(d->MapTheme.styleButtons(confirm));
+        confirm.show();
     }
 
     private boolean sameProfile(){return Objects.equals(profile,AccountProfiles.currentId());}

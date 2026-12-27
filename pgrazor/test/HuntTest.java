@@ -189,6 +189,9 @@ public final class HuntTest {
         SavedWindow unknownRestart=new SavedWindow(-1,1000);
         Hunt.Window knownRestart=Hunt.Window.restart(unknownRestart,60000);
         check(knownRestart.rules==ALL&&unknownRestart.rules==ALL&&unknownRestart.started==60000&&unknownRestart.saves==1,"restart window drops unknown rule flags");
+        SavedWindow cancelled=new SavedWindow(MISSING|SHINY,2000);
+        Hunt.Window unchanged=Hunt.Window.restore(cancelled,30000);
+        check(unchanged.rules==(MISSING|SHINY)&&unchanged.startedAt==2000&&cancelled.rules==(MISSING|SHINY)&&cancelled.started==2000&&cancelled.saves==0,"cancelled restart keeps the saved window untouched");
         long windowStart=Instant.parse("2026-12-25T09:02:00Z").toEpochMilli();
         TimeZone kolkata=TimeZone.getTimeZone("Asia/Kolkata");
         check(Hunt.windowStartLine(windowStart,windowStart+60000,true,kolkata,Locale.US).equals("Goal window started Fri, Dec 25 · 14:32 (local time) · 1m elapsed."),"window start formats local 24-hour time");

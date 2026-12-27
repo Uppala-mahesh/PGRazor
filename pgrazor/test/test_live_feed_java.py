@@ -114,14 +114,33 @@ class LiveFeedJavaTests(unittest.TestCase):
         self.assertIn('huntStartedAt=window.startedAt', feeds)
         dialog = source('HuntDialog.java')
         self.assertIn('button("Restart window")', dialog)
-        self.assertIn('feeds.restartHunt();refresh();', dialog)
-        self.assertIn('Restart window starts a fresh window from now', dialog)
+        self.assertIn('feeds.restartHunt();refresh();message("Goal window restarted from now.");', dialog)
+        self.assertIn('Restart window asks first, then starts a fresh window from now', dialog)
         hunt_test = (ROOT / 'test/HuntTest.java').read_text(encoding='utf-8')
         self.assertIn('restart window keeps saved rules and begins now', hunt_test)
         self.assertIn('restarted window start persists across restore', hunt_test)
         self.assertIn('restart window stays off without saved rules', hunt_test)
         guide = (ROOT.parent / 'website/src/featureGuides.js').read_text(encoding='utf-8')
-        self.assertIn('Restart window starts a fresh catch and Stardust measurement window from now', guide)
+        self.assertIn('Restart window asks for confirmation before starting a fresh catch and Stardust measurement window from now', guide)
+
+    def test_hunt_restart_window_requires_confirmation(self):
+        """Restart window asks before resetting the goal window; Cancel changes nothing."""
+        source = lambda name: (ROOT / 'src/dev/pgrazor' / name).read_text(encoding='utf-8')
+        dialog = source('HuntDialog.java')
+        self.assertIn('restart.setOnClickListener(v->confirmRestart());', dialog)
+        self.assertIn('AlertDialog confirm=new AlertDialog.Builder(ui).setTitle("Restart goal window?")', dialog)
+        self.assertIn('.setMessage("Start a fresh catch and Stardust measurement window from now? '
+                      'Your saved rules stay; Cancel keeps the current window and its counts.")', dialog)
+        self.assertIn('.setNegativeButton("Cancel",null)', dialog)
+        self.assertIn('.setPositiveButton("Restart",(d,w)->{', dialog)
+        self.assertIn('NearbyDetails.track(children,confirm);', dialog)
+        self.assertEqual(dialog.count('feeds.restartHunt()'), 1)
+        handler = dialog.split('private void confirmRestart()', 1)[1].split('private boolean sameProfile()', 1)[0]
+        self.assertIn('if(!sameProfile()){dialog.dismiss();return;}', handler)
+        self.assertIn('feeds.restartHunt();refresh();message("Goal window restarted from now.");', handler)
+        hunt_test = (ROOT / 'test/HuntTest.java').read_text(encoding='utf-8')
+        self.assertIn('cancelled restart keeps the saved window untouched', hunt_test)
+        self.assertIn('restart window keeps saved rules and begins now', hunt_test)
 
     def test_smart_hunt_storage_rules_wait_for_a_current_snapshot(self):
         """Nearby, details and Hunt dialogs must label or wait while the kept snapshot is previous."""
