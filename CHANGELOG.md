@@ -61,6 +61,7 @@
 - Fixed restoring menu backups containing Mini window. The draggable automation status now stays inside the visible screen when its size changes.
 ### New features
 
+- **Export owned Pokémon** includes the current Candy and Candy XL balances for each Pokémon’s family in `pokemon-dump.json`.
 - **iPlateau** joins Feeds with its World map and Hundo Monitor. Sign in with Discord to use the monitor’s 100% IV sightings in Shiny Sniper.
 - **Acrylic UI** adds optional translucent menus and dialogs in both themes. Quick Access can also show icons only. Thanks to @Archit-barge for [#118](https://github.com/jpitty03/PGRazor/pull/118).
 - **Keep Max Battle Pokémon** protects Max Battle catches and Pokémon with an unknown catch origin from auto-transfer. Turn it on under Pokémon & Transfer → Always keep. Thanks to @luisleineweber for [#140](https://github.com/jpitty03/PGRazor/pull/140).
