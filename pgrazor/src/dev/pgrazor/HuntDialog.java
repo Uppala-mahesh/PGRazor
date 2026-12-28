@@ -33,6 +33,7 @@ final class HuntDialog {
     private CheckBox focus;
     private EditText goalInput;
     private EditText dustInput;
+    private EditText dustMinutesInput;
     private TextView windowStatus;
     private TextView status;
     private Button browse;
@@ -111,7 +112,15 @@ final class HuntDialog {
         dustInput.setSingleLine(true);
         dustInput.setTextSize(15);
         body.addView(dustInput,-1,-2);
-        note("Counts measured Stardust earned since this hunt began; spending and net are shown separately. Closing Nearby keeps this window; Restart window asks first, then starts a fresh window from now while keeping your saved rules; End hunt resets it. Per-species bonus estimates are not counted toward the goal.");
+        dustMinutesInput=new EditText(ui);
+        int dustMinutes=feeds.dustMinutes();
+        if(dustMinutes>0)dustMinutesInput.setText(String.valueOf(dustMinutes));
+        dustMinutesInput.setHint("Minutes to reach it (0 = no time limit)");
+        dustMinutesInput.setInputType(InputType.TYPE_CLASS_NUMBER);
+        dustMinutesInput.setSingleLine(true);
+        dustMinutesInput.setTextSize(15);
+        body.addView(dustMinutesInput,-1,-2);
+        note("Counts measured Stardust earned since this hunt began; spending and net are shown separately. An optional time limit counts from this goal window’s saved start and is judged only from measured Stardust. Closing Nearby keeps this window; Restart window asks first, then starts a fresh window from now while keeping your saved rules; End hunt resets it. Per-species bonus estimates are not counted toward the goal.");
         ScrollView scroll=new ScrollView(ui);scroll.addView(body);
         AlertDialog.Builder builder=new AlertDialog.Builder(ui).setTitle("Smart hunt").setView(scroll)
             .setPositiveButton(active?"Apply":"Start hunt",null).setNegativeButton("Cancel",null);
@@ -165,11 +174,17 @@ final class HuntDialog {
                 String startLine=Hunt.windowStartLine(started,now,DateFormat.is24HourFormat(ui));
                 if(!startLine.isEmpty())window=startLine;
                 SessionStatsHistory.Change change=SessionStats.change(now-started);
-                String goal=change==null?"Catch and Stardust not measured yet (no session readings).":
-                    Hunt.goalLine(change.get(SessionStatsHistory.CAUGHT),change.get(SessionStatsHistory.SEEN),
+                String goal;
+                if(change==null)goal="Catch and Stardust not measured yet (no session readings).";
+                else{
+                    goal=Hunt.goalLine(change.get(SessionStatsHistory.CAUGHT),change.get(SessionStatsHistory.SEEN),
                         feeds.huntGoal(),change.coveredMs,now-started)
-                    +"\n"+Hunt.dustLine(change.get(SessionStatsHistory.DUST),change.get(SessionStatsHistory.DUST_SPENT),
-                        feeds.dustGoal(),change.coveredMs,now-started);
+                        +"\n"+Hunt.dustLine(change.get(SessionStatsHistory.DUST),change.get(SessionStatsHistory.DUST_SPENT),
+                            feeds.dustGoal(),change.coveredMs,now-started);
+                    String deadline=Hunt.dustDeadlineLine(change.get(SessionStatsHistory.DUST),feeds.dustGoal(),
+                        feeds.dustMinutes(),now-started,change.coveredMs,now-started);
+                    if(!deadline.isEmpty())goal+="\n"+deadline;
+                }
                 window=(window.isEmpty()?"":window+"\n")+goal;
             }
             windowStatus.setText(window.isEmpty()?"No goal window is running.":window);
@@ -195,6 +210,10 @@ final class HuntDialog {
         try{String text=dustInput==null?"":dustInput.getText().toString().trim();dustGoal=text.isEmpty()?0:Integer.parseInt(text);}
         catch(NumberFormatException invalid){message("Stardust goal must be a whole number.");return;}
         feeds.setDustGoal(dustGoal);
+        int dustMinutes=0;
+        try{String text=dustMinutesInput==null?"":dustMinutesInput.getText().toString().trim();dustMinutes=text.isEmpty()?0:Integer.parseInt(text);}
+        catch(NumberFormatException invalid){message("Stardust time limit must be a whole number.");return;}
+        feeds.setDustMinutes(dustMinutes);
         feeds.focus(focus.isChecked());feeds.hunt(mask);changed.run();dialog.dismiss();
     }
 

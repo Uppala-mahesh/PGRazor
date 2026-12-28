@@ -12,6 +12,8 @@
 
 - Smart Hunt's Restart window action asks for confirmation, then starts a fresh catch and Stardust goal window from now while keeping the saved rules; Cancel keeps the current window and its counts, and End hunt still clears the preset. The goal-window status and Restart window button sit in a dedicated Goal window section separate from Collection, and the catch and Stardust goal fields keep their hints showing when 0 (no goal).
 
+- Smart Hunt's optional Stardust goal can also have a time limit in minutes counted from the saved goal-window start. Goal window status shows the time left while it is running, or the measured Stardust earned once the limit passes, and stays labelled as the measured part only when measurement history is shorter. The limit is saved per profile and included in settings backups.
+
 - Smart Hunt now rejects storage reads containing fractional, text or overflowing IV and species values before they can change collection comparisons. A complete read holding only eggs, or ending with a tags-only chunk, is still accepted.
 
 - Smart Hunt storage reads and owned Pokémon exports stay with the active profile: switching profiles cancels an unfinished read or export, the new profile can start Read storage immediately, and late chunks from the previous profile are ignored without writing files.

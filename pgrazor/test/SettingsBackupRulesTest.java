@@ -229,6 +229,12 @@ public class SettingsBackupRulesTest {
         for(String[] bad:new String[][]{{"nearbySources","8"},{"nearbyShow","64"},{"nearbyMinIv","101"},{"nearbyOverlay","3"},{"nearbyOverlay","-1"},{"nearbyOverlayAlpha","101"},{"nearbyOverlayTap","3"},{"nearbyOverlayW1","4001"},{"nearbyOverlayH2","-1"}}){
             v=valid();v.getJSONObject("preferences").put("pgrazor-livefeed",new JSONObject().put(bad[0],Integer.parseInt(bad[1])));rejects(v);
         }
+        for(int minutes:new int[]{0,30,10080}){
+            v=valid();v.getJSONObject("preferences").put("pgrazor-livefeed",new JSONObject().put("nearbyDustGoal",5000).put("nearbyDustMinutes",minutes));SettingsBackupRules.validate(v);
+        }
+        for(Object bad:new Object[]{-1,10081,1.5,"30"}){
+            v=valid();v.getJSONObject("preferences").put("pgrazor-livefeed",new JSONObject().put("nearbyDustMinutes",bad));rejects(v);
+        }
         for(Object bad:new Object[]{"415,415","0","2001","1,25,-1",415}){
             v=valid();v.getJSONObject("preferences").put("pgrazor-livefeed",new JSONObject().put("nearbyTargets",bad));rejects(v);
         }
