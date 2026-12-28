@@ -804,7 +804,7 @@ final class SettingsPanel {
 
         LinearLayout tools = group(page, "Tools");
         launch(tools, "Mass Evolve", () -> BatchEvolutionSettings.show(activity));
-        launch(tools, "Smart hunt & collection", () -> NearbyDialog.show(activity,true));
+        launch(tools, "Nearby", () -> NearbyDialog.show(activity));
         launch(tools, "Export owned Pokemon", () -> PokemonDumpSettings.request(activity));
         bulkTransferSwitch = switchRow(tools, "Bulk transfer any Pokémon"); bulkTransferSwitch.setChecked(Control.bulkTransferSpecials());
         bulkTransferSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.bulkTransferSpecials())return; Control.setBulkTransferSpecials(checked); host.refresh(); });
@@ -1002,6 +1002,7 @@ final class SettingsPanel {
         caption(tasks, "Each task runs when you start it.");
         launch(tasks, "EZ Button Dailies", () -> EzDailiesDialog.show(activity));
         travel(tasks, "Shiny Sniper (Experimental)", () -> ShundoSniper.show(activity));
+        launch(tasks, "Smart Hunt", () -> {hide();HuntDialog.show(activity);});
         launch(tasks, "Shiny Scanner (Experimental)", () -> ShinyScanner.show(activity));
         travel(tasks, "Auto-Raid", () -> AutoRaidDialog.show(activity));
         travel(tasks, "Auto Rocket", () -> AutoRocketDialog.show(activity));

@@ -65,6 +65,12 @@ final class NearbyFeeds {
         alerts.clear();
         huntStartedAt=window.startedAt;
     }
+    /** Starts a fresh catch and Stardust goal window from now while keeping this profile's saved hunt rules. */
+    void restartHunt(){
+        Hunt.Window window=Hunt.Window.restart(huntStorage(),System.currentTimeMillis());
+        Control.nearbyHunt=window.rules;
+        huntStartedAt=window.startedAt;
+    }
     /** Restores this profile's saved preset and original goal-window start after Nearby closes or the profile returns. */
     private void restoreHunt(){
         Hunt.Window window=Hunt.Window.restore(huntStorage(),System.currentTimeMillis());
@@ -183,7 +189,7 @@ final class NearbyFeeds {
     void reloadTargets() {
         String id=AccountProfiles.currentId();
         if(!java.util.Objects.equals(huntProfile,id)){
-            huntProfile=id;lastSelection=null;
+            huntProfile=id;lastSelection=null;huntOnly=false;
             // Restore this profile's saved hunt preset and goal window instead of silently dropping either.
             restoreHunt();
         }else if(Control.nearbyHunt==0){
@@ -195,7 +201,9 @@ final class NearbyFeeds {
         try { value = prefs().getString(KEY_TARGETS, ""); }
         catch (ClassCastException damaged) { value = ""; }
         if (value.equals(lastSelection)) return;
+        boolean switched=lastSelection==null;
         loadTargets(value);
+        if(switched)selectHunt(huntTargets(),huntFocused());
         focus(false);
     }
 
@@ -206,6 +214,32 @@ final class NearbyFeeds {
         if (!Control.nearbyTargets.isEmpty())
             for (String id : Control.nearbyTargets.split(",")) targets.set(Integer.parseInt(id));
     }
+
+    private boolean huntOnly;
+    boolean huntOnly(){return huntOnly&&Control.nearbyHunt!=0;}
+    void toggleHunt(){huntOnly=!huntOnly();}
+    String huntTargets(){
+        try{return prefs().getString("huntSpecies",Control.nearbyTargets);}
+        catch(ClassCastException damaged){return "";}
+    }
+    boolean huntFocused(){
+        try{return prefs().getBoolean("huntFocused",!huntTargets().isEmpty());}
+        catch(ClassCastException damaged){return true;}
+    }
+    private final java.util.BitSet selection=new java.util.BitSet();
+    private boolean restrictHunt;
+    private void selectHunt(String value,boolean focused){
+        restrictHunt=focused;selection.clear();
+        if(focused)for(String token:value.split(",")){
+            try{int dex=Integer.parseInt(token);if(dex>0&&dex<=NearbyData.MAX_SPECIES)selection.set(dex);}
+            catch(NumberFormatException ignored){}
+        }
+    }
+    void saveHuntTargets(String value,boolean focused){
+        prefs().edit().putString("huntSpecies",value).putBoolean("huntFocused",focused).apply();
+        selectHunt(value,focused);
+    }
+    boolean huntSpecies(int dex){return !restrictHunt||dex>0&&selection.get(dex);}
 
     void saveTargets(String value) {
         loadTargets(value);
@@ -219,11 +253,11 @@ final class NearbyFeeds {
     boolean matches(int dex) { return !focused || dex > 0 && targets.get(dex); }
     boolean includes(NearbyItem item) {
         return (!focused||item.isPokemon()&&matches(item.dexId()))&&
-            Hunt.matches(Control.nearbyHunt,item,PokemonDumpSettings.inventory(),PokemonDumpSettings.snapshotStale());
+            (!huntOnly()||huntSpecies(item.dexId())&&Hunt.matches(Control.nearbyHunt,item,PokemonDumpSettings.inventory(),PokemonDumpSettings.snapshotStale()));
     }
     /** True while the active hunt's collection rules must wait for a current storage snapshot. */
     boolean storageStale() {
-        return Hunt.usesStorage(Control.nearbyHunt)&&PokemonDumpSettings.snapshotStale();
+        return huntOnly()&&Hunt.usesStorage(Control.nearbyHunt)&&PokemonDumpSettings.snapshotStale();
     }
     /** True when this item passes every other rule and only the previous storage snapshot blocks it. */
     boolean blockedByPreviousStorage(NearbyItem item) {
@@ -273,8 +307,14 @@ final class NearbyFeeds {
         }
     }
 
+    NearbyController.View huntView(boolean reports){
+        if(reports)tick();
+        else{Control.nearby.touch();observe();}
+        return view();
+    }
+
     private void observe() {
-        Control.nearby.observe(AccountProfiles.currentId(), Control.engine.latitude, Control.engine.longitude);
+        Control.nearby.observe(AccountProfiles.currentId(), Control.currentLatitude(), Control.currentLongitude());
         long next = Control.nearby.session();
         if (session == next) return;
         session = next;
@@ -296,8 +336,9 @@ final class NearbyFeeds {
     /** Nobody shows Nearby any more (the list closed and the overlay is off): stop at once instead of waiting for the lease. */
     void release() {
         if (overlay() != OVERLAY_OFF) return;
+        focused=false;huntOnly=false;
+        if(SmartHunt.running())return;
         suspendHunt();
-        focused = false;
         for (Feed f : feeds) f.stop();
         Control.nearby.close();
         lastTickAt = 0; view = null;
@@ -316,7 +357,7 @@ final class NearbyFeeds {
         List<NearbyData.NativeRow> natives = Control.nearby.nativeRows();
         // A fixture answer is made from the loaded rows, so it waits for them; a networked feed does not.
         if (!p.networked() && natives.isEmpty()) return;
-        double lat = Control.engine.latitude, lon = Control.engine.longitude;
+        double lat = Control.currentLatitude(), lon = Control.currentLongitude();
         if (!NearbyData.validPosition(lat, lon)) return;
         f.inFlight = true; f.nextAt = now + NearbyController.FETCH_INTERVAL_MS;
         final long token = Control.nearby.beginFetch();
@@ -356,7 +397,7 @@ final class NearbyFeeds {
         String places = Control.mapPoiSnapshot();
         if (!places.equals(gamePlacesJson)) { gamePlacesJson = places; gamePlaces = NearbyItem.parseGame(places); viewAt = 0; }
         if (view == null || view.session != Control.nearby.session() || viewAt == 0 || now - viewAt >= 500) {
-            view = Control.nearby.view(Control.engine.latitude, Control.engine.longitude, gamePlaces);
+            view = Control.nearby.view(Control.currentLatitude(), Control.currentLongitude(), gamePlaces);
             viewAt = now;
         }
         return view;
@@ -629,7 +670,7 @@ final class NearbyFeeds {
         if (!d.isEmpty()) sb.append(sb.length() > 0 ? " · " : "").append(d);
     }
     static String distanceTo(NearbyItem item) {
-        double meters = NearbyData.distanceMeters(Control.engine.latitude, Control.engine.longitude, item.lat, item.lon);
+        double meters = NearbyData.distanceMeters(Control.currentLatitude(), Control.currentLongitude(), item.lat, item.lon);
         return Double.isFinite(meters) ? distance(meters) : "";
     }
     static String distance(double meters) {

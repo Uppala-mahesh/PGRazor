@@ -242,6 +242,8 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Show EP overlay", "Show the buddy excitement status overlay.");
         put(DESCRIPTIONS, "Feeding priority", "Choose the berry order used by the buddy engine.");
         put(DESCRIPTIONS, "Reserve per berry", "Keep this many of each berry before feeding.");
+        put(DESCRIPTIONS, "Nearby", "Browse local Pokémon, gyms, raids and stops without starting a hunt.");
+        put(DESCRIPTIONS, "Smart Hunt", "Choose local catch rules, check your collection and track goals.");
         put(DESCRIPTIONS, "Shiny Sniper (Experimental)", "Teleport to spawns and catch the shiny ones.");
         put(DESCRIPTIONS, "Shiny Scanner (Experimental)", "Check nearby wild Pokémon for shinies without catching.");
         put(DESCRIPTIONS, "Daily Incense Session", "Walk a 15- or 30-minute incense session at 10.5 km/h.");
@@ -324,6 +326,7 @@ final class SettingsSearch {
         put(SYNONYMS, "Export / import settings", "backup restore settings");
         put(SYNONYMS, "Run log / export", "log txt diagnostics export");
         put(SYNONYMS, "Export owned Pokemon", "dump storage pvpoke csv json backup");
+        put(SYNONYMS, "Smart Hunt", "auto catch species storage collection missing shiny perfect zero iv stardust goals");
         put(SYNONYMS, "Shiny Scanner (Experimental)", "shiny scan scanner notification");
         put(SYNONYMS, "Shiny Sniper (Experimental)", "shiny sniper shundo teleport non-shiny zorua species background");
     }

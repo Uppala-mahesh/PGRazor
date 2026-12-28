@@ -399,6 +399,10 @@ public final class ShundoSniper {
      * PokéStops and gyms.
      */
     public static String config() {
+        if(!enabled&&SmartHunt.automatic()){
+            String hunt=SmartHunt.config();
+            if(hunt!=null)return hunt;
+        }
         synchronized (LOCK) {
             if (!enabled || target == null) return "S1|0|0|0|" + (enabled ? 1 : 0) + "|-1|0";
             int keep = catchAll ? minIv : -1, bg = backgroundsOnly ? 1 : 0;
@@ -481,6 +485,7 @@ public final class ShundoSniper {
     public static void publish(String detail) {
         try {
             JSONObject o = new JSONObject(detail);
+            if(SmartHunt.running()&&SmartHunt.publish(o))return;
             if ("blocked".equals(o.optString("phase"))) { blockedToast(o.optString("what")); return; }
             synchronized (LOCK) {
                 if (target == null || o.optLong("request") != request) return;

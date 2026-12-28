@@ -61,6 +61,8 @@ public final class AutomationPanel {
     private static final Task[] TASKS={
         new Task("Daily","auto-dailies.png",false,false,"EZ Button Dailies","Runs your daily tasks in one go",
             EzDailies::running,EzDailies::status,EzDailiesDialog::show),
+        new Task("Catching","auto-shiny-scan.png",true,false,"Smart Hunt","Check and catch local matches without travelling",
+            SmartHunt::running,SmartHunt::status,HuntDialog::show),
         new Task("Catching","auto-shundo.png",true,true,"Shiny Sniper","Experimental · teleports to spawns and catches the shiny ones",
             ShundoSniper::active,ShundoSniper::overlayStep,ShundoSniper::show,Display.DEDICATED),
         new Task("Catching","auto-shiny-scan.png",true,false,"Shiny Scanner","Experimental · checks wild Pokémon within 80 m for shinies",

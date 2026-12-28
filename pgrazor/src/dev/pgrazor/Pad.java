@@ -471,6 +471,7 @@ public final class Pad {
         }
     }
     private void refresh() {
+        if(!closed&&SmartHunt.running())SmartHunt.tick(activity);
         if(!closed)GymItineraryDialog.checkReminder(activity);
         refreshJoystickVisibility();
         applyMapScale();
@@ -751,6 +752,7 @@ public final class Pad {
     }
     public void close() {
         if (closed) return;
+        SmartHunt.stop();
         closed = true;if(stopRouteDialog!=null)stopRouteDialog.dismiss(); stick.release(false); Control.suspendForBackground();  // leaving the game ends any walk, as before
         handler.removeCallbacks(tick);
         if(quickMenu!=null){quickMenu.destroy();quickMenu=null;}
