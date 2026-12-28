@@ -33,6 +33,7 @@ final class HuntDialog {
     private CheckBox focus;
     private EditText goalInput;
     private EditText dustInput;
+    private TextView windowStatus;
     private TextView status;
     private Button browse;
     private AlertDialog dialog;
@@ -53,13 +54,15 @@ final class HuntDialog {
             ()->targets,value->targets=value,()->{focus.setChecked(!targets.isEmpty());targetLabel();},
             "All species",d->NearbyDetails.track(children,d)));
         targetLabel();
-        section("Collection");
-        status=SettingsUi.caption(ui,"");body.addView(status);
         if(active){
+            section("Goal window");
+            windowStatus=SettingsUi.caption(ui,"");body.addView(windowStatus);
             Button restart=button("Restart window");
             body.addView(restart,-1,-2);
             restart.setOnClickListener(v->confirmRestart());
         }
+        section("Collection");
+        status=SettingsUi.caption(ui,"");body.addView(status);
         LinearLayout buttons=new LinearLayout(ui);
         Button scan=button("Read storage");browse=button("View collection");
         buttons.addView(scan,new LinearLayout.LayoutParams(0,-2,1));
@@ -91,16 +94,18 @@ final class HuntDialog {
         note("Hunting runs while Nearby or its overlay is open. Search and sorting only change the list.");
         section("Catch goal");
         goalInput=new EditText(ui);
-        goalInput.setText(String.valueOf(feeds.huntGoal()));
+        int goal=feeds.huntGoal();
+        if(goal>0)goalInput.setText(String.valueOf(goal));
         goalInput.setHint("Catches to aim for (0 = no goal)");
         goalInput.setInputType(InputType.TYPE_CLASS_NUMBER);
         goalInput.setSingleLine(true);
         goalInput.setTextSize(15);
         body.addView(goalInput,-1,-2);
-        note("Counts only confirmed catches since this hunt began. The status above shows the saved window start in local time and elapsed time. Closing Nearby or applying rule changes keeps this window; Restart window asks first, then starts a fresh window from now while keeping your saved rules; End hunt resets it. Encounters are shown separately and never count toward the goal. Your hunt rules and goal are saved for this account profile.");
+        note("Counts only confirmed catches since this hunt began. The Goal window status above shows the saved window start in local time and elapsed time. Closing Nearby or applying rule changes keeps this window; Restart window asks first, then starts a fresh window from now while keeping your saved rules; End hunt resets it. Encounters are shown separately and never count toward the goal. Your hunt rules and goal are saved for this account profile.");
         section("Stardust goal");
         dustInput=new EditText(ui);
-        dustInput.setText(String.valueOf(feeds.dustGoal()));
+        int dustGoal=feeds.dustGoal();
+        if(dustGoal>0)dustInput.setText(String.valueOf(dustGoal));
         dustInput.setHint("Stardust to earn (0 = no goal)");
         dustInput.setInputType(InputType.TYPE_CLASS_NUMBER);
         dustInput.setSingleLine(true);
@@ -117,6 +122,7 @@ final class HuntDialog {
             dialog.getWindow().setBackgroundDrawable(SettingsUi.shape(ui,MapTheme.surface(),12,SettingsUi.border()));
             MapTheme.style(body);MapTheme.styleButtons(dialog);
             status.setTextColor(MapTheme.muted());
+            if(windowStatus!=null)windowStatus.setTextColor(MapTheme.muted());
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->start());
             refresh();
         });
@@ -150,20 +156,24 @@ final class HuntDialog {
             String snapshot=Hunt.snapshotLine(bag,stale,System.currentTimeMillis());
             message=(message.isEmpty()?"":message+"\n")+snapshot;
         }
-        long started=feeds.huntStartedAt();
-        if(started>0){
-            long now=System.currentTimeMillis();
-            String startLine=Hunt.windowStartLine(started,now,DateFormat.is24HourFormat(ui));
-            if(!startLine.isEmpty())message=(message.isEmpty()?"":message+"\n")+startLine;
-            SessionStatsHistory.Change change=SessionStats.change(now-started);
-            String goal=change==null?"Catch and Stardust not measured yet (no session readings).":
-                Hunt.goalLine(change.get(SessionStatsHistory.CAUGHT),change.get(SessionStatsHistory.SEEN),
-                    feeds.huntGoal(),change.coveredMs,now-started)
-                +"\n"+Hunt.dustLine(change.get(SessionStatsHistory.DUST),change.get(SessionStatsHistory.DUST_SPENT),
-                    feeds.dustGoal(),change.coveredMs,now-started);
-            message=(message.isEmpty()?"":message+"\n")+goal;
-        }
         status.setText(message.isEmpty()?"Storage hasn’t been read this session.":message);
+        if(windowStatus!=null){
+            long now=System.currentTimeMillis();
+            long started=feeds.huntStartedAt();
+            String window="";
+            if(started>0){
+                String startLine=Hunt.windowStartLine(started,now,DateFormat.is24HourFormat(ui));
+                if(!startLine.isEmpty())window=startLine;
+                SessionStatsHistory.Change change=SessionStats.change(now-started);
+                String goal=change==null?"Catch and Stardust not measured yet (no session readings).":
+                    Hunt.goalLine(change.get(SessionStatsHistory.CAUGHT),change.get(SessionStatsHistory.SEEN),
+                        feeds.huntGoal(),change.coveredMs,now-started)
+                    +"\n"+Hunt.dustLine(change.get(SessionStatsHistory.DUST),change.get(SessionStatsHistory.DUST_SPENT),
+                        feeds.dustGoal(),change.coveredMs,now-started);
+                window=(window.isEmpty()?"":window+"\n")+goal;
+            }
+            windowStatus.setText(window.isEmpty()?"No goal window is running.":window);
+        }
         handler.postDelayed(this::refresh,1000);
     }
 

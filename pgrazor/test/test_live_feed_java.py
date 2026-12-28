@@ -93,7 +93,10 @@ class LiveFeedJavaTests(unittest.TestCase):
         self.assertIn('Goal window started ', hunt)
         dialog = source('HuntDialog.java')
         self.assertIn('Hunt.windowStartLine(started,now,DateFormat.is24HourFormat(ui))', dialog)
-        self.assertIn('The status above shows the saved window start in local time and elapsed time.', dialog)
+        self.assertIn('The Goal window status above shows the saved window start in local time and elapsed time.', dialog)
+        self.assertIn('section("Goal window")', dialog)
+        self.assertIn('private TextView windowStatus;', dialog)
+        self.assertLess(dialog.index('section("Goal window")'), dialog.index('section("Collection")'))
         hunt_test = (ROOT / 'test/HuntTest.java').read_text(encoding='utf-8')
         self.assertIn('window start formats local 24-hour time', hunt_test)
         self.assertIn('window start formats local 12-hour time', hunt_test)
@@ -122,6 +125,16 @@ class LiveFeedJavaTests(unittest.TestCase):
         self.assertIn('restart window stays off without saved rules', hunt_test)
         guide = (ROOT.parent / 'website/src/featureGuides.js').read_text(encoding='utf-8')
         self.assertIn('Restart window asks for confirmation before starting a fresh catch and Stardust measurement window from now', guide)
+
+    def test_smart_hunt_goal_fields_show_hints_when_zero(self):
+        """Zero means no goal, so the catch and Stardust fields keep their hint instead of showing 0."""
+        dialog = (ROOT / 'src/dev/pgrazor/HuntDialog.java').read_text(encoding='utf-8')
+        self.assertIn('setHint("Catches to aim for (0 = no goal)")', dialog)
+        self.assertIn('setHint("Stardust to earn (0 = no goal)")', dialog)
+        self.assertIn('if(goal>0)goalInput.setText(String.valueOf(goal));', dialog)
+        self.assertIn('if(dustGoal>0)dustInput.setText(String.valueOf(dustGoal));', dialog)
+        self.assertNotIn('goalInput.setText(String.valueOf(feeds.huntGoal()));', dialog)
+        self.assertNotIn('dustInput.setText(String.valueOf(feeds.dustGoal()));', dialog)
 
     def test_hunt_restart_window_requires_confirmation(self):
         """Restart window asks before resetting the goal window; Cancel changes nothing."""
