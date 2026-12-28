@@ -472,6 +472,7 @@ public final class Pad {
     }
     private void refresh() {
         if(!closed&&SmartHunt.running())SmartHunt.tick(activity);
+        if(!closed)CommunityGyms.tick(activity);
         if(!closed)GymItineraryDialog.checkReminder(activity);
         refreshJoystickVisibility();
         applyMapScale();

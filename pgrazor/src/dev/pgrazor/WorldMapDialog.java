@@ -84,6 +84,14 @@ public final class WorldMapDialog {
     }
 
     private static AlertDialog showGuide(Activity activity,double lat,double lon,String title,SightingWalk plan,GpxRoute incoming) {
+        return showGuide(activity,lat,lon,title,plan,incoming,Collections.emptyList());
+    }
+
+    static AlertDialog showCommunity(Activity activity,CommunityGyms pin,List<CommunityGyms> pins){
+        return showGuide(activity,pin.gym.lat,pin.gym.lon,pin.title(System.currentTimeMillis()),null,null,pins);
+    }
+
+    private static AlertDialog showGuide(Activity activity,double lat,double lon,String title,SightingWalk plan,GpxRoute incoming,List<CommunityGyms> pins) {
         return show(activity, lat, lon, (x,y) -> {
             if (!ready(activity)) return false;
             Control.teleport(x,y); return true;
@@ -98,7 +106,7 @@ public final class WorldMapDialog {
                 return true;
             }
             catch (IllegalArgumentException e) { Toast.makeText(activity,e.getMessage(),Toast.LENGTH_SHORT).show(); return false; }
-        }, incoming, title, plan);
+        }, incoming, title, plan,pins);
     }
 
     private static void releaseJoystick(Activity activity){
@@ -114,6 +122,11 @@ public final class WorldMapDialog {
 
     private static AlertDialog show(Activity activity,double latitude,double longitude,DestinationListener listener,
                                     DestinationListener walk,RouteListener route,GpxRoute incoming,String pinTitle,SightingWalk plan) {
+        return show(activity,latitude,longitude,listener,walk,route,incoming,pinTitle,plan,Collections.emptyList());
+    }
+
+    private static AlertDialog show(Activity activity,double latitude,double longitude,DestinationListener listener,
+                                    DestinationListener walk,RouteListener route,GpxRoute incoming,String pinTitle,SightingWalk plan,List<CommunityGyms> pins) {
         if (!Double.isFinite(latitude) || !Double.isFinite(longitude) || latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180)
             throw new IllegalArgumentException("Invalid map coordinates");
         Context ui = MapTheme.wrap(activity);
@@ -122,6 +135,7 @@ public final class WorldMapDialog {
         selected.setMaxLines(3);
         selected.setEllipsize(android.text.TextUtils.TruncateAt.END);
         MapView map = new MapView(activity, latitude, longitude, selected, status);
+        map.community.addAll(pins);
         layout.addView(map, new FrameLayout.LayoutParams(-1, -1));
 
         LinearLayout bar = panel(ui, false);
@@ -265,7 +279,7 @@ public final class WorldMapDialog {
         dialog.setOnShowListener(d -> {
             MapTheme.fullScreen(dialog);
             MapTheme.style(layout);
-            if (pinTitle != null) map.select(latitude,longitude,pinTitle,16);
+            if (pinTitle != null) map.select(latitude,longitude,pinTitle,pins.isEmpty()?16:14);
             else if (routes == null) map.select(latitude,longitude);
             if (routes != null) {
                 if(incoming==null&&!Control.locationKnown())map.worldView();
@@ -808,6 +822,7 @@ public final class WorldMapDialog {
         private int[] routeLabels;
         private volatile boolean closed;
         private double centerX, centerY, latitude, longitude;
+        private final List<CommunityGyms> community=new ArrayList<>();
         private int zoom = 14;
         private double zoomScale=1;
         private final ScaleGestureDetector pinch;
@@ -817,6 +832,16 @@ public final class WorldMapDialog {
             double lastLat, lastLon;
             public void run() {
                 if(closed) return;
+                if(!community.isEmpty()){
+                    long now=System.currentTimeMillis();
+                    for(int i=community.size()-1;i>=0;i--){
+                        GymBattleRequest g=community.get(i).gym;
+                        if(g.expires>now)continue;
+                        community.remove(i);
+                        if(hasSelection&&latitude==g.lat&&longitude==g.lon){placeName=null;updateSelection(false);}
+                        invalidate();
+                    }
+                }
                 double lat=Control.currentLatitude(), lon=Control.currentLongitude();
                 if (Double.compare(lastLat,lat)!=0 || Double.compare(lastLon,lon)!=0) {
                     lastLat=lat; lastLon=lon;
@@ -1092,6 +1117,18 @@ public final class WorldMapDialog {
             if (!detailed) drawCoordinates(canvas);
             drawGrid(canvas);
             poiLayer.draw(canvas);
+            if(!community.isEmpty()){
+                long now=System.currentTimeMillis();
+                float r=dp(getContext(),8);
+                paint.setStyle(Paint.Style.FILL);
+                for(CommunityGyms pin:community){
+                    if(pin.gym.expires<=now)continue;
+                    float x=projectX(pin.gym.lon),y=projectY(pin.gym.lat);
+                    paint.setColor(Color.WHITE);canvas.drawCircle(x,y,r*1.25f,paint);
+                    paint.setColor(CommunityGyms.COLORS[pin.team]);canvas.drawCircle(x,y,r,paint);
+                    if(pin.mature(now)){paint.setColor(Color.WHITE);canvas.drawCircle(x,y,r/2,paint);}
+                }
+            }
             drawRoute(canvas,false);
             float markerX = (float)(getWidth() / 2.0 + MapProjection.deltaX(MapProjection.x(longitude), centerX) * world());
             float markerY = (float)(getHeight() / 2.0 + (MapProjection.y(latitude) - centerY) * world());
@@ -1309,6 +1346,17 @@ public final class WorldMapDialog {
                         centerY + (event.getY()-getHeight()/2.0)/world(), zoom != 0);
                     if (!dragged && !multiTouch) {
                         // A tap selects the marker. Movement still requires an explicit action.
+                        CommunityGyms nearest=null;
+                        double best=dp(getContext(),20);
+                        for(CommunityGyms pin:community){
+                            double distance=Math.hypot(projectX(pin.gym.lon)-event.getX(),projectY(pin.gym.lat)-event.getY());
+                            if(distance<best&&pin.gym.expires>System.currentTimeMillis()){best=distance;nearest=pin;}
+                        }
+                        if(nearest!=null){
+                            performClick();
+                            select(nearest.gym.lat,nearest.gym.lon,nearest.title(System.currentTimeMillis()),Math.max(zoom,14));
+                            getParent().requestDisallowInterceptTouchEvent(false);return true;
+                        }
                         List<JSONObject> hits = poiLayer.hasLayers() ? poiLayer.hits(event.getX(), event.getY()) : Collections.<JSONObject>emptyList();
                         if (!hits.isEmpty()) {
                             performClick();

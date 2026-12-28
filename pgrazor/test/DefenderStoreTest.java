@@ -103,6 +103,22 @@ public final class DefenderStoreTest {
             GymBattleRequest received=GymBattleRequest.parse("Please battle this gym\n"+request.code(),now);
             JSONObject shared=received.json();
             requestLifecycle(request,now);
+            JSONObject publication=request.share(GymBattleRequest.TTL,true,GymBattleRequest.newCancellation())
+                .json().put("team","Valor");
+            assert !publication.has("gym")&&!publication.has("id")&&!publication.has("confirmed");
+            CommunityGyms pin=new CommunityGyms(publication,now);
+            assert pin.team==2&&pin.mature(now);
+            publication.put("at",now-500*60000L);
+            pin=new CommunityGyms(publication,now);
+            assert !pin.mature(now-1)&&pin.mature(now);
+            assert !new CommunityGyms(publication.put("at",0),now).mature(now);
+            try{new CommunityGyms(publication,now+GymBattleRequest.TTL);throw new AssertionError("expired pin");}
+            catch(IllegalArgumentException expected){}
+            try{new CommunityGyms(publication.put("team",""),now);throw new AssertionError("unknown team");}
+            catch(IllegalArgumentException expected){}
+            assert CommunityGyms.matches(placed,store.rows().optJSONObject(id));
+            assert !CommunityGyms.matches(placed,null);
+            assert !CommunityGyms.matches(placed,new JSONObject(placed.toString()).put("at",at+1));
             try{
                 GymBattleRequest.create(new JSONObject(placed.toString()).put("species",25.5),at-1,now);
                 throw new AssertionError("fractional species accepted");

@@ -59,7 +59,7 @@ final class DefenderStore {
         if(seen<=0||seen>now||now-seen>120_000L)throw new IllegalArgumentException("Refresh defenders before sharing.");
         return GymBattleRequest.create(row,install,seen);
     }
-    static Scan start(Context c){return open(c).new Scan(knownGyms());}
+    static Scan start(Context c){Scan scan=open(c).new Scan(knownGyms());scan.context=c.getApplicationContext();return scan;}
     static void placed(Context c,JSONObject data){
         if(c==null)return;
         try{open(c).recordPlacement(data,enrich(data,knownGyms()));}
@@ -85,6 +85,7 @@ final class DefenderStore {
     }
 
     final class Scan {
+        private Context context;
         private final JSONObject before=saved,rows=new JSONObject();
         private final Map<String,NearbyItem.Fort> gyms;
         private int count=-1;
@@ -115,6 +116,7 @@ final class DefenderStore {
                 try{
                     if(!rows.toString().equals(before.toString()))persist(rows);
                     lastInventory=System.currentTimeMillis();
+                    if(context!=null)CommunityGyms.reconcile(context,saved);
                     return true;
                 }catch(IOException e){return false;}
             }
