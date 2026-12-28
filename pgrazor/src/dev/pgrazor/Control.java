@@ -38,9 +38,12 @@ public final class Control {
     public static void accountLogoutFailed(){AccountProfiles.logoutFailed();}
     public static void accountSignInResetComplete(){AccountProfiles.signInResetComplete();}
     public static void accountSessionSaved(){AccountProfiles.sessionSaved();}
+    static Pad panelFor(Activity owner){return pad!=null && pad.activity==owner?pad:null;}
     static Activity accountActivity(){return pad==null?null:pad.activity;}
     static final WalkRecorder recorder=new WalkRecorder();
     static void quiesceAccounts() throws IOException {
+        nearbyHunt=0;
+        PokemonDumpSettings.reset();
         recorder.clear();
         TrainerTeam.reset();
         EzDailies.accountChanged();
@@ -87,6 +90,7 @@ public final class Control {
     // "nearby" events, which are not logged.
     static final int NEARBY_TARGET_LIMIT=2000;
     static String nearbyTargets="";
+    static volatile int nearbyHunt=0;
     static void setNearbyTargets(String value){
         boolean[] damaged={false};
         String ids=normalizeKeepSpecies(value,damaged);
@@ -103,6 +107,9 @@ public final class Control {
     private static final GameRoutesController gameRoutes = new GameRoutesController(
         engine, SystemClock::elapsedRealtime, System::currentTimeMillis, Control::mateoEnabled);
     private static volatile boolean gameRoutesPlanning;
+    private static volatile long gameRoutesRunStartedAt;
+    private static volatile boolean gameRoutesWasRunning;
+    private static volatile long gpxLoopStartedAt;
     private static String gameRoutesLastStatus="";
     private static volatile String gameRoutesReadiness="Waiting for Route support";
     public static void setGameRoutesPlanning(boolean open) { gameRoutesPlanning=open; gameRoutes.setPlanning(open); }
@@ -124,12 +131,46 @@ public final class Control {
     public static void startGameRoutes(int count) {
         if(!hostLive()||!canEnable())throw new IllegalArgumentException("Location adapter is not ready");
         gameRoutes.start(count); saveState();
+        if(gameRoutes.running()){gameRoutesRunStartedAt=System.currentTimeMillis();gameRoutesWasRunning=true;}
     }
     public static void stopGameRoutes() { gameRoutes.stop("Stopped"); saveState(); }
     public static void tickGameRoutes() {
         gameRoutes.tick(hostLive()&&canEnable());
         String status=gameRoutes.status();
         if(!status.equals(gameRoutesLastStatus)){gameRoutesLastStatus=status;event("game-routes",status);}
+        updateRouteHistory(false);
+    }
+    private static synchronized void updateRouteHistory(boolean background) {
+        boolean runningNow=!background&&gameRoutes.running();
+        if(gameRoutesWasRunning&&!runningNow){
+            // The run has ended (completed, stopped or halted): keep its measured performance, complete or not.
+            long now=System.currentTimeMillis();
+            boolean complete=gameRoutes.completions()>=gameRoutes.maxCompletions()&&gameRoutes.maxCompletions()>0;
+            SessionStatsHistory.Change change=gameRoutesRunStartedAt>0?SessionStats.during(gameRoutesRunStartedAt,now):null;
+            RoutePerformanceStore.record(RoutePerformance.make(gameRoutesRunStartedAt,now,complete,gameRoutes.completions(),RoutePerformance.MODE_ROUTE,change));
+            gameRoutesWasRunning=false; gameRoutesRunStartedAt=0;
+        }else if(!gameRoutesWasRunning&&runningNow){
+            gameRoutesRunStartedAt=System.currentTimeMillis(); gameRoutesWasRunning=true;
+        }
+        if(gpxLoopStartedAt>0){
+            MotionEngine.RouteProgress progress=engine.routeProgress();
+            if(background||!progress.active||!progress.looping)finishGpxLoop(System.currentTimeMillis());
+        }
+    }
+    /** Stamps a user/GPX loop so its measured performance is kept when it stops; a new loop first ends the old one. */
+    private static void stampGpxLoop(boolean loop,double[][] waypoints) {
+        if(!loop||waypoints==null||waypoints.length<=1)return;
+        long now=System.currentTimeMillis();
+        if(gpxLoopStartedAt>0)finishGpxLoop(now);
+        gpxLoopStartedAt=now;
+    }
+    private static void finishGpxLoop(long now) {
+        long startedAt=gpxLoopStartedAt;
+        gpxLoopStartedAt=0;
+        if(startedAt<=0)return;
+        // A user/GPX loop has no game-confirmed completion, so it is kept as incomplete with 0 routes.
+        SessionStatsHistory.Change change=SessionStats.during(startedAt,now);
+        RoutePerformanceStore.record(RoutePerformance.make(startedAt,now,false,0,RoutePerformance.MODE_GPX_LOOP,change));
     }
     public static volatile String connection = "PREVIEW - game not connected";
     public static volatile long latitudeReads, longitudeReads;
@@ -293,7 +334,23 @@ public final class Control {
     /** A guard reason (cooldown pause/refusal), or the VGP+ auto off trigger's reason, is shown in place of a generic native status. */
     /** True while VGP+ is refused, paused or held for a reason the player needs to see. */
     public static boolean vgpStatusNeedsAttention(){return vgp.hasGuardReason()||(vgpEnabled&&!SmartCatchSettings.vgpHeldStatus().isEmpty());}
-    public static String vgpStatus(){String held=vgpEnabled?SmartCatchSettings.vgpHeldStatus(vgpOptions):"";return held.isEmpty()?vgp.status():held;}
+    public static String vgpStatus(){
+        String held=vgpEnabled?SmartCatchSettings.vgpHeldStatus(vgpOptions):"";
+        if(!held.isEmpty())return held;
+        String status=vgp.status();
+        if(vgpEnabled&&"Waiting for game readiness".equals(status)){
+            String reason=automationWait(false);
+            if(!reason.isEmpty())return reason;
+            if(!vgpReady)return "Waiting for Autopilot support.";
+            if(ShundoSniper.active())return "Paused for Shiny Sniper.";
+            if(AutoRaid.running())return "Paused for Auto Raid.";
+            if(AutoRocket.pausesVgp())return "Paused for Auto Rocket.";
+            if(AutoMax.pausesVgp())return "Paused for Auto Max.";
+            if(AutoGym.pausesVgp())return "Paused for Auto Gym.";
+            if(StampRally.pausesVgp())return "Paused for Stamp Rally.";
+        }
+        return status;
+    }
     /**
      * When the guard is armed, a live cooldown trips VGP off before the next request and it stays
      * off (no auto-resume). Driven by the vgpEnabled()/vgpAllowed() heartbeat; the Cooldown read
@@ -358,6 +415,19 @@ public final class Control {
     /** Auto Gym places defenders through Gym automation, only while no cooldown is running. */
     public static String gymAutomationConfig(){boolean deploy=AutoGym.deploys(),feed=AutoGym.feeds();return (deploy||feed)&&Cooldown.remaining()<=0?GymAutomationSettings.autoGymConfig(deploy,feed):GymAutomationSettings.config();}
     public static String buddyEmotionConfig(){return BuddyEmotionSettings.config();}
+    static String automationWait(){return automationWait(true);}
+    private static String automationWait(boolean requireActive){
+        if(preview)return "Controls preview only. Game features are unavailable.";
+        if(!foreground)return "Waiting for the game to resume.";
+        if(!backendReady)return "Waiting for the game adapter.";
+        if(!connected())return "Waiting for the adapter heartbeat.";
+        if(!AccountProfiles.allowed())return "Waiting for account verification.";
+        if(!locationKnown()||(requireActive&&!active()))return desiredEnabled?"Waiting for location controls.":"Waiting for a device location fix.";
+        if(!quickSummaryConfigured)return "Catch support was not configured for this build.";
+        if(!quickSummaryReady())return "Waiting for catch support.";
+        if(!itemTransferReady)return "Waiting for inventory.";
+        return "";
+    }
     public static boolean automationReady(){return hostLive()&&active()&&itemAccessAllowed();}
     /** For automations that walk or teleport: they need Location spoofing. */
     public static boolean travelReady(){return desiredEnabled&&automationReady();}
@@ -412,13 +482,14 @@ public final class Control {
         Cooldown.record(action);
     }
     private static volatile String berryPriority="";
-    private static volatile boolean encounterBerryEnabled,raidGoldenRazz=true;
+    private static volatile boolean encounterBerryEnabled,raidGoldenRazz;
     private static volatile boolean berryReady;
     /** Effective choice the native feeder reads: 0 (no feeding) whenever the overlay master is off. */
     public static int autoBerry(){return encounterBerryEnabled?autoBerrySelected():0;}
     /** Raw user selection shown in the overlay; retained while the master is off so it can be re-enabled. */
     public static int autoBerrySelected(){int[] ids=BerryPriority.parse(berryPriority);for(int id:ids)if(berryCount(id)>0)return id;return ids.length==0?0:ids[0];}
     public static String berryPriority(){return berryPriority;}
+    // Transport string slot 2 appends the optional raid policy only to a nonempty berry list.
     public static String effectiveBerryPriority(){
         String order=berryPriority;
         if(!encounterBerryEnabled||order.isEmpty())return "";
@@ -1238,6 +1309,12 @@ public final class Control {
         if (text == null || text.length() == 0) text = "Camera diagnostic ready";
         cameraDiagnosticStatus = text.length() > 320 ? text.substring(0, 320) : text;
     }
+    static String locationUnavailable(){
+        if(!desiredEnabled)return NEEDS_SPOOFING;
+        if(!connected())return "Location connection interrupted. Waiting for the adapter.";
+        if(!foreground)return "Return to the game before starting travel.";
+        return "Location adapter is starting. Try again once connected.";
+    }
     public static boolean canEnable() { return desiredEnabled && connected() && (preview || backendReady); }
     public static void connect() {
         engine.pause();
@@ -1319,17 +1396,24 @@ public final class Control {
     }
     /** Opens the attached overlay's settings panel; the standalone preview shortcut uses this. */
     static void openSettings() { if (pad != null) pad.openSettings(); }
-    static Pad panelFor(Activity owner) { return pad != null && pad.activity == owner ? pad : null; }
     /** Both Automation entry points and the on-map card use the foreground panel's window. */
     static void openSniper(Activity owner) {
         Pad panel = panelFor(owner);
         if (panel != null) panel.openSniper();
     }
+    static boolean panelHost(Class<?> type) {
+        for(Class<?> c=type;c!=null;c=c.getSuperclass()){
+            String name=c.getName();
+            if(name.equals("dev.pgrazor.PreviewActivity") ||
+               name.equals("com.nianticproject.holoholo.libholoholo.unity.UnityMainActivity"))return true;
+        }
+        return false;
+    }
     public static void attach(Activity activity) {
-        if (activity instanceof LogActivity || activity instanceof GoogleAuthActivity) return;
+        if (!panelHost(activity.getClass())) return;
         if (activity.isFinishing() || activity.isDestroyed()) return;
         if (pad != null && pad.activity == activity) return;
-        if (pad != null) pad.close();
+        if (pad != null) { pad.close(); pad=null; }
         foreground = true;
         restoreRuntime("foreground");
         try { pad = new Pad(activity); event("panel-ready", activity.getClass().getName()); }
@@ -1381,6 +1465,7 @@ public final class Control {
     public static void walkRoute(double[][] waypoints, boolean loop) {
         gameRoutes.stop("Another route started");
         engine.walkRoute(waypoints, loop);
+        stampGpxLoop(loop,waypoints);
         if (!foreground || !canEnable()) engine.pause();
         saveState();
     }
@@ -1391,7 +1476,7 @@ public final class Control {
         if(!foreground||!canEnable())throw new IllegalArgumentException("Location adapter is not ready");
         gameRoutes.stop("Autowalk started");
         if(roundTrip)engine.walkRoundTrip(waypoints);
-        else engine.walkUserRoute(waypoints,loop);
+        else{engine.walkUserRoute(waypoints,loop);stampGpxLoop(loop,waypoints);}
         saveState();
         event("autowalk-started","stops="+waypoints.length+" loop="+loop+" speed="+engine.speedKmh);
     }
@@ -1413,6 +1498,7 @@ public final class Control {
         recorder.finish("Recording ended when the app left the foreground.");
         TrainerTeam.reset();
         gameRoutes.stop("App left foreground; check the active in-game Route before restarting");
+        updateRouteHistory(true);
         gameRoutesPlanning=false;gameRoutes.setPlanning(false);
         requestInteractionStop();
         OneShotAutomation.reset();
@@ -1521,6 +1607,7 @@ public final class Control {
     }
     private static volatile int[] quickMenuOrder=parseQuickMenuOrder("");
     public static int[] quickMenuOrder(){return quickMenuOrder.clone();}
+    static boolean matchesQuickMenuOrder(int[] shown){return java.util.Arrays.equals(shown,quickMenuOrder);}
     public static void setQuickMenuOrder(int[] order){quickMenuOrder=normalQuickMenuOrder(order);saveSettings();}
     /** Parses a saved order. Unknown or repeated IDs are dropped; missing ones (new entries) follow in default order. */
     static int[] parseQuickMenuOrder(String saved){
@@ -1700,8 +1787,8 @@ public final class Control {
                 berryPriority=BerryPriority.migrate(p.getProperty("berryPriority",legacyBerry==0?"":String.valueOf(legacyBerry)));
                 try{BerryPriority.parse(berryPriority);}catch(IllegalArgumentException invalid){berryPriority="";}
                 // Migration: installs that had an active berry keep the overlay enabled; otherwise it defaults off.
-                raidGoldenRazz=Boolean.parseBoolean(p.getProperty("raidGoldenRazz","true"));
                 encounterBerryEnabled=Boolean.parseBoolean(p.getProperty("encounterBerry",String.valueOf(!berryPriority.isEmpty())));
+                raidGoldenRazz=Boolean.parseBoolean(p.getProperty("raidGoldenRazz","false"));
                 try{battleOptions=Integer.parseInt(p.getProperty("battleOptions","0"));}catch(NumberFormatException ignored){battleOptions=0;}
                 if(battleOptions<0||battleOptions>1023)battleOptions=0;
                 gymRepeatEnabled=Boolean.parseBoolean(p.getProperty("gymRepeatEnabled","false"));
@@ -2002,6 +2089,7 @@ public final class Control {
     /** The current encounter's class (lowercased), for naming a hand-thrown catch's kind on the live map. */
     static String encounterClass(){return cooldownEncounter;}
     public static void event(String kind, String detail) {
+        if("gym-placement".equals(kind)||"gym-inventory".equals(kind)){OneShotAutomation.publish(kind,detail);return;}
         if("catch-record".equals(kind)){Cooldown.noteCatch(detail);LiveShare.recordCatchJson(detail);return;}  // not logged: one per catch, sent on only when sharing; Cooldown history shows the Pokémon
         if("encounter-record".equals(kind)){LiveShare.recordEncounterJson(detail);return;}  // not logged: wild/scanned encounters, sent only when sharing
         if("raid-lobby".equals(kind)){LiveShare.recordRaidLobby(detail);return;}  // not logged: Auto-Raid lobby size, sent only when sharing

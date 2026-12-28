@@ -86,7 +86,10 @@ final class NearbyDetails {
                         if (image != ficon.getTag()) { ficon.setImageBitmap(image); ficon.setTag(image); }
                         ficon.setVisibility(image == null ? View.GONE : View.VISIBLE);
                     } else ficon.setVisibility(View.GONE);
-                    String info = valid ? text(feeds, live, time) : "This result is no longer current. Return to Nearby for the latest sightings.";
+                    String info = valid ? text(feeds, live, time)
+                        : live != null && feeds.blockedByPreviousStorage(live)
+                            ? "Storage snapshot is previous, so storage rules can’t be checked. Open Hunt and tap Read storage, then try again."
+                            : "This result is no longer current. Return to Nearby for the latest sightings.";
                     if (!info.contentEquals(ftext.getText())) ftext.setText(info);
                     body.postDelayed(this, 1000);
                 }

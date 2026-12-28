@@ -216,6 +216,7 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Gym Slotter & Berry Feeder", "Place tagged defenders and feed gyms, nearby or remote.");
         put(DESCRIPTIONS, "Battle until defeated", "Repeat a gym battle until the gym is defeated.");
         put(DESCRIPTIONS, "Remote Gym Feeding", "Feed the gyms you defend once with surplus berries.");
+        put(DESCRIPTIONS, "My gym defenders", "Placement timers, estimated coins and battle requests for your gym defenders.");
         put(DESCRIPTIONS, "Auto-Raid", "Find and complete nearby raids.");
         put(DESCRIPTIONS, "Auto Rocket", "Walk to Team GO Rocket stops, battle and catch the shadow Pokémon.");
         put(DESCRIPTIONS, "Auto Max", "Go to Power Spots, join Max Battles of the chosen tiers, battle and catch the boss.");
@@ -223,6 +224,7 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "EZ Button Dailies", "Run your daily tasks in one go.");
         put(DESCRIPTIONS, "Trade", "Trade tagged Pokémon between your accounts.");
         put(DESCRIPTIONS, "PokéStop Tour", "Visit a GPX list of PokéStops to stamp or spin them.");
+        put(DESCRIPTIONS, "Daily Incense Session", "Walks a straight line while Daily Adventure Incense is active.");
         put(DESCRIPTIONS, "Auto quick attack", "Use fast attacks automatically in battles.");
         put(DESCRIPTIONS, "Auto charged attack", "Use charged attacks automatically in battles.");
         put(DESCRIPTIONS, "Auto Max attack", "Use Max attacks automatically in Dynamax battles.");

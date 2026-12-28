@@ -1648,6 +1648,7 @@ static void sync_from_transport(uint64_t tid) {
       snprintf(g_last_berry_prio_str, sizeof(g_last_berry_prio_str), "%s", prio_buf);
       uint32_t cnt = 0;
       int32_t ids[3] = {0, 0, 0};
+      // Slot 2 can end in ;raid=706. Only the fallback list belongs in the normal berry options.
       if (char *policy = strstr(prio_buf, ";raid=")) *policy = '\0';
       const char *p = prio_buf;
       while (*p && cnt < 3) {
@@ -3010,33 +3011,34 @@ static int api_stop(uint64_t proven_tid) {
       g_berries->update(nullptr, 0, 0, tid);
       pump_berry_events_and_resume(tid, 1);
     }
+    // These jobs tick independently of VGP and must also stop when it is unavailable.
+    pgr_gift_batch_stop();
+    pgr_friends_stop();
+    pgr_trade_stop();
+    pgr_dailies_stop();
+    pgr_research_stop();
+    pgr_route_gift_stop();
+    pgr_storage_iv_stop();
+    pgr_cutscene_skip_stop(tid);
+    pgr_rocket_swap_stop();
+    pgr_smart_battle_stop(tid);
+    pgr_catch_chance_stop();
+    pgr_auto_throw_stop();
+    pgr_remote_gym_stop(tid);
+    pgr_incense_guard_stop(tid);
+    pgr_gym_stop(tid);
+    pgr_evolution_stop(tid);
+    pgr_evolve_transfer_stop(tid);
+    pgr_heal_stop(tid);pgr_auto_boost_stop(tid);pgr_egg_preview_stop(tid);
+    pgr_shundo_stop(tid);
+    pgr_shiny_scan_stop(tid);
+    pgr_nearby_stop(tid);
+    pgr_battery_stop(tid);
+    pgr_conceal_username_stop(tid);
+    pgr_bulk_transfer_stop(tid);
+    pgr_hatch_transfer_stop(tid);
+    pgr_buddy_emotion_stop(tid);
     if (g_vgc && (g_active_caps & PGR_EH_CAP_VGP)) {
-      pgr_gift_batch_stop();
-      pgr_friends_stop();
-      pgr_trade_stop();
-      pgr_dailies_stop();
-      pgr_research_stop();
-      pgr_route_gift_stop();
-      pgr_storage_iv_stop();
-      pgr_cutscene_skip_stop(tid);
-      pgr_rocket_swap_stop();
-      pgr_smart_battle_stop(tid);
-      pgr_catch_chance_stop();
-  pgr_auto_throw_stop();
-      pgr_remote_gym_stop(tid);
-      pgr_incense_guard_stop(tid);
-      pgr_gym_stop(tid);
-      pgr_evolution_stop(tid);
-      pgr_evolve_transfer_stop(tid);
-      pgr_heal_stop(tid);pgr_auto_boost_stop(tid);pgr_egg_preview_stop(tid);
-      pgr_shundo_stop(tid);
-      pgr_shiny_scan_stop(tid);
-      pgr_nearby_stop(tid);
-      pgr_battery_stop(tid);
-      pgr_conceal_username_stop(tid);
-      pgr_bulk_transfer_stop(tid);
-      pgr_hatch_transfer_stop(tid);
-      pgr_buddy_emotion_stop(tid);
       g_vgc->stop(tid);
       notify_vgp_target(0, 0.0, 0.0, 0);
     }

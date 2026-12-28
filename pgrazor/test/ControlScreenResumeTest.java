@@ -18,7 +18,7 @@ public final class ControlScreenResumeTest {
         App app=new App();
         Control.begin(app);
         Application.ActivityLifecycleCallbacks lifecycle=app.callbacks;
-        Activity game=new Activity(),other=new Activity();
+        Activity game=new PreviewActivity(),other=new PreviewActivity();
         lifecycle.onActivityResumed(game);
         Pad initial=Pad.latest;
         Control.openSniper(other);

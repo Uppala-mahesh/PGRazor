@@ -11,6 +11,12 @@ final class AccountSessions {
     static boolean recover(Context context) throws IOException {return run(context,0);}
     static void switchPending(Context context) throws IOException {run(context,1);}
     static void cancelSwitch(Context context) throws IOException {run(context,2);}
+    static void clearHistory(Context context,String id)throws IOException{
+        for(String scope:new String[]{"pgrazor-encounter-history","pgrazor-route-performance","pgrazor-daily-cells"}){
+            if(!context.getSharedPreferences(scope,Context.MODE_PRIVATE).edit().remove(id).commit())
+                throw new IOException("Could not remove account history");
+        }
+    }
     static void deleteProfile(Context context,AccountProfileStore profiles,String id)throws IOException{
         File lockFile=new File(context.getNoBackupFilesDir(),"pgrazor-account-switch.lock");
         try(RandomAccessFile lock=new RandomAccessFile(lockFile,"rw");FileLock held=acquire(lock)){
@@ -18,6 +24,7 @@ final class AccountSessions {
             if(new File(context.getNoBackupFilesDir(),"pgrazor-account-sessions-v1/switch-journal.bin").exists())throw new IOException("Finish switching before deleting an account");
             new AccountSessionVault(context).delete(id);
             AccountProfileData.delete(profiles,context.getFilesDir(),new File(context.getApplicationInfo().dataDir,"shared_prefs"),id);
+            clearHistory(context,id);
             profiles.remove(id);
         }
     }

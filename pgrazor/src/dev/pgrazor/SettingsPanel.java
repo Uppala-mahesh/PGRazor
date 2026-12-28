@@ -837,6 +837,7 @@ final class SettingsPanel {
 
         LinearLayout tools = group(page, "Tools");
         launch(tools, "Mass Evolve", () -> BatchEvolutionSettings.show(activity));
+        launch(tools, "Smart hunt & collection", () -> NearbyDialog.show(activity,true));
         launch(tools, "Export owned Pokemon", () -> PokemonDumpSettings.request(activity));
         bulkTransferSwitch = switchRow(tools, "Bulk transfer any Pokémon"); bulkTransferSwitch.setChecked(Control.bulkTransferSpecials());
         bulkTransferSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.bulkTransferSpecials())return; Control.setBulkTransferSpecials(checked); host.refresh(); });
@@ -922,6 +923,7 @@ final class SettingsPanel {
         gymRepeatSwitch = switchRow(gymC, "Battle until defeated"); gymRepeatSwitch.setChecked(Control.gymRepeatSetting());
         gymRepeatSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.gymRepeatSetting())return; Control.setGymRepeatEnabled(checked); });
         caption(gymC, "After you start a gym battle, automatically starts the next full round from the same gym screen until defeated. Uses your attack settings and waits for Smart healing when set to After battle or Both. Turn off or leave manually to stop.");
+        launch(gymC, "My gym defenders", () -> DefenderPanel.show(activity));
         launch(gymC, "Remote Gym Feeding", () -> AutomationPanel.showRemoteFeed(activity));
 
         LinearLayout raidC = group(battleC, "Raids");
@@ -1047,7 +1049,9 @@ final class SettingsPanel {
         travel(tasks, "Auto Max", () -> AutoMaxDialog.show(activity));
         travel(tasks, "Auto Gym", () -> AutoGymDialog.show(activity));
         travel(tasks, "PokéStop Tour", () -> StampRallyDialog.show(activity));
+        travel(tasks, "Daily Incense Session", () -> AutomationPanel.showIncense(activity));
         launch(tasks, "Remote Gym Feeding", () -> AutomationPanel.showRemoteFeed(activity));
+        launch(tasks, "My gym defenders", () -> DefenderPanel.show(activity));
         launch(tasks, "Send & Open Gifts", () -> GiftBatchDialog.show(activity));
         launch(tasks, "Friends", () -> FriendsDialog.show(activity));
         launch(tasks, "Trade", () -> TradeDialog.show(activity));
@@ -1644,7 +1648,8 @@ final class SettingsPanel {
         else if (route.total>1 && route.visited==route.total) movement="ON  ·  route complete";
         set(homeStatus,!Control.desiredEnabled()?"Device location":movement);
         if(homeDot!=null)homeDot.setColor(telemetryColor());
-        set(state,Control.connection + "\n" + movement + "  ·  coordinate reads " + Control.latitudeReads + "/" + Control.longitudeReads);
+        String waiting=Control.automationWait();
+        set(state,Control.connection + "\n" + (waiting.isEmpty()?"Location, account and inventory ready":waiting) + "\n" + movement + "  ·  coordinate reads " + Control.latitudeReads + "/" + Control.longitudeReads);
         set(steeringStatus,Control.cameraSteeringConfigured() ? Control.cameraSteeringStatus() : "Joystick follows the camera");
     }
 

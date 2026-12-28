@@ -18,7 +18,12 @@ public class MapResilienceTest {
     }
 
     public static void main(String[] args) {
+        for(int code:new int[]{404,406,410})check(MapTileRetry.tryStandard(code),"missing retina variant");
+        for(int code:new int[]{200,302,401,403,429,500,503})check(!MapTileRetry.tryStandard(code),"no extra request for "+code);
         pin(" 35.71; −139.25 ",35.71,-139.25);
+        pin("https://www.google.com/maps/place/40.7128,-74.0060/@40.7128,-74.0100,17z",40.7128,-74.006);
+        pin("geo:0,0?z=12&q=35.7%2C139.4%28Park%29",35.7,139.4);
+        reject("geo:0,0?z=12&q=Berlin");
         pin("90 -180",90,-180);
         pin("geo:0,0?q=12.3%2C-45.6(Park)",12.3,-45.6);
         pin("geo:10,20;u=5",10,20);

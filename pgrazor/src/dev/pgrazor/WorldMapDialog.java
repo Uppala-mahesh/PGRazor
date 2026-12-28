@@ -120,10 +120,12 @@ public final class WorldMapDialog {
     static AlertDialog showGuide(Activity activity, NestCatalog.Report nest, SightingWalk plan) {
         if (nest != null) return showPin(activity,nest.lat,nest.lon,
             nest.place + " · " + NearbyFeeds.get(activity).speciesName(nest.dex));
+        releaseJoystick(activity);
         return showGuide(activity,Control.engine.latitude,Control.engine.longitude,null,plan,plan == null ? null : plan.route());
     }
 
     static AlertDialog showGpx(Activity activity, GpxRoute route) {
+        releaseJoystick(activity);
         return showGuide(activity,Control.engine.latitude,Control.engine.longitude,null,null,route);
     }
 
@@ -149,8 +151,13 @@ public final class WorldMapDialog {
         }, incoming, title, plan);
     }
 
+    private static void releaseJoystick(Activity activity){
+        Pad pad=Control.panelFor(activity);
+        if(pad!=null)pad.releaseMapJoystick();
+    }
+
     private static boolean ready(Activity activity) {
-        if (Control.canEnable()) return true;
+        if (Control.canEnable()) {releaseJoystick(activity);return true;}
         Toast.makeText(activity,"Location adapter is not ready.",Toast.LENGTH_SHORT).show();
         return false;
     }
@@ -334,7 +341,9 @@ public final class WorldMapDialog {
             Theme.style(layout);
             Theme.chrome(dialog);
             if (pinTitle != null) map.select(showLatitude,showLongitude,pinTitle,16);
+            else if (routes == null) map.select(showLatitude,showLongitude);
             if (routes != null) {
+                if(incoming==null&&!Control.locationKnown())map.worldView();
                 routes.attach(dialog, previous, incoming);
                 if(previous != null && routes.editing){
                     if(previous.savedRoutes != null) routes.savedRoutes.open(previous.savedRoutes);
@@ -398,8 +407,7 @@ public final class WorldMapDialog {
         LinearLayout copy = new LinearLayout(ui);
         list.addView(copy);
         action(copy, "Copy my location").setOnClickListener(v -> {
-            map.centerCurrentLocation();
-            CoordinateClipboard.copy(activity, Control.engine.latitude, Control.engine.longitude, "Your location copied");
+            map.locate(true);
             menu.dismiss();
         });
         Button copyPin = action(copy, "Copy pin");
@@ -911,8 +919,8 @@ public final class WorldMapDialog {
             double lastLat, lastLon;
             public void run() {
                 if(closed) return;
-                double lat=Control.engine.latitude, lon=Control.engine.longitude;
-                if (lastLat!=lat || lastLon!=lon) {
+                double lat=Control.currentLatitude(), lon=Control.currentLongitude();
+                if (Double.compare(lastLat,lat)!=0 || Double.compare(lastLon,lon)!=0) {
                     lastLat=lat; lastLon=lon;
                     invalidate();
                 }
@@ -1078,7 +1086,16 @@ public final class WorldMapDialog {
             centerX=MapProjection.x(lon);centerY=MapProjection.y(lat);
             updateSelection(false);viewportChanged();
         }
-        void centerCurrentLocation() { center(Control.engine.latitude, Control.engine.longitude); }
+        void centerCurrentLocation() { locate(false); }
+        void locate(boolean copy) {
+            double lat=Control.currentLatitude(),lon=Control.currentLongitude();
+            if(!Double.isFinite(lat)||!Double.isFinite(lon)){
+                Toast.makeText(getContext(),"Waiting for your location.",Toast.LENGTH_SHORT).show();
+                return;
+            }
+            center(lat,lon);
+            if(copy)CoordinateClipboard.copy((Activity)getContext(),lat,lon,"Your location copied");
+        }
         void centerSelection() { if (hasSelection) center(latitude,longitude); }
         private void center(double lat, double lon) {
             if(!Double.isFinite(lat)||!Double.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180)return;
@@ -1243,7 +1260,7 @@ public final class WorldMapDialog {
 
         /** Independent of the destination: selecting or searching never changes this position. */
         private void drawCurrentLocation(Canvas canvas) {
-            double lat=Control.engine.latitude,lon=Control.engine.longitude;
+            double lat=Control.currentLatitude(),lon=Control.currentLongitude();
             if(!Double.isFinite(lat)||!Double.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180)return;
             float x=projectX(lon),y=projectY(lat),radius=dp(getContext(),5);
             if(x < -radius*3 || x > getWidth()+radius*3 || y < -radius*3 || y > getHeight()+radius*3)return;

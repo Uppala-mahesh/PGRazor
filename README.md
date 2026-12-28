@@ -8,6 +8,10 @@ The settings panel is grouped into Play, Automation and App cards, with an insta
 
 <p align="center"><img src="website/public/images/main-menu.png" width="320" alt="PGRazor dark-theme main settings menu with feature sections and Discord footer"></p>
 
+## Fork phone test
+
+See the [phone test checklist](docs/releases/v0.3.25-phone.1.md). In **Feeds → Nearby → Hunt**, saved goals keep their original start time when Nearby reopens. Use **Read storage** after changing accounts or when the collection is marked stale. Collection filters wait for a current snapshot.
+
 ## Features and guides
 
 In unreleased builds, turn on **Keep Max Battle Pokémon** under **Auto Transfer → Always keep** to protect catches from Max Battles independently of raid catches. It also keeps new Pokémon when the game doesn’t say where they came from.
@@ -18,9 +22,9 @@ The feature list and how-to guides live on the website, so there is one place to
 - **[Feature guides](https://jpitty03.github.io/PGRazor/?guide=all)**: where each feature is in the app and how to use it.
 - **[Changelog](CHANGELOG.md)** and [release notes](https://github.com/jpitty03/PGRazor/releases): what each version added.
 
-**Unreleased** — [Record an in-game walk](docs/SHARED_ROUTES.md#record-a-walk) from Auto-walk. Mark stops as you go and save either the full path or just the marked stops as a GPX route.
+### Unreleased features
 
-With **Catching → Berries** on and a priority list selected, **Golden Razz first in raids** starts enabled for hand throws and Auto Throw. If you run out, your regular list still applies. Switch it off to use that list for raids too. Auto-Raid has separate berry controls.
+With catch berries enabled under **Catch & Collect → Berries** and a priority list selected, **Golden Razz first in raids** is optional and starts off. Turn it on to try Golden Razz first for hand throws and Auto Throw; if you run out, your regular list still applies. Auto-Raid has separate berry controls.
 **Unreleased** — Open **Quick Menu → Feeds → iPlateau** and sign in with Discord to browse the World map and Hundo Monitor. Once the monitor confirms access, you can enable **iPlateau (100% IV only)** under **Shiny Sniper → Sources**.
 
 **Unreleased:** In **Automation → Auto Gym → Gym list**, paste one `lat,lon[,name]` per line. Choose a gym to see the distance and estimated cooldown before walking or teleporting. Settings backups include gym coordinates.
@@ -32,6 +36,12 @@ With **Catching → Berries** on and a priority list selected, **Golden Razz fir
 **Unreleased:** **Rocket catches** — On the map or in Nearby, open a Team GO Rocket stop to see which shadow Pokémon you can catch from that grunt or leader, with possible shinies marked. The list comes from [LeekDuck](https://leekduck.com) through [ScrapedDuck](https://github.com/bigfoott/ScrapedDuck).
 
 **Unreleased:** **Overlay positions** — Use Overlay positions in Settings to move a panel back on screen or reset its placement.
+
+**Unreleased:** **Smart Hunt** compares Nearby sights with your storage. Open **Feeds → Nearby → Hunt**, tap **Read storage** to snapshot your Pokémon storage, and **View collection** to review owned species, counts, best IV, known traits and saved targets missing from storage. Goals and results stay per profile.
+
+**Unreleased:** **My gym defenders** — Open **Automation → My gym defenders** for placement timers, estimated coins on return and battle requests. **PokéStop Tour** can import stops from a Discord GPX attachment.
+
+**Unreleased:** **Quick Menu layout** — Tap the R button and switch between **Grid**, **List** and **Edit** directly from the menu. Edit hides or reorders shortcuts without changing their on/off state.
 
 ## Install
 

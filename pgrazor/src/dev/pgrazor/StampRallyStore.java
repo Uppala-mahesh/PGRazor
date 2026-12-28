@@ -277,7 +277,8 @@ public final class StampRallyStore {
                     out.write(bytes);
                     out.getFD().sync();
                 }
-                Files.move(tmp.toPath(),file.toPath(),StandardCopyOption.REPLACE_EXISTING);
+                try { Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING); }
+                catch (IOException e) { throw new IOException("Could not save tours.", e); }
             } finally { if (tmp.isFile()) tmp.delete(); }
         } catch (JSONException e) {
             throw new IOException("Could not save tours.", e);

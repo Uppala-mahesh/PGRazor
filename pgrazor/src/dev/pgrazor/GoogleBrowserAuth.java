@@ -84,6 +84,7 @@ public final class GoogleBrowserAuth {
         boolean codeConsumed;          // set once a redirect for this session is accepted
         String hostClass;
         boolean browserLeft;
+        int hostTransition;
         volatile String result;        // null while pending; the delivered-once JSON when ready
 
         Session(String requestId, String state, String nonce, String codeVerifier, long createdAt) {
@@ -251,15 +252,23 @@ public final class GoogleBrowserAuth {
     }
 
     public static synchronized void onHostPaused(Activity activity) {
-        if (current != null && activity.getClass().getName().equals(current.hostClass)) current.browserLeft = true;
+        if (current != null && activity.getClass().getName().equals(current.hostClass)) {
+            current.browserLeft = true;
+            current.hostTransition++;
+        }
     }
 
     public static synchronized void onHostResumed(Activity activity) {
         final Session session = current;
         if (session == null || !session.browserLeft || !activity.getClass().getName().equals(session.hostClass)) return;
+        session.browserLeft = false;
+        final int transition = ++session.hostTransition;
         new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
             synchronized (GoogleBrowserAuth.class) {
-                if (current == session && !session.codeConsumed && session.result == null) cancel(session.requestId);
+                if (current == session && session.hostTransition == transition && !session.codeConsumed && session.result == null) {
+                    Control.event("google-auth", "returned without callback");
+                    cancel(session.requestId);
+                }
             }
         }, 1000);
     }

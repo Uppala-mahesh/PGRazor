@@ -4,7 +4,7 @@
 
 - **Auto-walk → Record a walk** captures your in-game path. Mark stops as you go, then preview, save or export the whole walk or just those stops in either direction.
 
-- **Catching → Berries → Golden Razz first in raids** prioritizes Golden Razz on raid bosses for hand throws and Auto Throw, falling back to your usual list. The toggle starts on and requires catch berries and a selected priority. Auto-Raid retains its own berry choices.
+- **Catch & Collect → Berries → Golden Razz first in raids** prioritizes Golden Razz on raid bosses for hand throws and Auto Throw, falling back to your usual list. The toggle is optional and starts off; turn it on with catch berries and a selected priority. Auto-Raid retains its own berry choices.
 
 - **Auto-walk → Upcoming stops** shows names, cumulative distances and estimated arrival times for the rest of a walk. Save the remainder to your routes or export a one-way GPX including pending detours and the current lap finish. Walks started from saved tour drafts now support the same resume controls as World Map walks.
 
@@ -67,6 +67,10 @@
 - **Auto Rocket** lets you choose which Shadow Pokémon to catch. It skips unwanted leads and checks the reward before using a berry or throwing a ball. Thanks to @yijian0905 for [#120](https://github.com/jpitty03/PGRazor/pull/120).
 - **Map and Nearby** show possible Shadow Pokémon catches at Rocket stops with icons and names. A ✨ marks Pokémon that can be shiny, and the date shows when the lineup was last retrieved. Thanks to @luisleineweber for [#144](https://github.com/jpitty03/PGRazor/pull/144).
 
+- **Smart Hunt** compares Nearby feed sightings with your Pokémon storage. Tap **Read storage** to snapshot your collection, then **View collection** to review owned species, counts, best IV, known traits and saved targets missing from storage. Hunt goals and storage results stay per profile.
+- **My gym defenders** shows time in each gym, estimated coins on return and time to the next coin. Share battle requests with cancellation codes, and plan visits from pasted gym lists in Auto Gym. **Walk Routes** records completed runs and lets you confirm daily cells.
+- **Nearby** adds private encounter history, route performance summaries, feed-reported Kecleon alerts and saved Hunt goals. **PokéStop Tour** can import stops from a Discord GPX attachment.
+- **Quick Menu** switches between Grid and List without changing shortcut order; **Edit** hides or reorders shortcuts directly from the menu. Settings backups let you review changes before restoring.
 ### Improvements & fixes
 
 - More **PGRazor windows** now pick up where you left off after switching apps, including your scroll position, selections and unsaved edits.
@@ -80,6 +84,10 @@
 - Hold the **Autopilot** button to cycle between catching and spinning, catching only, and spinning only. Power Spot collection stays unchanged. Thanks to @7sarus for [#44](https://github.com/jpitty03/PGRazor/pull/44).
 - **Settings backups** now include saved GPX routes. Importing replaces routes with matching names and keeps your other routes. Thanks to @luisleineweber for [#139](https://github.com/jpitty03/PGRazor/pull/139).
 - The new [security policy](SECURITY.md) explains how to report vulnerabilities privately. Thanks to @HarryHicks for [#127](https://github.com/jpitty03/PGRazor/pull/127).
+
+- Smart Hunt goals and storage results stay scoped to the active profile. Collection rules wait for a refreshed snapshot after storage changes.
+- Restore destination actions for map results and release direction lock for walk previews. Handle date-line grid coverage and map links with separate pins and camera centers.
+- Use current location for Favorites, prevent repeated defender observations from counting twice and restrict route counters to in-session measurements.
 
 ## v0.3.30
 
@@ -206,6 +214,10 @@
 
 - Thanks to [@dhanush-c-c](https://github.com/dhanush-c-c) for smoother dialogs ([#50](https://github.com/jpitty03/PGRazor/pull/50)).
 - Thanks to [@Uppala-mahesh](https://github.com/Uppala-mahesh) for the Gym list ([#78](https://github.com/jpitty03/PGRazor/pull/78)).
+- Live map sharing starts off, including after upgrades. Turn it on to share your activity.
+- Nearby keeps the Hunt preset when you close the panel. End hunt clears it. Missing despawn times stay unknown.
+- Completed routes and confirmed encounters save as they arrive. Removing a profile also removes its history, gym data and feed preferences.
+- Auto Max stops if leaving a Power Spot takes too long.
 
 ## v0.3.25
 

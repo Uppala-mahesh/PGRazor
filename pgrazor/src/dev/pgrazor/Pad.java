@@ -13,6 +13,7 @@ import java.util.Locale;
 /** An in-activity panel: no root or system-overlay permission needed. */
 public final class Pad {
     final Activity activity;
+    void releaseMapJoystick(){stick.release(true);}
     private final FrameLayout parent;
     // Every on-screen overlay lives in this full-screen layer so "Hide overlay" can hide them all at once;
     // the three-finger watcher brings them back.
@@ -258,7 +259,7 @@ public final class Pad {
         nearbyOverlay=new NearbyOverlay(activity);FrameLayout.LayoutParams nearbyLayout=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.START);
         overlays.addView(nearbyOverlay,nearbyLayout);nearbyOverlay.setVisibility(View.GONE);nearbyDrag=OverlayDrag.attach(overlays,nearbyOverlay,"nearby");
         nearbyDrag.placeDefault=nearbyOverlay::placeDefault;
-        EncounterCounter.prepare(activity);SessionStats.prepare(activity);encounterBadge=text("",12,ink());encounterBadge.setPadding(dp(10),dp(6),dp(10),dp(6));encounterBadge.setSingleLine(true);encounterBadge.setBackground(rounded(surface(),10));
+        EncounterCounter.prepare(activity);SessionStats.prepare(activity);EncounterHistoryStore.prepare(activity);RoutePerformanceStore.prepare(activity);DailyCellsStore.prepare(activity);encounterBadge=text("",12,ink());encounterBadge.setPadding(dp(10),dp(6),dp(10),dp(6));encounterBadge.setSingleLine(true);encounterBadge.setBackground(rounded(surface(),10));
         FrameLayout.LayoutParams encounterLayout=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.RIGHT);encounterLayout.rightMargin=dp(12);encounterLayout.topMargin=dp(186);
         overlays.addView(encounterBadge,encounterLayout);encounterBadge.setVisibility(View.GONE);encounterDrag=OverlayDrag.attach(overlays,encounterBadge,"encounters");
         nonShinyMarks=new ShinyGate.Layer(activity);overlays.addView(nonShinyMarks,new FrameLayout.LayoutParams(-1,-1));
@@ -789,15 +790,17 @@ public final class Pad {
         if(quickMenu!=null)quickMenu.hide();
         stick.release(true);
         Control.event("map-open", "Browsing does not apply a destination; current walk=" + Control.engine.walking);
-        WorldMapDialog.show(worldMap,previous,activity, Control.engine.latitude, Control.engine.longitude, (lat, lon) -> {
-            if (!Control.canEnable()) { Toast.makeText(activity,"Location adapter is not ready",Toast.LENGTH_SHORT).show(); return false; }
+        double hereLat=Control.currentLatitude(),hereLon=Control.currentLongitude();
+        boolean known=Double.isFinite(hereLat)&&Double.isFinite(hereLon);
+        WorldMapDialog.show(worldMap,previous,activity, known?hereLat:0, known?hereLon:0, (lat, lon) -> {
+            if (!Control.canEnable()) { Toast.makeText(activity,Control.locationUnavailable(),Toast.LENGTH_SHORT).show(); return false; }
             try {
                 stick.release(); Control.teleport(lat, lon);
                 Control.event("map-teleport", String.format(Locale.US,"lat=%.7f lon=%.7f",lat,lon));
                 refresh(); return true;
             } catch (IllegalArgumentException error) { Toast.makeText(activity,"Select valid coordinates",Toast.LENGTH_SHORT).show(); return false; }
         }, (lat, lon) -> {
-            if (!Control.canEnable()) { Toast.makeText(activity,"Location adapter is not ready",Toast.LENGTH_SHORT).show(); return false; }
+            if (!Control.canEnable()) { Toast.makeText(activity,Control.locationUnavailable(),Toast.LENGTH_SHORT).show(); return false; }
             try {
                 stick.release(); Control.walkTo(lat, lon);
                 Control.event("walk-started", String.format(Locale.US,"targetLat=%.7f targetLon=%.7f speedKmh=%.2f",lat,lon,Control.engine.speedKmh));
@@ -805,7 +808,7 @@ public final class Pad {
                 refresh(); return true;
             } catch (IllegalArgumentException error) { Toast.makeText(activity,"Select valid coordinates",Toast.LENGTH_SHORT).show(); return false; }
         }, (waypoints, loop) -> {
-            if (!Control.canEnable()) { Toast.makeText(activity,"Location adapter is not ready",Toast.LENGTH_SHORT).show(); return false; }
+            if (!Control.canEnable()) { Toast.makeText(activity,Control.locationUnavailable(),Toast.LENGTH_SHORT).show(); return false; }
             try {
                 stick.release(true); Control.startAutoWalk(waypoints, loop);
                 MotionEngine.RouteProgress progress=Control.engine.routeProgress();
@@ -824,7 +827,7 @@ public final class Pad {
     }
     /** Shared quick teleport for the Favorites and Teleport modals; validates readiness. */
     private boolean quickTeleport(double latitude, double longitude) {
-        if (!Control.canEnable()) { Toast.makeText(activity,"Location adapter is not ready",Toast.LENGTH_SHORT).show(); return false; }
+        if (!Control.canEnable()) { Toast.makeText(activity,Control.locationUnavailable(),Toast.LENGTH_SHORT).show(); return false; }
         try {
             stick.release(); Control.teleport(latitude, longitude);
             Control.event("quick-teleport", String.format(Locale.US,"lat=%.7f lon=%.7f",latitude,longitude));
@@ -843,7 +846,7 @@ public final class Pad {
     private static String vgpModeLabel(int mode){return mode==1?"Pokémon only":mode==2?"PokéStops only":"Pokémon & PokéStops";}
     private void cycleVgpMode(){int mode=Control.cycleVgpMode();showStickBanner("Autopilot: "+vgpModeLabel(mode));refresh();}
     private boolean quickWalk(double latitude,double longitude) {
-        if(!Control.canEnable()){Toast.makeText(activity,"Location adapter is not ready",Toast.LENGTH_SHORT).show();return false;}
+        if(!Control.canEnable()){Toast.makeText(activity,Control.locationUnavailable(),Toast.LENGTH_SHORT).show();return false;}
         try {
             stick.release();Control.walkTo(latitude,longitude);
             Control.event("quick-walk",String.format(Locale.US,"lat=%.7f lon=%.7f",latitude,longitude));

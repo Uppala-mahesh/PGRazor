@@ -84,7 +84,8 @@ final class RouteDraftStore {
         File temp=File.createTempFile("draft",".tmp",dir);
         try{
             try(FileOutputStream out=new FileOutputStream(temp)){out.write(bytes);out.getFD().sync();}
-            Files.move(temp.toPath(),file.toPath(),StandardCopyOption.REPLACE_EXISTING);
+            try{Files.move(temp.toPath(),file.toPath(),StandardCopyOption.REPLACE_EXISTING);}
+            catch(IOException error){throw new IOException("Cannot save draft.",error);}
             previous=bytes;
         }finally{temp.delete();}
     }

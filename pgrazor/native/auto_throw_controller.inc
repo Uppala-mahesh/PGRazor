@@ -58,6 +58,7 @@ ManualThrowPermission throw_permission() {
     p.premium=tr->get_bool(41,&premium)==0 && premium==1;
     raw[n]=0;
     char order[64]{};uint32_t len=0;
+    // Slot 2 carries the fallback list followed by this optional manual-raid policy.
     constexpr char marker[]=";raid=706";
     if(!tr->get_string(2,order,sizeof(order),&len)&&len<sizeof(order)&&len>sizeof(marker)-1)
         p.raid_golden=std::memcmp(order+len-(sizeof(marker)-1),marker,sizeof(marker)-1)==0;

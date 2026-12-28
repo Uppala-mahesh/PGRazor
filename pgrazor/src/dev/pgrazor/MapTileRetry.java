@@ -12,6 +12,10 @@ final class MapTileRetry {
     }
     private final Map<String,Failure> failed = new HashMap<>();
 
+    static boolean tryStandard(int code) {
+        return code == 404 || code == 406 || code == 410;
+    }
+
     void fail(String key, long now, boolean temporary) {
         Failure state = failed.computeIfAbsent(key, k -> new Failure());
         state.until = temporary && state.attempts < DELAYS.length

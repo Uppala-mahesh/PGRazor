@@ -38,7 +38,6 @@ uint64_t bird=0,encounter=999;
 int expected_ball=0,berry_sent=0,berry_status=1,golden=1,razz=1,best=3;
 uint64_t pgr_incense_throw_id(uint64_t){return bird;}
 void pgr_incense_throw_finished(uint64_t,uint64_t id){assert(id&&bird==id);bird=0;}
-bool pgr_map_held_encounter(void*){return false;}
 std::string settings="C3|1|1|75|0|0|1|0",account="account";
 std::string json_quote(const std::string& s){return "\""+s+"\"";}
 int64_t clock_ms(){return now;}
@@ -111,13 +110,15 @@ int rocket_keeps=0,transfers=0,transfer_rc=1;
 int pgr_auto_rocket_keeps_catches(){return rocket_keeps;}
 int rocket_may_throw=1;
 int pgr_auto_rocket_may_throw(void* p){assert(p==&pokemon);return rocket_may_throw;}
+bool held_open=false;
+bool pgr_map_held_encounter(void* p){return held_open&&p==&pokemon;}
 void live_catch_record(void*,void*,const char* =nullptr){}
 #include "auto_throw_controller.inc"
 int map_real_transfer(void* r,uint64_t){assert(r==&response);++transfers;return transfer_rc;}
 std::string obj_class_name(void* o){return o==&pokemon?pokemon_class:o==&berry_response?"UseItemEncounterOutProto":"CatchPokemonOutProto";}
 void reset(){
  manual_throw=ManualThrowSession{};rocket_transfer_response.reset();recent_transfer_response.reset();assert(roots.empty());manual_throw.interaction=Root(&interaction);
- priority.clear();golden_stock=0;
+ priority.clear();golden_stock=0;held_open=false;
  rocket_keeps=transfers=0;transfer_rc=1;pokemon_class="WildMapPokemon";full_bread=false;
  bird=0;expected_ball=berry_sent=0;golden=razz=berry_status=1;best=3;
  fresh=foreground=coherent=ownership=ready=true;in_play=photo=false;selected=1;stock=10;active_berry=0;
@@ -129,6 +130,8 @@ void tick(bool raid=false){now+=1300;try{step_manual_throw(1,raid);}catch(const 
 }
 int main(){
  tr.sample=sample;tr.get_string=get_string;tr.get_bool=get_bool;tr.emit=emit;
+ reset();held_open=true;priority="705;raid=706";golden_stock=4;tick();tick();
+ assert(manual_throw.blocked&&!manual_throw.berry_item&&!attempts);
  for(int i=0;i<8;++i){
   reset();pokemon_class=i==2?"IncidentMapPokemon":i==3?"WildMapPokemon":i==4?"BreadMapPokemon":"RaidMapPokemon";
   settings="C6|0|0|75|705|0|1|0|0|0|0";selected=5;priority=i==5?"705":"705;raid=706";

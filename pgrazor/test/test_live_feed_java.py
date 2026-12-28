@@ -89,6 +89,73 @@ class LiveFeedJavaTests(unittest.TestCase):
         self.assertEqual(count('SettingsBackupRules.java'), count('Control.java'))
         self.assertEqual(len(ids) - 1, count('Control.java'))
 
+    def test_closing_nearby_keeps_saved_hunt_preset(self):
+        """release() may pause the live hunt, but must not overwrite the saved per-profile preset."""
+        source = lambda name: (ROOT / 'src/dev/pgrazor' / name).read_text(encoding='utf-8')
+        feeds = source('NearbyFeeds.java')
+        release = re.search(r'void release\(\)\s*\{(.*?)\n    \}', feeds, re.S).group(1)
+        suspend = re.search(r'void suspendHunt\(\)\s*\{(.*?)\n    \}', feeds, re.S).group(1)
+        self.assertNotIn('hunt(0)', release)
+        self.assertNotIn('prefs()', release)
+        self.assertIn('suspendHunt()', release)
+        self.assertIn('Control.nearbyHunt=0', suspend)
+        self.assertIn('alerts.clear()', suspend)
+        self.assertIn('huntStartedAt=0', suspend)
+        self.assertNotIn('KEY_HUNT', suspend)
+        self.assertNotIn('prefs()', suspend)
+        self.assertIn('void hunt(int rules)', feeds)
+        self.assertIn('prefs().edit().putInt(KEY_HUNT,rules).putLong(KEY_HUNT_STARTED,started).apply()', feeds)
+        self.assertIn('Hunt.Window.apply(huntStorage(),rules,active,huntStartedAt,System.currentTimeMillis())', feeds)
+        self.assertIn('Hunt.Window.restore(huntStorage(),System.currentTimeMillis())', feeds)
+        reload = re.search(r'void reloadTargets\(\)\s*\{(.*?)\n    \}', feeds, re.S).group(1)
+        self.assertEqual(reload.count('restoreHunt()'), 2)
+        self.assertNotIn('hunt(readInt(KEY_HUNT', reload)
+        hunt_test = (ROOT / 'test/HuntTest.java').read_text(encoding='utf-8')
+        self.assertIn('reopen keeps hunt window start', hunt_test)
+        self.assertIn('apply rules keeps hunt window start', hunt_test)
+        self.assertIn('future saved start falls back to now', hunt_test)
+        self.assertIn('preset without a saved start begins now', hunt_test)
+
+    def test_hunt_status_shows_saved_goal_window_start(self):
+        """Hunt status shows the saved goal-window start in local time, with restore tests and guide coverage."""
+        source = lambda name: (ROOT / 'src/dev/pgrazor' / name).read_text(encoding='utf-8')
+        hunt = source('Hunt.java')
+        self.assertIn('static String windowStartLine(long startedAt,long now,boolean use24Hour,TimeZone zone,Locale locale)', hunt)
+        self.assertIn('Goal window started ', hunt)
+        dialog = source('HuntDialog.java')
+        self.assertIn('Hunt.windowStartLine(started,now,DateFormat.is24HourFormat(ui))', dialog)
+        self.assertIn('The status above shows the saved window start in local time.', dialog)
+        hunt_test = (ROOT / 'test/HuntTest.java').read_text(encoding='utf-8')
+        self.assertIn('window start formats local 24-hour time', hunt_test)
+        self.assertIn('window start formats local 12-hour time', hunt_test)
+        self.assertIn('restored window start formats original saved time', hunt_test)
+        guide = (ROOT.parent / 'website/src/featureGuides.js').read_text(encoding='utf-8')
+        self.assertIn('Hunt status shows the saved window start in local time', guide)
+
+    def test_smart_hunt_storage_rules_wait_for_a_current_snapshot(self):
+        """Nearby, details and Hunt dialogs must label or wait while the kept snapshot is previous."""
+        source = lambda name: (ROOT / 'src/dev/pgrazor' / name).read_text(encoding='utf-8')
+        feeds = source('NearbyFeeds.java')
+        expect = self.assertIn
+        expect('Hunt.matches(Control.nearbyHunt,item,PokemonDumpSettings.inventory(),PokemonDumpSettings.snapshotStale())', feeds)
+        expect('Hunt.usesStorage(Control.nearbyHunt)&&PokemonDumpSettings.snapshotStale()', feeds)
+        expect('blockedByPreviousStorage', feeds)
+        dialog = source('NearbyDialog.java')
+        expect('" · Storage previous"', dialog)
+        expect('Storage snapshot is previous. Open Hunt and tap Read storage.', dialog)
+        details = source('NearbyDetails.java')
+        expect('blockedByPreviousStorage(live)', details)
+        expect('Storage snapshot is previous, so storage rules can', details)
+        hunt = source('HuntDialog.java')
+        expect('PokemonDumpSettings.snapshotStale()){message("Read storage again: the snapshot is previous.");return;}', hunt)
+        expect('a Previous snapshot cannot confirm them', hunt)
+        collection = source('CollectionDialog.java')
+        expect('Absent from previous snapshot', collection)
+        expect('targets absent from previous snapshot', collection)
+        hunt_test = (ROOT / 'test/HuntTest.java').read_text(encoding='utf-8')
+        expect('stale snapshot confirms no storage rule', hunt_test)
+        expect('stale snapshot does not block non-storage rules', hunt_test)
+
     def test_nearby(self):
         """Nearby model, merger, fixture and iFlowGo parsers, controller; offline, fake clock, no network."""
         sdk = Path(os.environ.get('ANDROID_HOME', str(Path(os.environ.get('LOCALAPPDATA', str(Path.home()))) / 'Android/Sdk')))
@@ -108,14 +175,15 @@ class LiveFeedJavaTests(unittest.TestCase):
                 sources.append(target)
             sources += [ROOT / 'src/dev/pgrazor' / (name + '.java') for name in
                         ('NearbyData', 'NearbyMerger', 'NearbyProvider', 'NearbyController', 'IflowNearbyClient',
-                         'CatchDust', 'SightingWalk', 'GpxRoute', 'GpxCodec',
+                         'CatchDust', 'Hunt', 'SightingWalk', 'GpxRoute', 'GpxCodec',
                          'NearbyItem', 'NearbyResults', 'NearbyCombiner', 'PokemonTypes', 'NearbyLivePokeMap', 'LiveFeedData')]
             sources.append(ROOT / 'test/NearbyFixtureProvider.java')  # test-only provider
             sources.append(ROOT / 'test/NearbyTest.java')
             sources.append(ROOT / 'test/FieldGuideTest.java')
+            sources.append(ROOT / 'test/HuntTest.java')
             result = subprocess.run([str(compiler), '-encoding', 'UTF-8', '-d', str(work), *map(str, sources)], capture_output=True, text=True, timeout=30)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            for name in ('NearbyTest', 'FieldGuideTest'):
+            for name in ('NearbyTest', 'FieldGuideTest', 'HuntTest'):
                 result = subprocess.run([str(runtime), '-cp', str(work), 'dev.pgrazor.' + name], capture_output=True, text=True, timeout=30)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
