@@ -39,6 +39,9 @@ public final class AutoGymDialog {
         TextView status = new TextView(ui); body.addView(status);
 
         button(body,"Gym list").setOnClickListener(v -> GymItineraryDialog.show(activity));
+        final CheckBox teamOnly = new CheckBox(ui);
+        teamOnly.setText("Team slots only · teleport and place"); body.addView(teamOnly);
+        final CharSequence normal = description.getText();
         final TextView area = button(body, "");
         final TextView travel = button(body, "");
         final TextView maxGyms = button(body, "");
@@ -54,24 +57,30 @@ public final class AutoGymDialog {
         final Button stop = new Button(ui); stop.setAllCaps(false); stop.setText("Stop"); body.addView(stop);
 
         final boolean[] refreshing = {false};
-        final View[] config = {area, travel, maxGyms, deploy, tag, fallback, feed};
+        final View[] config = {teamOnly, area, travel, maxGyms, deploy, tag, fallback, feed};
         final Runnable update = () -> {
             refreshing[0] = true;
             boolean running = AutoGym.running();
             status.setText(AutoGym.status());
+            teamOnly.setChecked(draft.teamOnly);
+            description.setText(draft.teamOnly
+                ? "Uses your team automatically. Tries the nearest loaded gym with room. If none qualify, teleports to search points in eight directions per ring, up to the selected radius. Stops at the placement goal or after one search. No battles or neutral gyms."
+                : normal);
+            for(View v:new View[]{travel,deploy,feed})v.setVisibility(draft.teamOnly?View.GONE:View.VISIBLE);
             area.setText("Area: " + AutoGymPreferences.radiusSummary(draft.radiusM));
             travel.setText("Travel to gyms: " + (draft.walk ? "Walk" : "Teleport"));
-            maxGyms.setText("Gyms to take down: " + (draft.maxGyms == 0 ? "No limit" : String.valueOf(draft.maxGyms)));
+            maxGyms.setText(draft.teamOnly?"Defenders to place: "+draft.placements:"Gyms to take down: " + (draft.maxGyms == 0 ? "No limit" : String.valueOf(draft.maxGyms)));
             deploy.setChecked(draft.deploy);
             fallback.setChecked(GymAutomationSettings.fallback());
             feed.setChecked(draft.feed);
             for (View v : config) SettingsUi.enabled(v, !running);
-            if (!draft.deploy) { SettingsUi.enabled(tag, false); SettingsUi.enabled(fallback, false); }
+            if (!draft.teamOnly && !draft.deploy) { SettingsUi.enabled(tag, false); SettingsUi.enabled(fallback, false); }
             start.setEnabled(!running);
             stop.setEnabled(running);
             refreshing[0] = false;
         };
 
+        teamOnly.setOnCheckedChangeListener((v,on)->{if(!refreshing[0]){draft.teamOnly=on;apply(activity,draft,update);}});
         area.setOnClickListener(v -> {
             final int[] choices = AutoGymPreferences.RADIUS_CHOICES_M;
             String[] labels = new String[choices.length];
@@ -83,8 +92,11 @@ public final class AutoGymDialog {
             "Walk\nMove there at walking speed",
             "Teleport\nJump to the gym (waits for cooldown before battling)"
         }, i -> { draft.walk = i == 0; apply(activity, draft, update); }));
-        maxGyms.setOnClickListener(v -> intInput(activity, draft, update, "Gyms to take down (0 = no limit)",
-            AutoGymPreferences.MAX_GYMS_MIN, AutoGymPreferences.MAX_GYMS_MAX, draft.maxGyms, n -> draft.maxGyms = n));
+        maxGyms.setOnClickListener(v -> {
+            if(draft.teamOnly)intInput(activity,draft,update,"Defenders to place",1,AutoGymPreferences.MAX_GYMS_MAX,draft.placements,n->draft.placements=n);
+            else intInput(activity,draft,update,"Gyms to take down (0 = no limit)",
+                AutoGymPreferences.MAX_GYMS_MIN,AutoGymPreferences.MAX_GYMS_MAX,draft.maxGyms,n->draft.maxGyms=n);
+        });
         deploy.setOnCheckedChangeListener((v, on) -> { if (!refreshing[0]) { draft.deploy = on; apply(activity, draft, update); } });
         feed.setOnCheckedChangeListener((v, on) -> { if (!refreshing[0]) { draft.feed = on; apply(activity, draft, update); } });
         fallback.setOnCheckedChangeListener((v, on) -> { if (!refreshing[0]) { GymAutomationSettings.setFallback(on); update.run(); } });

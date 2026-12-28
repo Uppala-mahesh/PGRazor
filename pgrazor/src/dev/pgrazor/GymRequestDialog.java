@@ -129,7 +129,8 @@ final class GymRequestDialog {
                     }
                     String cancel=GymBattleRequest.newCancellation();
                     GymBattleRequest r=preview.share(hours[expiry.getSelectedItemPosition()]*GymBattleRequest.HOUR,age.isChecked(),cancel);
-                    String message="Gym battle request\n"+details(r,true,false)+"\nExpires "+when(r.expires)+"\n"+r.code();
+                    String message="Gym battle request\n"+details(r,true,false)+"\nExpires "+when(r.expires)
+                        +"\nPaste in My gym defenders → Received battle requests → Check code.\n"+r.code();
                     GymRequestBook book=read(time);book.remember(r,cancel,time);save(book);
                     send("Share gym battle request",message);d.dismiss();
                 }catch(IllegalArgumentException e){warn(e.getMessage());}

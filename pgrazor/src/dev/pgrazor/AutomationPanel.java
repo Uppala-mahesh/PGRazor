@@ -73,7 +73,7 @@ public final class AutomationPanel {
             AutoRocket::running,AutoRocket::status,AutoRocketDialog::show),
         new Task("Battles","auto-max.png",false,true,"Auto Max","Joins Max Battles at nearby Power Spots",
             AutoMax::running,AutoMax::status,AutoMaxDialog::show),
-        new Task("Battles","gym.png",false,true,"Auto Gym","Battles gyms in an area and places defenders",
+        new Task("Battles","gym.png",false,true,"Auto Gym","Battle gyms or find open slots on your team",
             AutoGym::running,AutoGym::status,AutoGymDialog::show),
         new Task("Exploring","auto-tour.png",false,true,"PokéStop Tour","Visits a GPX list of PokéStops to stamp or spin them",
             StampRally::running,StampRally::status,StampRallyDialog::show),

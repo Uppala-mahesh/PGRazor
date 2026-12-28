@@ -24,6 +24,14 @@ public final class AutoGymPreferences {
     public boolean deploy = true;
     /** Feed berries to the player's defenders in gyms it comes near (the slotter's berry reserves apply). */
     public boolean feed = false;
+    /** Find friendly slots by teleporting, without changing the normal battle preferences. */
+    public boolean teamOnly = false;
+    public int placements = 1;
+
+    String command(long token,boolean running,long cooldown){
+        return (teamOnly?"A2|":"A1|")+token+"|"+(running?1:0)+"|"+(!teamOnly&&walk?1:0)+"|"+radiusM+"|"+cooldown+"|"
+            +(teamOnly?placements:maxGyms)+"|"+(teamOnly||deploy?1:0);
+    }
 
     public static boolean validRadius(int m) {
         for (int choice : RADIUS_CHOICES_M) if (choice == m) return true;
@@ -33,13 +41,14 @@ public final class AutoGymPreferences {
 
     public synchronized AutoGymPreferences copy() {
         AutoGymPreferences c = new AutoGymPreferences();
-        c.radiusM = radiusM; c.maxGyms = maxGyms; c.walk = walk; c.deploy = deploy; c.feed = feed;
+        c.radiusM = radiusM; c.maxGyms = maxGyms; c.walk = walk; c.deploy = deploy; c.feed = feed; c.teamOnly = teamOnly; c.placements = placements;
         return c;
     }
 
     /** Throws {@link IllegalArgumentException} describing the first field that cannot be launched. */
     public synchronized void validate() {
         if (!validRadius(radiusM)) throw new IllegalArgumentException("Choose an area of 250 m to 5 km.");
+        if (placements < 1 || placements > MAX_GYMS_MAX) throw new IllegalArgumentException("Choose 1–"+MAX_GYMS_MAX+" placements.");
         if (maxGyms < MAX_GYMS_MIN || maxGyms > MAX_GYMS_MAX)
             throw new IllegalArgumentException("Gyms to take down must be 0-" + MAX_GYMS_MAX + ".");
     }
@@ -60,6 +69,8 @@ public final class AutoGymPreferences {
         walk = flag(p, "Walk", true);
         deploy = flag(p, "Deploy", true);
         feed = flag(p, "Feed", false);
+        teamOnly = flag(p, "TeamOnly", false);
+        placements = number(p, "Placements", 1, 1, MAX_GYMS_MAX);
     }
 
     public synchronized void write(Properties p) {
@@ -68,5 +79,7 @@ public final class AutoGymPreferences {
         p.setProperty("autoGymWalk", String.valueOf(walk));
         p.setProperty("autoGymDeploy", String.valueOf(deploy));
         p.setProperty("autoGymFeed", String.valueOf(feed));
+        p.setProperty("autoGymTeamOnly", String.valueOf(teamOnly));
+        p.setProperty("autoGymPlacements", String.valueOf(placements));
     }
 }

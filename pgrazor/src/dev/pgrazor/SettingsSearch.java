@@ -220,7 +220,7 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Auto-Raid", "Find and complete nearby raids.");
         put(DESCRIPTIONS, "Auto Rocket", "Walk to Team GO Rocket stops, battle and catch the shadow Pokémon.");
         put(DESCRIPTIONS, "Auto Max", "Go to Power Spots, join Max Battles of the chosen tiers, battle and catch the boss.");
-        put(DESCRIPTIONS, "Auto Gym", "Battle gyms in an area and place defenders.");
+        put(DESCRIPTIONS, "Auto Gym", "Battle gyms or search for open slots on your own team.");
         put(DESCRIPTIONS, "EZ Button Dailies", "Run your daily tasks in one go.");
         put(DESCRIPTIONS, "Trade", "Trade tagged Pokémon between your accounts.");
         put(DESCRIPTIONS, "PokéStop Tour", "Visit a GPX list of PokéStops to stamp or spin them.");
@@ -283,7 +283,7 @@ final class SettingsSearch {
         put(SYNONYMS, "World map", "map place search pin route");
         put(SYNONYMS, "Auto Rocket", "team go rocket grunt leader shadow invasion battle");
         put(SYNONYMS, "Auto Max", "max battle dynamax gigantamax power spot powerspot max particles mp station");
-        put(SYNONYMS, "Auto Gym", "gym battle attack defender place team coins");
+        put(SYNONYMS, "Auto Gym", "gym battle attack defender place team coins open slots teleport search");
         put(SYNONYMS, "EZ Button Dailies", "daily tasks easy free box buddy hearts streak");
         put(SYNONYMS, "Trade", "trading swap exchange accounts tag lucky automation");
         put(SYNONYMS, "PokéStop Tour", "stamp rally gpx spin stops");

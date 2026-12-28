@@ -45,6 +45,7 @@ void pgr_gym_stop(uint64_t);
 // Auto Gym (auto_gym.cpp) places defenders through this automation. While a session runs, a neutral gym
 // (one it just defeated) counts as a deploy target too; otherwise only the player's team's gyms do.
 void pgr_gym_allow_neutral(bool);
+void pgr_gym_limit_target(const std::string &fort);
 // The gym Auto Gym just won ("" for none). Its map data (IsInBattle, lockout timers) is not checked:
 // it still shows the battle for a while, and whether the timers hold back the battle winner is unclear,
 // so the server decides, and Auto Gym waits the lock out if it refuses.

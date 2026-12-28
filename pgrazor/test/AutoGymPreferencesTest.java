@@ -26,12 +26,19 @@ public final class AutoGymPreferencesTest {
 
         AutoGymPreferences set = new AutoGymPreferences();
         set.radiusM = 5000; set.maxGyms = 12; set.walk = false; set.deploy = false; set.feed = true;
-        Properties saved = new Properties(); set.write(saved); eq(5, saved.size());
+        Properties saved = new Properties(); set.write(saved); eq(7, saved.size());
         AutoGymPreferences back = new AutoGymPreferences(); back.read(saved);
         eq(5000, back.radiusM); eq(12, back.maxGyms); eq(false, back.walk); eq(false, back.deploy); eq(true, back.feed);
 
         AutoGymPreferences copy = back.copy(); copy.radiusM = 250; eq(5000, back.radiusM);
 
+        eq("A1|42|1|0|5000|120|12|0",back.command(42,true,120));
+        back.teamOnly=true;back.walk=true;back.placements=3;back.write(saved);
+        AutoGymPreferences slots=new AutoGymPreferences();slots.read(saved);
+        eq("A2|42|1|0|5000|120|3|1",slots.copy().command(42,true,120));
+        eq("A2|42|0|0|5000|0|3|1",slots.command(42,false,0));
+        slots.teamOnly=false;eq("A1|42|1|1|5000|0|12|0",slots.command(42,true,0));
+        slots.placements=0;reject(slots::validate);
         Properties corrupt = new Properties();
         corrupt.setProperty("autoGymRadiusM", "300"); corrupt.setProperty("autoGymMaxGyms", "x");
         corrupt.setProperty("autoGymWalk", "maybe"); corrupt.setProperty("autoGymDeploy", "false");

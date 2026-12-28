@@ -32,6 +32,8 @@ Open Automation → PokéStop Tour, choose **Import Discord GPX** and paste the 
 
 With **Catch & Collect → Berries** on and a priority list selected, **Golden Razz first in raids** is optional for hand throws and Auto Throw. It starts off. If you turn it on and run out, your regular list still applies. Auto-Raid has separate berry controls.
 
+In Automation → Auto Gym, enable **Team slots only** to teleport to the nearest loaded friendly gym with room. Set the area and number of defenders to place (one by default). If no gym qualifies, Auto Gym samples eight directions at each kilometre from the start, or at the area boundary for smaller areas. It waits for map updates and cooldowns. The search ends after one pass and may miss gyms between sample points.
+
 Open Automation → My gym defenders for placement timers, estimated coins and shared battle requests. Auto Gym → Gym list accepts pasted coordinates and shows the distance and estimated cooldown before you walk or teleport. Turn off the distance limit to include gyms outside your area. Backups include saved gym coordinates, but leave out the eight-hour reminder.
 
 From a defender, choose **Share battle request** to review the gym name, exact coordinates, species and report time. The countdown stops at the 50-coin estimate. Earlier payouts can reduce what you receive. The sharing preview hides placement time and duration until you choose to include them. Requests expire 1, 8 or 24 hours after the report. Anyone with the message can forward it.

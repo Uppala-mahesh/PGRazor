@@ -26,7 +26,7 @@ struct UnsentRequest {const char *where;};
 void require_unsent(bool ok,const char *where){if(!ok)throw UnsentRequest{where};}
 void require(bool ok,const char *where){if(!ok)throw Failure{where};}
 PgrBootBinding boot{};const PgrSharedMetadataOutput *md=nullptr;
-bool remote_hold=false,allow_neutral=false;std::string won_fort;
+bool remote_hold=false,allow_neutral=false;std::string won_fort,limited_fort;
 PgrGymDeployNote deploy_note;
 void note_deploy(const std::string &fort,int outcome){timespec t{};clock_gettime(CLOCK_BOOTTIME,&t);deploy_note.fort=fort;deploy_note.outcome=outcome;deploy_note.at=uint64_t(t.tv_sec)*1000+t.tv_nsec/1000000;}
 bool initialized=false,busy=false,paused=false;uint64_t owner=0,next_scan=0;
@@ -129,6 +129,7 @@ Permission permission(){Permission p;auto tr=static_cast<const PgrRuntimeTranspo
  PgrRuntimeTransportSample a{},z{};if(tr->sample(&a)||!a.snapshot_fresh||a.fault)return p;
  char text[kMaxConfig+1]{};uint32_t len=0;int active=0,ready=0,map=0,has=0;
  if(tr->get_string(8,text,sizeof(text),&len)||len>kMaxConfig||!parse(text,len,p.settings))return p;p.config.assign(text,len);
+ if(!limited_fort.empty())p.config+="|target:"+limited_fort;
  tr->get_bool(3,&active);tr->get_bool(16,&ready);tr->get_bool(38,&map);
  bool coords=tr->get_double(0,&p.lat,&has)==0&&has;has=0;coords=(tr->get_double(1,&p.lon,&has)==0&&has)&&coords;
  if(tr->sample(&z)||!z.snapshot_fresh||z.snapshot_seq!=a.snapshot_seq)return p;p.seq=a.snapshot_seq;p.valid_config=true;p.game_ready=active&&ready&&map;
@@ -143,6 +144,7 @@ bool gym_valid(Root &gym,const Permission &p,std::string *why=nullptr,double *me
  Root f=fort(gym);if(!f)return reject("missing gym data");
  double d=distance(p.lat,p.lon,field<double>(f.get(),"Latitude","System.Double"),field<double>(f.get(),"Longitude","System.Double"));if(meters)*meters=d;
  if(!within_interaction_range(d))return reject("outside 80m");
+ if(!limited_fort.empty()&&string(field<void*>(f.get(),"FortId","System.String"))!=limited_fort)return reject("another Auto Gym target");
  // Auto Gym: a neutral gym (no team) is claimed by placing a defender in it.
  if(!for_spin&&!boxed<bool>(call(gym.get(),"get_IsFriendly"),"System.Boolean")&&
     !(allow_neutral&&boxed<bool>(call(gym.get(),"get_IsNeutral"),"System.Boolean")))return reject("not friendly");
@@ -666,6 +668,7 @@ void pgr_gym_stop(uint64_t tid){if(initialized&&tid==owner&&tid==uint64_t(gettid
 
 void pgr_gym_remote_hold(bool hold){remote_hold=hold;}
 void pgr_gym_remote_status(const std::string &message,int dust,bool feeding){remote_active_until=feeding?clock_ms()+5000:0;event(message,0,dust);}
+void pgr_gym_limit_target(const std::string &fort){limited_fort=fort;}
 void pgr_gym_allow_neutral(bool allow){allow_neutral=allow;if(!allow)won_fort.clear();}
 void pgr_gym_battle_won(const char *fort_id){won_fort=fort_id?fort_id:"";}
 PgrGymDeployNote pgr_gym_last_deploy(){return deploy_note;}

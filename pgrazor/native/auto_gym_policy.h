@@ -25,6 +25,7 @@ struct Command {
     int64_t cooldown_ms = 0;
     int max_gyms = 0;
     bool deploy = false;
+    bool team_only = false;  // A2 requires teleport, deployment and a positive placement goal.
 };
 
 inline bool parse_u64(const char* s, size_t n, uint64_t limit, uint64_t& out) {
@@ -40,7 +41,7 @@ inline bool parse_u64(const char* s, size_t n, uint64_t limit, uint64_t& out) {
 }
 
 inline bool parse_command(const char* data, size_t size, Command& out) {
-    if (!data || size < 18 || size > 128 || data[0] != 'A' || data[1] != '1' || data[2] != '|') return false;
+    if (!data || size < 18 || size > 128 || data[0] != 'A' || (data[1] != '1' && data[1] != '2') || data[2] != '|') return false;
     static const uint64_t limits[7] = {static_cast<uint64_t>(INT64_MAX), 1, 1, 10000, 7200000, 1000, 1};
     uint64_t v[7]{};
     size_t field = 0, start = 3;
@@ -59,6 +60,8 @@ inline bool parse_command(const char* data, size_t size, Command& out) {
     c.cooldown_ms = static_cast<int64_t>(v[4]);
     c.max_gyms = static_cast<int>(v[5]);
     c.deploy = v[6] == 1;
+    c.team_only = data[1] == '2';
+    if (c.team_only && (c.walk || !c.deploy || !c.max_gyms || c.radius_m > 5000)) return false;
     out = c;
     return true;
 }
@@ -74,6 +77,29 @@ inline double distance_m(double lat1, double lon1, double lat2, double lon2) {
     const double a = std::sin(dlat / 2) * std::sin(dlat / 2) +
                      std::cos(lat1 * kRad) * std::cos(lat2 * kRad) * std::sin(dlon / 2) * std::sin(dlon / 2);
     return 2 * kEarth * std::atan2(std::sqrt(a), std::sqrt(1 - a));
+}
+
+// Sample eight directions at each kilometre, with a shorter first ring for small areas.
+// Destinations are relative to the original anchor, never to the last jump.
+constexpr int kRingStepM = 1000, kDirections = 8;
+constexpr int64_t kMapLoadMs = 8000;
+inline int point_count(const Command& c) {
+    return c.team_only ? int((c.radius_m + kRingStepM - 1) / kRingStepM) * kDirections : 0;
+}
+inline bool search_point(const Command& c, int index, double lat, double lon, double& y, double& x) {
+    if (index < 0 || index >= point_count(c) || !valid_coordinates(lat, lon)) return false;
+    constexpr double pi = 3.14159265358979323846, rad = pi / 180.0;
+    const int ring = index / kDirections;
+    const double bearing = (index % kDirections + (ring % 2) * 0.5) * 2 * pi / kDirections;
+    // Leave a metre for the rounding of coordinates sent to Java.
+    const double arc = (std::min<int64_t>(c.radius_m, (ring + 1) * kRingStepM) - 1) / 6371000.0;
+    const double a = lat * rad;
+    const double north = std::cos(a)*std::sin(arc)*std::cos(bearing) + std::sin(a)*std::cos(arc);
+    const double east = std::sin(arc)*std::sin(bearing);
+    const double along = std::cos(a)*std::cos(arc) - std::sin(a)*std::sin(arc)*std::cos(bearing);
+    y = std::atan2(north, std::hypot(along, east)) / rad;
+    x = std::remainder(lon + std::atan2(east, along) / rad, 360.0);
+    return valid_coordinates(y, x) && distance_m(lat, lon, y, x) <= c.radius_m;
 }
 
 // A loaded gym as the map shows it (MapGym and its PokemonFortProto). Times are server wall clock.
@@ -119,6 +145,11 @@ inline Kind classify(const Gym& g, int64_t wall_ms, bool deploy) {
     return g.slots >= 1 && g.slots <= 6 ? Kind::Deploy : Kind::Skip;
 }
 
+inline Kind session_kind(const Gym& g, int64_t wall_ms, const Command& c, bool deploy) {
+    if (c.team_only && (!g.friendly || g.neutral || egg_hatches_soon(g, wall_ms))) return Kind::Skip;
+    return classify(g, wall_ms, c.deploy && deploy);
+}
+
 // Defenders an enemy gym has, from its free slots (6 when unknown).
 inline int defenders_of(const Gym& g) { return g.slots >= 0 && g.slots <= 5 ? 6 - g.slots : 6; }
 // Each defender to beat counts as this much extra walking, so a weak gym a little farther away wins
@@ -140,7 +171,7 @@ inline int select_target(const std::vector<Gym>& gyms, double lat, double lon, c
         if (distance_m(anchor_lat, anchor_lon, g.lat, g.lon) > double(cmd.radius_m)) continue;
         auto q = quarantine.find(g.fort_id);
         if (q != quarantine.end() && q->second > now_ms) continue;
-        const Kind k = classify(g, wall_ms, cmd.deploy && deploy);
+        const Kind k = session_kind(g, wall_ms, cmd, deploy);
         if (k == Kind::Skip) continue;
         const double d = distance_m(lat, lon, g.lat, g.lon) + (k == Kind::Battle ? kDefenderCostM * defenders_of(g) : 0.0);
         if (best < 0 || d < best_d) {
@@ -174,6 +205,7 @@ inline void on_loss(Tally& t) { ++t.losses_in_row; }
 // A round won (a defender beaten, the gym not yet down) also breaks a losing streak.
 inline void on_round_won(Tally& t) { t.losses_in_row = 0; }
 inline End end_rule(const Command& c, const Tally& t) {
+    if (c.team_only) return t.deployed >= c.max_gyms ? End::Done : End::None;
     if (t.losses_in_row >= kMaxLossesInRow) return End::Losses;
     if (c.max_gyms > 0 && t.defeated >= c.max_gyms) return End::Done;
     return End::None;
