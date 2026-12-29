@@ -7,6 +7,7 @@ import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -29,6 +30,11 @@ public final class GpxStore {
     /** Largest number of routes the store will hold. */
     public static final int MAX_FILES = 100;
     private static final Pattern ID = Pattern.compile("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
+    private static final String KIND_SUFFIX = ".kind";
+    private static final String RECORDED_MARKER = "recorded";
+
+    /** Where a saved route came from, so Auto-walk can keep recordings separate from GPX routes. */
+    public enum Kind { COMMUNITY, RECORDED }
 
     private static final Object LOCK=new Object();
     private final File directory;
@@ -41,7 +47,8 @@ public final class GpxStore {
     public static final class Entry {
         public final String id, name;
         public final int count;
-        Entry(String id, String name, int count) { this.id = id; this.name = name; this.count = count; }
+        public final Kind kind;
+        Entry(String id, String name, int count, Kind kind) { this.id = id; this.name = name; this.count = count; this.kind = kind; }
     }
 
     /** Stored routes sorted by name (case-insensitive, then id). Unreadable files are skipped. */
@@ -53,7 +60,7 @@ public final class GpxStore {
                 List<GpxRoute> routes = GpxCodec.read(in, id);
                 if (!routes.isEmpty()) {
                     GpxRoute route = routes.get(0);
-                    entries.add(new Entry(id, route.name, route.size()));
+                    entries.add(new Entry(id, route.name, route.size(), kindOf(id)));
                 }
             } catch (IOException ignored) {
                 // A single damaged or foreign file must not break the whole listing.
@@ -63,9 +70,22 @@ public final class GpxStore {
         return Collections.unmodifiableList(entries);
     } }
 
-    /** Save a route under a new id, rejecting a name that already exists or a full store. */
-    public Entry save(GpxRoute route) throws IOException { synchronized(LOCK) {
+    /** Stored routes of one kind only, sorted the same way as {@link #list()}. */
+    public List<Entry> list(Kind kind) throws IOException {
+        List<Entry> all = list();
+        if (kind == null) return all;
+        List<Entry> matching = new ArrayList<>();
+        for (Entry entry : all) if (entry.kind == kind) matching.add(entry);
+        return Collections.unmodifiableList(matching);
+    }
+
+    /** Save a route as a community/imported GPX route under a new id. */
+    public Entry save(GpxRoute route) throws IOException { return save(route, Kind.COMMUNITY); }
+
+    /** Save a route under a new id and kind, rejecting a name that already exists or a full store. */
+    public Entry save(GpxRoute route, Kind kind) throws IOException { synchronized(LOCK) {
         if (route == null) throw new IOException("No route to save.");
+        if (kind == null) kind = Kind.COMMUNITY;
         if (!directory.isDirectory() && !directory.mkdirs()) throw new IOException("Could not create the route store.");
         File[] existing = files();
         if (existing.length >= MAX_FILES) throw new IOException("The route store is full (" + MAX_FILES + " routes). Delete one before saving another.");
@@ -74,18 +94,33 @@ public final class GpxStore {
         String id;
         File target;
         do { id = UUID.randomUUID().toString(); target = new File(directory, id + ".gpx"); } while (target.exists());
-        File temp = File.createTempFile("gpx", ".tmp", directory);
+        File temp = null, markerTemp = null, marker = null;
         try {
+            temp = File.createTempFile("gpx", ".tmp", directory);
             try (FileOutputStream out = new FileOutputStream(temp)) {
                 GpxCodec.write(out, route);
                 out.getFD().sync();
             }
-            if (!temp.renameTo(target)) throw new IOException("Could not save the route to device storage.");
+            if (kind == Kind.RECORDED) {
+                marker = kindFile(id);
+                markerTemp = File.createTempFile("kind", ".tmp", directory);
+                try (FileOutputStream out = new FileOutputStream(markerTemp)) {
+                    out.write(RECORDED_MARKER.getBytes(StandardCharsets.UTF_8));
+                    out.getFD().sync();
+                }
+                if (!markerTemp.renameTo(marker)) throw new IOException("Could not save the route to device storage.");
+                markerTemp = null;
+            }
+            if (!temp.renameTo(target)) {
+                if (marker != null) marker.delete();
+                throw new IOException("Could not save the route to device storage.");
+            }
             temp = null;
         } finally {
             if (temp != null) temp.delete();
+            if (markerTemp != null) markerTemp.delete();
         }
-        return new Entry(id, route.name, route.size());
+        return new Entry(id, route.name, route.size(), kind);
     } }
 
     /** Load a stored route by id, preserving its name and point order. */
@@ -103,6 +138,8 @@ public final class GpxStore {
     public void delete(String id) throws IOException { synchronized(LOCK) {
         File file = resolve(id);
         if (file.exists() && !file.delete()) throw new IOException("Could not delete the route.");
+        File marker = kindFile(id);
+        if (marker.exists()) marker.delete(); // metadata only; an orphan marker is ignored by files()
     } }
 
     private File[] files() {
@@ -114,6 +151,10 @@ public final class GpxStore {
         String name = file.getName();
         return name.substring(0, name.length() - 4);
     }
+
+    private File kindFile(String id) { return new File(directory, id + KIND_SUFFIX); }
+
+    private Kind kindOf(String id) { return kindFile(id).isFile() ? Kind.RECORDED : Kind.COMMUNITY; }
 
     private File resolve(String id) throws IOException {
         if (id == null || !ID.matcher(id).matches()) throw new IOException("Invalid route id.");

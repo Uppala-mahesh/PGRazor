@@ -30,10 +30,11 @@ import android.os.Looper;
  * <p>Nearby mode only reads the shared POI snapshot (never scans or teleports): while open it renews
  * the snapshot through {@link Control#setAutoWalkPlanning(boolean)}, reports whether data is
  * loading/empty/stale, and builds a deterministic nearest-neighbour route of 1–{@link
- * AutoWalkPlanner#MAX_STOPS} stops with {@link AutoWalkPlanner}. GPX mode (reached via Import GPX /
- * Saved routes, both delegated to {@link GpxRouteDialog}) needs no POIs at all and walks the chosen
- * route in its exact saved order. Either way Start applies only an explicit user action and hands
- * the route to {@link Control#startAutoWalk}.</p>
+ * AutoWalkPlanner#MAX_STOPS} stops with {@link AutoWalkPlanner}. GPX mode (reached via Import GPX or
+ * Route modes, delegated to {@link GpxRouteDialog} so in-game Routes, community GPX routes and
+ * recorded walks stay separate) needs no POIs at all and walks the chosen route in its exact saved
+ * order. Either way Start applies only an explicit user action and hands the route to
+ * {@link Control#startAutoWalk}.</p>
  */
 public final class AutoWalkDialog {
     private AutoWalkDialog() {}
@@ -96,7 +97,8 @@ public final class AutoWalkDialog {
         gpxRow.setOrientation(LinearLayout.HORIZONTAL);
         gpxRow.setPadding(0, dp(activity, 8), 0, 0);
         Button importBtn = button(ctx, "Import GPX");
-        Button savedBtn = button(ctx, "Saved routes");
+        Button savedBtn = button(ctx, "Route modes");
+        savedBtn.setContentDescription("Choose in-game Routes, community GPX routes or recorded walks");
         Button nearbyBtn = button(ctx, "Nearby"); nearbyBtn.setVisibility(View.GONE);
         nearbyBtn.setContentDescription("Return to nearby PoI planning");
         gpxRow.addView(importBtn, new LinearLayout.LayoutParams(0, dp(activity, 46), 1));
@@ -230,8 +232,10 @@ public final class AutoWalkDialog {
             resume.setOnClickListener(v -> reviewWalk(offered));
             importBtn.setOnClickListener(v -> GpxRouteDialog.importGpx(activity, "Auto-walk",
                 route -> { pendingGpx = route; onGpxChosen(route); }));
-            savedBtn.setOnClickListener(v -> GpxRouteDialog.chooseSaved(activity,
-                route -> { pendingGpx = route; onGpxChosen(route); }));
+            savedBtn.setOnClickListener(v -> GpxRouteDialog.chooseRouteMode(activity,
+                route -> { pendingGpx = route; onGpxChosen(route); },
+                () -> { dialog.dismiss(); GameRoutesDialog.show(activity); },
+                () -> { dialog.dismiss(); WalkRecorderDialog.show(activity); }));
             nearbyBtn.setOnClickListener(v -> returnToNearby());
             saveGpx.setOnClickListener(v -> GpxRouteDialog.saveRoute(activity,()->selectedGpx));
             setSelected(pendingGpx); // restore a route picked while the picker (or a prior session) was open

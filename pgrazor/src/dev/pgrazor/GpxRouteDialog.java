@@ -23,7 +23,8 @@ import java.util.Locale;
 /**
  * Shared GPX route manager that the Auto-walk and World-map dialogs delegate to. It owns the small
  * dialogs for importing a {@code .gpx} file, listing/selecting/deleting saved routes, saving the
- * current route under a name, and exporting it.
+ * current route under a name, and exporting it. Auto-walk's route picker also uses it to separate
+ * in-game Routes, community GPX routes and personally recorded walks.
  *
  * <p>It never moves the avatar: a chosen route is handed to the caller's {@link Selection}, which
  * decides when (if ever) to Start. File I/O ({@link GpxCodec} and {@link GpxStore}, both bounded by
@@ -39,6 +40,8 @@ public final class GpxRouteDialog {
     public interface Selection { void onRoute(GpxRoute route); }
     /** Supplies the route currently built by the caller, for Save/Export; null when there is nothing to save. */
     public interface Source { GpxRoute route(); }
+    /** The three sources Auto-walk can pick a walk from. */
+    public enum RouteMode { IN_GAME, COMMUNITY, RECORDED }
 
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final int NAME_LIMIT = GpxRoute.NAME_LIMIT;
@@ -60,12 +63,47 @@ public final class GpxRouteDialog {
         loadList(activity, selection);
     }
 
+    /**
+     * Auto-walk's route picker: choose a route mode first so in-game Routes, community GPX routes and
+     * recorded walks never share one undifferentiated list. The callbacks let Auto-walk dismiss its
+     * own dialog before opening the in-game Route dialog or walk recorder; null uses the defaults.
+     */
+    public static void chooseRouteMode(Activity activity, Selection selection, Runnable openInGame, Runnable openRecorder) {
+        if (!alive(activity) || selection == null) return;
+        String[] items = {
+            "In-game Routes\nWalk eligible Routes discovered in the game",
+            "Community GPX routes\nRoute library, import GPX and saved GPX routes",
+            "My recorded walks\nRecord and reuse your own walks"
+        };
+        AlertDialog dialog = ChoiceList.attach(new AlertDialog.Builder(MapTheme.wrap(activity)).setTitle("Route modes")
+            .setNegativeButton("Close", null).create(), items, which -> {
+                if (which == 0) {
+                    if (openInGame != null) openInGame.run();
+                    else GameRoutesDialog.show(activity);
+                } else if (which == 1) {
+                    loadMode(activity, RouteMode.COMMUNITY, selection, openRecorder);
+                } else {
+                    loadMode(activity, RouteMode.RECORDED, selection, openRecorder);
+                }
+            });
+        present(activity, dialog);
+    }
+
     /** Save the caller's current route under a user-entered name. */
     public static void saveRoute(Activity activity, Source source) {
+        saveRoute(activity, source, GpxStore.Kind.COMMUNITY);
+    }
+
+    /** Save a walk recorded with the recorder so Auto-walk lists it under My recorded walks. */
+    public static void saveRecordedRoute(Activity activity, Source source) {
+        saveRoute(activity, source, GpxStore.Kind.RECORDED);
+    }
+
+    private static void saveRoute(Activity activity, Source source, GpxStore.Kind kind) {
         if (!alive(activity)) return;
         GpxRoute current = source == null ? null : source.route();
         if (current == null) { note(activity, "Build a route with at least one stop before saving."); return; }
-        promptSave(activity, current);
+        promptSave(activity, current, kind);
     }
 
     /** Export the caller's current route to a {@code .gpx} the user chooses. */
@@ -175,6 +213,95 @@ public final class GpxRouteDialog {
         });
     }
 
+    private static void loadMode(Activity activity, RouteMode mode, Selection selection, Runnable openRecorder) {
+        run(() -> {
+            List<GpxStore.Entry> entries = null;
+            String error = null;
+            try { entries = new GpxStore(activity).list(storeKind(mode)); }
+            catch (IOException | RuntimeException e) {
+                error = message(e, mode == RouteMode.RECORDED ? "Could not open recorded walks." : "Could not open saved GPX routes.");
+            }
+            final List<GpxStore.Entry> result = entries;
+            final String err = error;
+            MAIN.post(() -> {
+                if (!alive(activity)) return;
+                if (mode == RouteMode.COMMUNITY) {
+                    if (result == null) note(activity, err);
+                    showCommunity(activity, result == null ? java.util.Collections.emptyList() : result, selection, openRecorder);
+                } else if (result == null) {
+                    showRecordedFailure(activity, err, openRecorder);
+                } else {
+                    showRecorded(activity, result, selection, openRecorder);
+                }
+            });
+        });
+    }
+
+    private static GpxStore.Kind storeKind(RouteMode mode) {
+        return mode == RouteMode.RECORDED ? GpxStore.Kind.RECORDED : GpxStore.Kind.COMMUNITY;
+    }
+
+    private static void showCommunity(Activity activity, List<GpxStore.Entry> entries, Selection selection, Runnable openRecorder) {
+        AlertDialog.Builder builder = new AlertDialog.Builder(MapTheme.wrap(activity))
+            .setTitle("Community GPX routes").setNegativeButton("Close", null);
+        String[] rows = new String[entries.size() + 2];
+        rows[0] = "Route library\nStamp rallies and community routes";
+        rows[1] = "Import GPX file\nOpen a route from device storage";
+        for (int i = 0; i < entries.size(); i++) {
+            GpxStore.Entry e = entries.get(i);
+            rows[i + 2] = String.format(Locale.US, "%s\n%d stops", e.name, e.count);
+        }
+        present(activity, ChoiceList.attach(builder.create(), rows, which -> {
+            if (which == 0) RallyBrowser.show(activity, true, selection);
+            else if (which == 1) importGpx(activity, "Auto-walk", selection);
+            else showEntry(activity, entries.get(which - 2), selection,
+                () -> loadMode(activity, RouteMode.COMMUNITY, selection, openRecorder));
+        }));
+    }
+
+    private static void showRecorded(Activity activity, List<GpxStore.Entry> entries, Selection selection, Runnable openRecorder) {
+        if (entries.isEmpty()) {
+            AlertDialog dialog = new AlertDialog.Builder(MapTheme.wrap(activity)).setTitle("My recorded walks")
+                .setMessage("No saved recorded walks yet.\n\nRecord a walk to capture your in-game path, then save it to routes. Recorded walks stay private in this profile.")
+                .setNegativeButton("Close", null).setNeutralButton("Record a walk", null).create();
+            dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {
+                if (dialog.isShowing()) dialog.dismiss();
+                openRecorder(activity, openRecorder);
+            }));
+            present(activity, dialog);
+            return;
+        }
+        AlertDialog.Builder builder = new AlertDialog.Builder(MapTheme.wrap(activity))
+            .setTitle("My recorded walks (" + entries.size() + ")").setNegativeButton("Close", null);
+        String[] rows = new String[entries.size() + 1];
+        rows[0] = "Record a walk\nRecord or review your in-game path";
+        for (int i = 0; i < entries.size(); i++) {
+            GpxStore.Entry e = entries.get(i);
+            rows[i + 1] = String.format(Locale.US, "%s\n%d stops", e.name, e.count);
+        }
+        present(activity, ChoiceList.attach(builder.create(), rows, which -> {
+            if (which == 0) openRecorder(activity, openRecorder);
+            else showEntry(activity, entries.get(which - 1), selection,
+                () -> loadMode(activity, RouteMode.RECORDED, selection, openRecorder));
+        }));
+    }
+
+    private static void showRecordedFailure(Activity activity, String error, Runnable openRecorder) {
+        AlertDialog dialog = new AlertDialog.Builder(MapTheme.wrap(activity)).setTitle("My recorded walks")
+            .setMessage("Could not open saved recorded walks.\n\n" + error)
+            .setNegativeButton("Close", null).setNeutralButton("Record a walk", null).create();
+        dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {
+            if (dialog.isShowing()) dialog.dismiss();
+            openRecorder(activity, openRecorder);
+        }));
+        present(activity, dialog);
+    }
+
+    private static void openRecorder(Activity activity, Runnable openRecorder) {
+        if (openRecorder != null) openRecorder.run();
+        else WalkRecorderDialog.show(activity);
+    }
+
     private static void showList(Activity activity, List<GpxStore.Entry> entries, Selection selection) {
         AlertDialog.Builder builder = new AlertDialog.Builder(MapTheme.wrap(activity))
             .setTitle("Saved routes (" + entries.size() + ")").setNegativeButton("Close", null);
@@ -186,19 +313,20 @@ public final class GpxRouteDialog {
         }
         present(activity, ChoiceList.attach(builder.create(), rows, which -> {
             if (which == 0) RallyBrowser.show(activity, true, selection);
-            else showEntry(activity, entries.get(which - 1), selection);
+            else showEntry(activity, entries.get(which - 1), selection, () -> loadList(activity, selection));
         }));
     }
 
-    private static void showEntry(Activity activity, GpxStore.Entry entry, Selection selection) {
+    private static void showEntry(Activity activity, GpxStore.Entry entry, Selection selection, Runnable reload) {
+        String kind = entry.kind == GpxStore.Kind.RECORDED ? "Recorded walk. " : "";
         AlertDialog dialog = new AlertDialog.Builder(MapTheme.wrap(activity)).setTitle(entry.name)
-            .setMessage(String.format(Locale.US, "%d stops.\n\nUse this route loads it as a draft; Start it yourself afterwards.", entry.count))
+            .setMessage(String.format(Locale.US, "%s%d stops.\n\nUse this route loads it as a draft; Start it yourself afterwards.", kind, entry.count))
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Use this route", null)
             .setNeutralButton("Delete", null).create();
         dialog.setOnShowListener(d -> {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> loadRoute(activity, entry, selection, dialog));
-            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> confirmDelete(activity, entry, dialog, selection));
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> confirmDelete(activity, entry, dialog, reload));
         });
         present(activity, dialog);
     }
@@ -226,7 +354,7 @@ public final class GpxRouteDialog {
         });
     }
 
-    private static void confirmDelete(Activity activity, GpxStore.Entry entry, AlertDialog detail, Selection selection) {
+    private static void confirmDelete(Activity activity, GpxStore.Entry entry, AlertDialog detail, Runnable reload) {
         AlertDialog confirm = new AlertDialog.Builder(MapTheme.wrap(activity)).setTitle("Delete saved route?")
             .setMessage("“" + entry.name + "” will be removed. Any active walk is unaffected.")
             .setNegativeButton("Cancel", null).setPositiveButton("Delete", null).create();
@@ -247,7 +375,7 @@ public final class GpxRouteDialog {
                     if (confirm.isShowing()) confirm.dismiss();
                     if (detail.isShowing()) detail.dismiss();
                     note(activity, "Deleted “" + entry.name + "”.");
-                    loadList(activity, selection); // reopen the refreshed list
+                    reload.run(); // reopen the refreshed list, keeping the route mode
                 });
             });
         }));
@@ -256,7 +384,7 @@ public final class GpxRouteDialog {
 
     // ---- save ----------------------------------------------------------------------------
 
-    private static void promptSave(Activity activity, GpxRoute current) {
+    private static void promptSave(Activity activity, GpxRoute current, GpxStore.Kind kind) {
         Context ui = MapTheme.wrap(activity);
         LinearLayout form = new LinearLayout(ui);
         form.setOrientation(LinearLayout.VERTICAL);
@@ -280,7 +408,7 @@ public final class GpxRouteDialog {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
             run(() -> {
                 String error = null;
-                try { new GpxStore(activity).save(toSave); }
+                try { new GpxStore(activity).save(toSave, kind); }
                 catch (IOException | RuntimeException e) { error = message(e, "Could not save the route."); }
                 final String err = error;
                 MAIN.post(() -> {

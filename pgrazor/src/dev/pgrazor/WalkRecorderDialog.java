@@ -97,7 +97,7 @@ final class WalkRecorderDialog {
             route=recorder.route(reverse.isChecked(),marked.isChecked());
         }
         if(action==0)WorldMapDialog.showGpx(activity,route);
-        else if(action==1)GpxRouteDialog.saveRoute(activity,()->route);
+        else if(action==1)GpxRouteDialog.saveRecordedRoute(activity,()->route);
         else GpxRouteDialog.exportRoute(activity,()->route);
     }
     private void confirmDiscard(){

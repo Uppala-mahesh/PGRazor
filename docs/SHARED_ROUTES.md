@@ -1,6 +1,14 @@
 # Shared GPX routes
 
-In **PokéStop Tour → Stamp rallies**, search by a stop, city or reward. In Auto-walk or World Map, use **Saved routes → Route library** for both stamp routes and walks. The GPX label identifies shared files. GO Dex keeps its own event dates, prefecture groups and closest-pair rules.
+In **PokéStop Tour → Stamp rallies**, search by a stop, city or reward. In Auto-walk, use **Route modes → Community GPX routes → Route library** for both stamp routes and walks; World Map uses **Saved routes → Route library**. The GPX label identifies shared files. GO Dex keeps its own event dates, prefecture groups and closest-pair rules.
+
+## Route modes in Auto-walk
+
+Open **Auto-walk → Route modes** to choose where the walk comes from:
+
+- **In-game Routes** opens **Walk Routes** to start eligible in-game Routes automatically. Routes must load in the game first; the dialog reports when support or nearby Routes are unavailable.
+- **Community GPX routes** offers **Route library**, **Import GPX file** and saved GPX routes in this profile. Imported routes, saved drafts and saved route-library walks stay here; saved routes from before this update also appear here.
+- **My recorded walks** lists only walks saved from the walk recorder in this profile and offers **Record a walk**. Empty lists open the recorder directly, and an unreadable list explains the error while keeping **Record a walk** available. Exporting a recording creates an ordinary GPX file, which appears under Community GPX routes if imported again.
 
 ## Choose part of a route
 
@@ -18,10 +26,10 @@ Tours and their settings belong to the active profile. The first profile keeps t
 
 ## Record a walk
 
-1. Open **Auto-walk → Record a walk → Start recording**. Use the joystick or follow a route. The recorder uses your in-game position and never requests phone GPS.
+1. Open **Auto-walk → Record a walk** (or **Route modes → My recorded walks → Record a walk**) **→ Start recording**. Use the joystick or follow a route. The recorder uses your in-game position and never requests phone GPS.
 2. Tap the floating recording status or return to **Auto-walk**. Choose **Mark this stop** wherever you want to return. Each mark gets a number. Closing the panel keeps recording.
 3. Tap **Finish recording**. Any active walk continues. The full path keeps turns and marks. With two or more marks, **Use marked stops only** connects those stops directly. **Reverse direction** works with either choice.
-4. Choose **Preview on map** to edit a copy, **Save to routes** to keep it in the current profile, or **Export GPX** to share a file. Use **Discard recording** to clear the temporary copy before starting another. Saved copies stay intact.
+4. Choose **Preview on map** to edit a copy, **Save to routes** to keep it under **Route modes → My recorded walks** in the current profile, or **Export GPX** to share a file. Use **Discard recording** to clear the temporary copy before starting another. Saved copies stay intact.
 
 Teleporting, leaving the foreground, losing location controls or reaching 5,000 points ends the recording. Review the path in Auto-walk when you return. Save before switching profiles or closing the app. Unsaved recordings live only in memory.
 
@@ -29,7 +37,7 @@ Teleporting, leaving the foreground, losing location controls or reaching 5,000 
 
 After starting a draft, tap the movable walk overlay and choose **Upcoming stops**. You can also tap the progress text on World Map. The list follows your walking order. Each row shows the distance along the route and estimated time from your current position at the selected speed. Tap a row to see its pin. At speed zero you can still review distances.
 
-Use **Save remaining** to keep a copy in **Saved routes** for this profile. **Export GPX** opens the system file picker, which may interrupt movement. If a walk is interrupted, you can still open **Auto-walk → Upcoming stops** during the same session without resuming it. Save a copy before closing the app if you want to keep the rest of the walk.
+Use **Save remaining** to keep a copy with the profile's saved GPX routes under **Route modes → Community GPX routes** (or World Map **Saved routes**). **Export GPX** opens the system file picker, which may interrupt movement. If a walk is interrupted, you can still open **Auto-walk → Upcoming stops** during the same session without resuming it. Save a copy before closing the app if you want to keep the rest of the walk.
 
 The copy starts at the next destination and follows the remaining points once, including pending detours. A loop ends when you return to its starting stop. A round trip includes the walk home. The copy carries names and coordinates. It does not carry speed, repeat settings or stamp results. If detours or the lap finish bring the count over 5,000, the app tells you how many more points to reach before saving.
 
