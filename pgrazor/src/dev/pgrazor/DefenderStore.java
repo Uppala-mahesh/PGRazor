@@ -35,6 +35,20 @@ final class DefenderStore {
         return active;
     }
 
+    static synchronized void begin(Context c,long token){
+        if(c==null)return;
+        try{open(c).begin(Long.toString(token));}
+        catch(Exception e){android.util.Log.w("PGRazorGym","Could not start defender scan",e);}
+    }
+
+    void begin(String token){
+        batch=token;
+        pending=new JSONObject();
+        scanning=true;
+        inventoryChanged=false;
+        scanGyms=null;
+    }
+
     static synchronized void receive(Context c,JSONObject event){
         if(c==null)return;
         String phase=event.optString("phase");

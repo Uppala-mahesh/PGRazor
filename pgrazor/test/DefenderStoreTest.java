@@ -93,6 +93,16 @@ public class DefenderStoreTest {
             store.accept(row.put("token","12").put("phase","inventory").put("count",0),"");
             if(new DefenderStore(file).rows().length()!=0)throw new AssertionError("Returned defenders persisted");
             System.out.println("Next complete empty inventory removed both defenders.");
+            store.accept(new JSONObject().put("token","30").put("phase","defender").put("id","111").put("gym","gym-old").put("species",7),"Old Gym");
+            store.accept(new JSONObject().put("token","30").put("phase","inventory").put("count",1),"");
+            store.begin("31");
+            store.recordPlacement(new JSONObject().put("id","222").put("gym","gym-new").put("species",1)
+                .put("at",now).put("lat",12.30).put("lon",45.60),"New Gym");
+            store.accept(new JSONObject().put("token","31").put("phase","defender").put("id","111").put("gym","gym-old").put("species",7),"Old Gym");
+            store.accept(new JSONObject().put("token","31").put("phase","inventory").put("count",1),"");
+            JSONObject concurrent=new DefenderStore(file).rows();
+            if(!concurrent.has("111")||!concurrent.has("222"))throw new AssertionError("Concurrent placement lost during scan: "+concurrent);
+            System.out.println("Placement during an in-flight inventory scan kept both defenders.");
         }finally{Files.deleteIfExists(file.toPath());Files.deleteIfExists(dir.toPath());}
     }
 }

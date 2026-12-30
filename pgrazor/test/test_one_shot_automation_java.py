@@ -11,7 +11,7 @@ from test_control_java import java_tools
 
 ROOT = Path(__file__).resolve().parents[1]
 STUBS = {
-    'dev/pgrazor/DefenderStore.java': 'package dev.pgrazor; class DefenderStore {static void receive(android.content.Context a,org.json.JSONObject data){}}',
+    'dev/pgrazor/DefenderStore.java': 'package dev.pgrazor; class DefenderStore {static void receive(android.content.Context a,org.json.JSONObject data){} static void begin(android.content.Context a,long token){}}',
     'dev/pgrazor/Trade.java': 'package dev.pgrazor; class Trade {static boolean running(){return false;}}',
     "dev/pgrazor/AutoRaid.java": "package dev.pgrazor; public class AutoRaid {public static boolean active;public static boolean running(){return active;}}",
     "dev/pgrazor/AutoRocket.java": "package dev.pgrazor; public class AutoRocket {public static boolean active;public static boolean running(){return active;}}",

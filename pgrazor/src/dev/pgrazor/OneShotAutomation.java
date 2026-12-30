@@ -13,6 +13,7 @@ public final class OneShotAutomation {
     private static boolean pinap,inventoryOnly;
     public static synchronized void readDefenders(){
         ready();token++;inventoryOnly=true;remote=true;
+        DefenderStore.begin(Control.application(),token);
         remoteDeadline=SystemClock.elapsedRealtime()+60_000L;
         remoteMessage="Reading defender inventory";
     }
@@ -71,6 +72,7 @@ public final class OneShotAutomation {
         ready();
         if(GymAutomationSettings.running()||SmartCatchSettings.gymSpinActive())throw new IllegalStateException("Stop Gym automation and VGP+ gym spinning before starting this batch.");
         token++;inventoryOnly=false;nanab=n;razz=r;pinap=p;pinapReserve=pr;remote=true;remoteDeadline=SystemClock.elapsedRealtime()+1800000;
+        DefenderStore.begin(Control.application(),token);
         remoteMessage="Finding your deployed defenders";
     }
     public static synchronized void stopRemoteFeed(){remote=false;remoteMessage="Stopping; any submitted feed will finish once.";}

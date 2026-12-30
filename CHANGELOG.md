@@ -4,7 +4,7 @@
 
 - Live map sharing starts off, including after upgrades. Turn it on to share your activity.
 
-- **My gym defenders** now previews the exact gym location before sharing. New requests omit internal IDs, hide placement time by default and expire after 1, 8 or 24 hours. Recipients can review or remove requests and apply a cancellation code sent by the sender.
+- **My gym defenders** now previews the exact gym location before sharing. New requests omit internal IDs, hide placement time by default and expire after 1, 8 or 24 hours. Recipients can review or remove requests and apply a cancellation code sent by the sender. A defender placed while a read is in progress is kept until the next complete read.
 
 - Closing Nearby pauses an active Smart Hunt without clearing its saved per-profile preset; reopening Nearby, or applying rule changes while active, keeps the same catch and Stardust goal-window start. Choose End hunt in Hunt to clear the preset and reset the window. A missing or future saved start falls back to now.
 
