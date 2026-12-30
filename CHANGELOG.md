@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Collection goals report save failures and keep the previous list when a write fails.
+
 - **Collection intelligence** opens from **Settings → Tools → Collection intelligence** or **Feeds → Nearby → Hunt**. Review the latest verified storage snapshot and search species or entries; save per-profile Kanto shiny, missing shundos, regional/alternate form, XXL species, costume variant or selected-species goals; and review compatible prefilters before Smart Hunt opens, without changing your saved hunt until you confirm there. **Platinum Medal Hunter** shows exact lifetime counters only where a readable session stat exists, labels storage-only counts as partial, and states explicitly when a medal's game field is not exposed; its bundled catalog comes from a community wiki page marked outdated. **Showcase Intelligence** lists current `inContest` entries and XXL/XXS storage candidates without predicting eligibility or inventing scores. **Smart Storage Analysis** reports read-only duplicate cleanup considerations, best IV and best shiny per species, rare combinations, costumes, backgrounds and family Candy balances; evolution candidates remain unavailable because this build has no verified evolution graph or Candy costs. Nothing here transfers, evolves, spends, uploads or exports, and a previous snapshot is labelled as previous.
 
 - **Auto-walk → Record a walk** captures your in-game path. Mark stops as you go, then preview, save or export the whole walk or just those stops in either direction.

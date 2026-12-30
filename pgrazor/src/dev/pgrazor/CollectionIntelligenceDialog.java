@@ -43,6 +43,7 @@ final class CollectionIntelligenceDialog {
     private int tab = TAB_OVERVIEW;
     private String speciesQuery = "";
     private String showcaseQuery = "";
+    private boolean savingGoals;
     private CollectionGoals.Type pendingGoalType;
     private String pendingGoalTargets = "";
     private CollectionData data;
@@ -343,9 +344,9 @@ final class CollectionIntelligenceDialog {
 
         List<CollectionGoals.Goal> goals = CollectionStore.goals(activity);
         addTitle("Saved goals");
-        addBody(goals.isEmpty() ? "No saved goals yet. Open the Goals tab to add one."
+        addBody(goals==null ? "Could not read saved goals. Try again from the Goals tab." : goals.isEmpty() ? "No saved goals yet. Open the Goals tab to add one."
             : goals.size() + " saved goal" + (goals.size() == 1 ? "" : "s") + ". Progress uses the latest storage snapshot only.");
-        if (!goals.isEmpty()) addButton("Open goals", () -> selectTab(TAB_GOALS));
+        if (goals!=null&&!goals.isEmpty()) addButton("Open goals", () -> selectTab(TAB_GOALS));
 
         addTitle("Highlights");
         List<Integer> best = data.bestIvIndices();
@@ -464,6 +465,7 @@ final class CollectionIntelligenceDialog {
         addBody("Goals are saved for this account profile and recalculated after each verified storage read. "
             + "Targets stay fixed when a goal is saved; progress reflects the latest snapshot.");
         List<CollectionGoals.Goal> goals = CollectionStore.goals(activity);
+        if(goals==null){addNote("Could not read saved goals. Check storage and try again.");addButton("Retry",this::renderTab);return;}
         if (goals.isEmpty()) addCaption("No saved goals yet.");
         else {
             long now = System.currentTimeMillis();
@@ -540,6 +542,7 @@ final class CollectionIntelligenceDialog {
         }
         long now = System.currentTimeMillis();
         List<CollectionGoals.Goal> goals = CollectionStore.goals(activity);
+        if(goals==null){toast("Could not read saved goals. Try again.");return;}
         if (goals.size() >= 60) { toast("Delete a saved goal before adding more."); return; }
         String id = uniqueGoalId(now, goals);
         try {
@@ -553,10 +556,14 @@ final class CollectionIntelligenceDialog {
                 goal = CollectionGoals.selected(pendingGoalType, CollectionGoals.parseIds(pendingGoalTargets), now, id);
             }
             goals.add(goal);
-            CollectionStore.saveGoals(activity, goals);
-            pendingGoalType = null;
-            pendingGoalTargets = "";
-            renderTab();
+            CollectionGoals.Type submittedType=pendingGoalType;
+            String submittedTargets=pendingGoalTargets;
+            saveGoals(goals,()->{
+                if(pendingGoalType==submittedType&&pendingGoalTargets.equals(submittedTargets)){
+                    pendingGoalType=null;pendingGoalTargets="";
+                }
+                renderTab();
+            });
         } catch (IllegalArgumentException error) {
             toast(error.getMessage() == null ? "Could not save this goal." : error.getMessage());
         }
@@ -572,15 +579,27 @@ final class CollectionIntelligenceDialog {
         return CollectionGoals.idFor(now, goals.size()) + "-" + System.nanoTime();
     }
 
+    private void saveGoals(List<CollectionGoals.Goal> goals,Runnable success){
+        if(savingGoals){toast("Saving goals. Please wait.");return;}
+        if(!sameProfile())return;
+        savingGoals=true;
+        CollectionStore.saveGoals(activity,goals,saved->{
+            savingGoals=false;
+            if(!sameProfile()||dialog==null||!dialog.isShowing())return;
+            if(saved)success.run();
+            else toast("Could not save goals. Check storage and try again.");
+        });
+    }
+
     private void confirmDelete(CollectionGoals.Goal goal) {
         AlertDialog d = new AlertDialog.Builder(ui).setTitle("Delete goal")
             .setMessage("Delete “" + goal.type.label + "” with " + goal.targets.size() + " target species?")
             .setPositiveButton("Delete", (dialog, w) -> {
                 List<CollectionGoals.Goal> goals = CollectionStore.goals(activity);
+                if(goals==null){toast("Could not read saved goals. Try again.");return;}
                 List<CollectionGoals.Goal> kept = new ArrayList<>();
                 for (CollectionGoals.Goal g : goals) if (!g.id.equals(goal.id)) kept.add(g);
-                CollectionStore.saveGoals(activity, kept);
-                renderTab();
+                saveGoals(kept,this::renderTab);
             })
             .setNegativeButton("Cancel", null).create();
         trackChild(d);
