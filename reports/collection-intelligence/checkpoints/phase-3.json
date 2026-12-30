@@ -1,0 +1,24 @@
+{
+  "phase": 3,
+  "title": "Showcase Intelligence",
+  "status": "completed",
+  "date": "2026-12-29",
+  "delivered": [
+    "Showcases tab with currently entered (inContest), available XXL and available XXS sections",
+    "Species/#dex/#entry filtering that does not reset on stats ticks",
+    "Entry identification via verified CP, IVs, species, form, size and current inContest flag",
+    "Explicit unknown eligibility notice, no score or prediction, no automatic entry"
+  ],
+  "files": [
+    "pgrazor/src/dev/pgrazor/CollectionData.java",
+    "pgrazor/src/dev/pgrazor/CollectionIntelligenceDialog.java"
+  ],
+  "verification": {
+    "javaTests": "passed (entered/XXL/XXS indices, entry descriptions, 50k stress scan)",
+    "deviceTested": false
+  },
+  "limits": [
+    "Future showcase eligibility and category are unknown from storage and are not inferred",
+    "inContest is treated only as current entry, not lifetime wins"
+  ]
+}

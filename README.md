@@ -39,6 +39,8 @@ With catch berries enabled under **Catch & Collect → Berries** and a priority 
 
 **Unreleased:** **Smart Hunt** compares Nearby sights with your storage. Open **Feeds → Nearby → Hunt**, tap **Read storage** to snapshot your Pokémon storage, and **View collection** to review owned species, counts, best IV, known traits and saved targets missing from storage. Goals and results stay per profile.
 
+**Unreleased:** **Collection intelligence** is available from **Settings → Tools → Collection intelligence** and **Feeds → Nearby → Hunt**. It adds a compact, read-only collection hub with species search, saved goals, Platinum Medal Hunter, Showcase Intelligence and Smart Storage Analysis. Saved goals can propose Smart Hunt prefilters for review; regional forms and XXL goals stay unsupported by Smart Hunt rather than guessing rules. Medal progress is shown only from readable counters, with storage-only counts labelled partial and missing game fields stated explicitly. Showcase listings never predict eligibility, and evolution candidates stay unavailable until verified evolution costs exist. Nothing on these screens transfers, evolves, spends, uploads or exports; snapshots are labelled previous when stale and goals stay per profile.
+
 **Unreleased:** **My gym defenders** — Open **Automation → My gym defenders** for placement timers, estimated coins on return and battle requests. **PokéStop Tour** can import stops from a Discord GPX attachment.
 
 **Unreleased:** **Quick Menu layout** — Tap the R button and switch between **Grid**, **List** and **Edit** directly from the menu. Edit hides or reorders shortcuts without changing their on/off state.

@@ -780,6 +780,29 @@ export const featureGuides = [
     ],
   },
   {
+    id: 'collection-intelligence',
+    title: 'Collection intelligence',
+    category: 'Inventory',
+    summary:
+      'Review storage, save collection goals, check available medal progress, find showcase candidates and inspect read-only cleanup considerations.',
+    where: 'Settings > Tools > Collection intelligence, or Feeds > Nearby > Hunt > Collection intelligence.',
+    steps: [
+      'Open Read storage while the game map is open. The hub shows the latest verified snapshot of owned Pokémon, excluding eggs, with its capture time. After catching, transferring, switching accounts or a failed refresh, read storage again: the previous snapshot is labelled previous and storage-dependent goals and prefilters wait for a current one.',
+      'Use Species to search by name, nickname, #dex or #entry number. Species rows show stored counts, best IV and CP, plus known shiny, perfect, XXL/XXS, costume and background counts. Tap a species or entry for its verified details and missing-field warnings.',
+      'Open Goals to save per-profile goals: Kanto shinies, missing shundos, regional or alternate forms, XXL species, costume variants or selected species. Targets are fixed when you save; progress recalculates from each later storage read. Delete a goal from its card.',
+      'Tap Smart Hunt on a saved goal to review the prefilters it proposes. Compatible goals merge with your saved hunt rules without discarding non-conflicting settings; conflicting IV and missing rules are shown for review. Continue opens the existing Hunt dialog with those prefilters filled in, but nothing is saved until you tap Start or Apply there. Regional-form and XXL goals have no matching Smart Hunt rule and say so instead of guessing; Cancel leaves your saved hunt unchanged.',
+      'Open Medals for Platinum Medal Hunter. Exact lifetime progress appears only for readable session counters (Jogger distance, Collector catches, Breeder hatches, Backpacker PokéStops); if the game has not published those stats yet, the medal says so. Tiny and Jumbo collectors show a partial count from current storage only, not lifetime history. Other medals list their requirement source, available fields, missing game-field dependency or counter, and that progress is not estimated.',
+      'Open Showcases to see Pokémon currently marked inContest, plus available XXL and XXS entries in storage. Filter by species or entry and tap a row to identify the specimen by CP and known traits. The snapshot does not say what qualifies for a future showcase, so eligibility stays explicitly unknown and no score is calculated.',
+      'Open Storage for read-only cleanup considerations, best IV and best shiny per species, rare trait combinations, costume and background entries, and family Candy balances when the game supplied them. Protected traits, incomplete rows and special Pokémon are excluded from cleanup candidates. There is no transfer button.',
+      'Evolution candidates are not labeled in this build because the snapshot has no verified evolution graph or Candy costs. The screen lists Candy balances without claiming a species can evolve, and points to Goals for collection gaps. Everything stays on-device for the active profile.',
+    ],
+    notes: [
+      'The medal catalog is bundled from a community wiki page marked outdated, so verify exact requirements in game. Only fields actually read by this build get progress; unavailable medals are never estimated.',
+      'Showcase eligibility and scores are unknown from the snapshot. The inContest flag records current entry only, not lifetime Showcase wins.',
+      'Goals and menu choices stay per profile. Collection Intelligence never transfers, evolves, powers up or spends, and it does not upload or export snapshot data.',
+    ],
+  },
+  {
     id: 'livepokemap-feeds',
     title: 'Feeds: LivePokeMap, PoGoCoordinates & iPlateau (unreleased)',
     category: 'Feeds',

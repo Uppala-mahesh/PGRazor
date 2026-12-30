@@ -38,6 +38,7 @@ Paths below are relative to `pgrazor/`.
 | Map UI and movement | `WorldMapDialog.java`, `MapProjection.java`, `AutoWalkPlanner.java`, `MotionEngine.java`: viewport, gestures, selection, routes and movement |
 | Map tiles and nearby points | `MapTileSource.java`, `MapTileCache.java`, `MapPoiLayer.java`: bounded tile fetching/cache, POI drawing, hit testing and details |
 | Live feed | `LiveFeedClient.java`, `LiveFeedData.java`, `LiveFeedFilters.java`, `LiveFeedDialog.java`: service, data, filtering, UI |
+| Collection intelligence | `CollectionData.java`: read-only snapshot aggregation, traits and cleanup considerations; `CollectionGoals.java`: saved target evaluation and reviewed Hunt prefill; `CollectionStore.java`: per-profile goals; `MedalCatalog.java`: bundled catalog parsing and honest progress states; `CollectionIntelligenceDialog.java`: hub UI. `PokemonDumpSettings.collection()` exposes the verified snapshot; the existing `CollectionDialog` stays unchanged |
 | Bootstrap | `BootstrapProvider.java`, `NativeRuntimeBootstrap.java`, native `runtime_bootstrap.cpp` and `runtime_host.cpp`: compiled startup, Unity scheduling and revocation |
 | GPS | `GameLocationDelivery.java`, `GameLocationPermissions.java`, `NativeLocationGetters.java` and `art/`: compiled location delivery and ART getter hooks |
 | Native contracts and coordination | `native/`: metadata validation, hook ownership, rooted managed state, catch/spin coordination, animation and presentation |
@@ -45,6 +46,8 @@ Paths below are relative to `pgrazor/`.
 | Packaging | `build.py`, `native_build.py`, `art_build.py`, `dex_bridges.py`, `nonroot.py`, `release_apk.py`: compiled controls, native/ART libraries, DEX rewriting (14 exact Java methods, including the game's web sign-in `WebAuthRunner.startFlow` for imported PTC logins) and signed APK |
 
 `diagnostics/` and the remaining script composer serve explicitly selected research builds. Retired production JavaScript factories and transitional adapters do not define production ownership.
+
+Collection Intelligence reads the same verified owned-Pokémon snapshot and keeps its read-only analysis on device; saved collection goals use per-profile `pgrazor-collection` preferences and never transfer, evolve, spend, upload or export. The bundled `assets/pgrazor/collection/medals.json` catalog is packaged as `assets/pgrazor/collection/medals.json` (rooted: `pgrazor/collection/medals.json`) and records its community-wiki source and outdated caveat. Progress is computed only from verified fields; partial storage counts, unsupported goals and missing medal dependencies are labelled explicitly.
 
 Account namespaces are captured once at process startup. The first profile uses existing files in place; later profiles use `pgrazor-accounts-v1/profiles/<UUID>` and suffixed SharedPreferences. Location, cooldown, settings, saved places, overlay positions, map/feed preferences, GPX routes and saved PokéStop tours are scoped. LivePokeMap's encrypted service login stays global. iPlateau uses the app’s shared WebView session. Only the Shiny Sniper source preference is included in settings backups. Clearing browser cookies, including during a PTC sign-in, can require signing in to iPlateau again. Only a SHA-256 of the game's own PlayerService identity binds a profile; the display label can contain the trainer name. No game passwords or provider tokens are copied into the profile store.
 
@@ -109,6 +112,7 @@ The map view owns projection, gestures, routes and selection. `MapTileSource` ow
 | Walk recording, GPX parsing, validation, named draft recovery, round-trips and saved route storage | `test/test_gpx_java.py` |
 | Feed parsing/filtering, iPlateau encounter IDs and navigation links (`IPlateauDataTest`), smart hunt rules, storage aggregation, alert deduplication, settings backup rules, raid and Rocket lineups, and possible Rocket catches | `test/test_live_feed_java.py` |
 | Owned-Pokemon export rows, JSON fields, tag list and PvPoke CSV; storage-read/export profile, file and timeout boundaries | `test/test_pokemon_dump_java.py`, `test/test_pokemon_dump_settings_java.py` |
+| Collection snapshot aggregation, cleanup protection, goals, reviewed Hunt prefills, medal catalog parser/progress states and 50k stress | `test/test_collection_intelligence_java.py` |
 | Manifest, packaging, release assembly, private input, script bundles | Remaining `test/test_*.py` files |
 | Runtime behavior and bridge fixtures | Every `test/*-test.cjs` file |
 | Android compilation and saved-place validation | Full `build.py` (also run by CI) |

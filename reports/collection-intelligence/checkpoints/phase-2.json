@@ -1,0 +1,30 @@
+{
+  "phase": 2,
+  "title": "Platinum Medal Hunter",
+  "status": "completed",
+  "date": "2026-12-29",
+  "delivered": [
+    "Bundled machine-readable medal catalog from Bulbapedia Medal (GO), fetched 2026-12-29 with outdated-page caveat",
+    "72 medals parsed by MedalCatalog with requirements, tiers, available fields, support, confidence, evidence and missing dependencies",
+    "4 EXACT lifetime progress mappings (caught, km, hatched, stops) using latest SessionStats values",
+    "2 PARTIAL storage-only counts (XXS/XXL) labelled not lifetime",
+    "66 UNAVAILABLE medals with explicit missing dependencies and no estimated progress",
+    "Medals tab with full evidence detail and honest missing-reading/empty/error states"
+  ],
+  "files": [
+    "pgrazor/assets/collection/medals.json",
+    "pgrazor/src/dev/pgrazor/MedalCatalog.java",
+    "pgrazor/src/dev/pgrazor/SessionStats.java",
+    "pgrazor/src/dev/pgrazor/SessionStatsHistory.java",
+    "pgrazor/src/dev/pgrazor/CollectionIntelligenceDialog.java"
+  ],
+  "verification": {
+    "assetTests": "passed (shape, required fields, unique ids, support consistency, counts, sections, exact/partial mappings)",
+    "javaTests": "passed (parser edge cases, missing readings, zero/negative/top tiers, fractions, stale partial storage, unavailable detail)",
+    "deviceTested": false
+  },
+  "limits": [
+    "Community wiki page is tagged outdated; verify exact numbers in game",
+    "No aggregate completion percentage is computed because most medals cannot be measured"
+  ]
+}

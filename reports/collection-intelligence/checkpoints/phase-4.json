@@ -1,0 +1,27 @@
+{
+  "phase": 4,
+  "title": "Smart Storage Analysis",
+  "status": "completed",
+  "date": "2026-12-29",
+  "delivered": [
+    "Read-only duplicates/cleanup considerations protecting all special traits and incomplete rows",
+    "Best IV and best shiny per species rankings",
+    "Rare verified trait combinations",
+    "Costume and background entry lists",
+    "Family Candy/Candy XL balances shown only when supplied, shared-family caveat",
+    "Evolution candidates explicitly unavailable (no verified evolution graph or costs)",
+    "On-device privacy disclosure and stale snapshot warning; no transfer/evolve/spend actions"
+  ],
+  "files": [
+    "pgrazor/src/dev/pgrazor/CollectionData.java",
+    "pgrazor/src/dev/pgrazor/CollectionIntelligenceDialog.java"
+  ],
+  "verification": {
+    "javaTests": "passed (cleanup protection, rankings, rare traits, missing candy handling, 50k stress)",
+    "deviceTested": false
+  },
+  "limits": [
+    "Evolution recommendations require a verified evolution graph/candy-cost source not present in this build",
+    "Cleanup suggestions are considerations only; no account action can be triggered from analysis"
+  ]
+}

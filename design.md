@@ -276,6 +276,13 @@ MapTheme          map chrome and nested dialogs — delegates to SettingsUi
 PreviewActivity   standalone preview of the control surface
 ```
 
+- `CollectionIntelligenceDialog` reuses the same full-screen dialog, `MapTheme` and `SettingsUi`
+  tokens as other feature hubs. A horizontal tab strip selects Overview, Species, Goals, Medals,
+  Showcases or Storage above one scrollable page; entries are compact clickable cards capped per
+  section so 50k snapshots stay responsive. Search fields are rebuilt only when the tab data changes,
+  not on every session-stats tick, and medal progress refreshes on the Medals tab only. All labels
+  stay sentence case in sp, touch rows stay at least 44–48 dp and no screen offers transfer,
+  evolution or spend actions.
 - `SettingsUi` is the single source of truth. A theme switch calls `styleTree` once per open dialog
   and `applyTheme` on persistent components; nothing styles per frame.
 - `MapTheme` and `FeedTheme` keep their historical method names so thousands of call sites stay
