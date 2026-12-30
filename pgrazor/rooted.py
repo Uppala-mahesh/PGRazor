@@ -198,6 +198,7 @@ def payload_assets(download=False):
     for name, path in build.map_icon_assets().items(): assets['pgrazor/map-icons/' + name] = Path(path)
     for name, path in build.feed_icon_assets().items(): assets['pgrazor/feed-icons/pokemon/' + name] = Path(path)
     for name, path in build.tour_assets().items(): assets['pgrazor/tours/' + name] = Path(path)
+    for name, path in build.collection_assets().items(): assets['pgrazor/collection/' + name] = Path(path)
     return assets
 
 

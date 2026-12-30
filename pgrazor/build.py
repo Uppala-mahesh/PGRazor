@@ -69,6 +69,17 @@ def tour_assets():
         assets[name] = path
     return assets
 
+def collection_assets():
+    """Machine-readable metadata shipped under assets/pgrazor/collection."""
+    source = ROOT / 'assets/collection'
+    assets = {}
+    for name in ('medals.json',):
+        path = source / name
+        if not path.is_file() or path.is_symlink() or not path.resolve().is_relative_to(source.resolve()):
+            raise ValueError('Missing or invalid collection asset: ' + name)
+        assets[name] = path
+    return assets
+
 def feed_icon_assets():
     """Only numeric base-species PNGs under the bundled feed sprite directory."""
     source = ROOT / 'assets/feed-icons/pokemon'
@@ -159,6 +170,7 @@ def main():
         for name,path in map_icon_assets().items(): out.write(path,'assets/pgrazor/map-icons/'+name)
         for name,path in feed_icon_assets().items(): out.write(path,'assets/pgrazor/feed-icons/pokemon/'+name)
         for name,path in tour_assets().items(): out.write(path,'assets/pgrazor/tours/'+name)
+        for name,path in collection_assets().items(): out.write(path,'assets/pgrazor/collection/'+name)
     run(TOOLS/'zipalign.exe','-f','4',unsigned,BUILD/'preview-aligned.apk')
     apk=BUILD/'pgrazor-preview.apk'
     run(TOOLS/'apksigner.bat','sign',*signing_args(),'--out',apk,BUILD/'preview-aligned.apk')

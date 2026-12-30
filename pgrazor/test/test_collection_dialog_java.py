@@ -227,7 +227,7 @@ class CollectionDialogJavaTests(unittest.TestCase):
                 sources.append(source)
             sources += [ROOT / 'src/dev/pgrazor' / (name + '.java') for name in
                         ('PokemonDumpSettings', 'PokemonDump', 'Hunt', 'NearbyData', 'NearbyItem', 'NearbyMerger', 'CatchDust',
-                         'PokemonTypes', 'CollectionDialog')]
+                         'PokemonTypes', 'CollectionDialog', 'CollectionData')]
             sources.append(ROOT / 'test/CollectionDialogTest.java')
             result = subprocess.run([str(compiler), '-encoding', 'UTF-8', '-d', str(work), *map(str, sources)],
                                     capture_output=True, text=True, timeout=60)

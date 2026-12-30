@@ -1,0 +1,1885 @@
+{
+  "schema": 1,
+  "source": "https://bulbapedia.bulbagarden.net/wiki/Medal_(GO)",
+  "fetched": "2026-12-29",
+  "sourceCaveat": "Bulbapedia Medal (GO) page is tagged outdated; medal names, tasks and tier numbers are community-maintained and may lag game updates. Progress availability reflects only fields readable by this build.",
+  "medals": [
+    {
+      "id": "jogger",
+      "name": "Jogger",
+      "section": "Standard medals",
+      "task": "Walk ___ km.",
+      "requirement": "Walk Bronze 10 / Silver 100 / Gold 1000 / Platinum 10000 km.",
+      "tiers": [
+        10,
+        100,
+        1000,
+        10000
+      ],
+      "metric": "km",
+      "qualification": "Lifetime distance walked (km)",
+      "availableFields": [
+        "IPlayerService.get_PlayerStats.KmWalked via native session_stats.cpp"
+      ],
+      "exactProgress": true,
+      "support": "EXACT",
+      "missingDependencies": [],
+      "confidence": "medium",
+      "evidenceLevel": "community-wiki-page-marked-outdated",
+      "evidence": "Native session_stats.cpp reads PlayerStatsProto.KmWalked as float kilometres; the game may round the displayed value. Requirement text: Bulbapedia Medal (GO) wikitext (page marked outdated); requirements are community-sourced and must be verified in game.",
+      "notes": "Native session_stats.cpp reads PlayerStatsProto.KmWalked as float kilometres; the game may round the displayed value.",
+      "source": "https://bulbapedia.bulbagarden.net/wiki/Medal_(GO)"
+    },
+    {
+      "id": "kanto",
+      "name": "Kanto",
+      "section": "Standard medals",
+      "task": "Register ___ Kanto region Pokémon in the Pokédex.",
+      "requirement": "Register Bronze 5 / Silver 50 / Gold 100 / Platinum 151 Kanto region Pokémon in the Pokédex.",
+      "tiers": [
+        5,
+        50,
+        100,
+        151
+      ],
+      "metric": "pokedex_region",
+      "qualification": "Register ___ Kanto region Pokémon in the Pokédex.",
+      "availableFields": [],
+      "exactProgress": false,
+      "support": "UNAVAILABLE",
+      "missingDependencies": [
+        "Pokédex registration counts for the region (current storage is not a Pokédex)"
+      ],
+      "confidence": "low",
+      "evidenceLevel": "community-wiki-page-marked-outdated",
+      "evidence": "Bulbapedia Medal (GO) wikitext (page marked outdated); requirements are community-sourced and must be verified in game.",
+      "notes": "Storage snapshot shows only currently owned Pokémon; it cannot prove Pokédex registration.",
+      "source": "https://bulbapedia.bulbagarden.net/wiki/Medal_(GO)"
+    },
+    {
+      "id": "collector",
+      "name": "Collector",
+      "section": "Standard medals",
+      "task": "Catch ___ Pokémon.",
+      "requirement": "Catch Bronze 30 / Silver 500 / Gold 2000 / Platinum 50000 Pokémon.",
+      "tiers": [
+        30,
+        500,
+        2000,
+        50000
+      ],
+      "metric": "caught",
+      "qualification": "Lifetime Pokémon caught",
+      "availableFields": [
+        "IPlayerService.get_PlayerStats.NumPokemonCaptured via native session_stats.cpp"
+      ],
+      "exactProgress": true,
+      "support": "EXACT",
+      "missingDependencies": [],
+      "confidence": "high",
+      "evidenceLevel": "community-wiki-page-marked-outdated",
+      "evidence": "Native session_stats.cpp reads PlayerStatsProto.NumPokemonCaptured. Requirement text: Bulbapedia Medal (GO) wikitext (page marked outdated); requirements are community-sourced and must be verified in game.",
+      "notes": "Native session_stats.cpp reads PlayerStatsProto.NumPokemonCaptured.",
+      "source": "https://bulbapedia.bulbagarden.net/wiki/Medal_(GO)"
+    },
+    {
+      "id": "scientist",
+      "name": "Scientist",
+      "section": "Standard medals",
+      "task": "Evolve ___ Pokémon.",
+      "requirement": "Evolve Bronze 3 / Silver 20 / Gold 200 / Platinum 2000 Pokémon.",
+      "tiers": [
+        3,
+        20,
+        200,
+        2000
+      ],
+      "metric": "unavailable",
+      "qualification": "Evolve ___ Pokémon.",
+      "availableFields": [],
+      "exactProgress": false,
+      "support": "UNAVAILABLE",
+      "missingDependencies": [
+        "Lifetime medal-specific counter is not exposed by the current native bridge"
+      ],
+      "confidence": "low",
+      "evidenceLevel": "community-wiki-page-marked-outdated",
+      "evidence": "Bulbapedia Medal (GO) wikitext (page marked outdated); requirements are community-sourced and must be verified in game.",
+      "notes": "Progress is not shown because the required game counter is not exposed; no estimate is invented.",
+      "source": "https://bulbapedia.bulbagarden.net/wiki/Medal_(GO)"
+    },
+    {
+      "id": "breeder",
+      "name": "Breeder",
+      "section": "Standard medals",
+      "task": "Hatch ___ Eggs.",
+      "requirement": "Hatch Bronze 10 / Silver 100 / Gold 500 / Platinum 2500 Eggs.",
+      "tiers": [
+        10,
+        100,
+        500,
+        2500
+      ],
+      "metric": "hatched",
+      "qualification": "Lifetime eggs hatched",
+      "availableFields": [
+        "IPlayerService.get_PlayerStats.NumEggsHatched via native session_stats.cpp"
+      ],
+      "exactProgress": true,
+      "support": "EXACT",
+      "missingDependencies": [],
+      "confidence": "high",
+      "evidenceLevel": "community-wiki-page-marked-outdated",
+      "evidence": "Native session_stats.cpp reads PlayerStatsProto.NumEggsHatched. Requirement text: Bulbapedia Medal (GO) wikitext (page marked outdated); requirements are community-sourced and must be verified in game.",
+      "notes": "Native session_stats.cpp reads PlayerStatsProto.NumEggsHatched.",
+      "source": "https://bulbapedia.bulbagarden.net/wiki/Medal_(GO)"
+    },
+    {
+      "id": "backpacker",
+      "name": "Backpacker",
+      "section": "Standard medals",
+      "task": "Visit ___ PokéStops.",
+      "requirement": "Visit Bronze 10 / Silver 1000 / Gold 2000 / Platinum 50000 PokéStops.",
+      "tiers": [
+        10,
+        1000,
+        2000,
+        50000
+      ],
+      "metric": "stops",
+      "qualification": "Lifetime PokéStop spins/visits",
+      "availableFields": [
+        "IPlayerService.get_PlayerStats.PokeStopVisits via native session_stats.cpp"
+      ],
+      "exactProgress": true,
+      "support": "EXACT",
+      "missingDependencies": [],
+      "confidence": "medium",
+      "evidenceLevel": "community-wiki-page-marked-outdated",
+      "evidence": "Mapped from PlayerStatsProto.PokeStopVisits; task wording says Visit, so compare with the in-game medal before trusting exactness. Requirement text: Bulbapedia Medal (GO) wikitext (page marked outdated); requirements are community-sourced and must be verified in game.",
+      "notes": "Mapped from PlayerStatsProto.PokeStopVisits; task wording says Visit, so compare with the in-game medal before trusting exactness.",
+      "source": "https://bulbapedia.bulbagarden.net/wiki/Medal_(GO)"
+    },
+    {
+      "id": "sightseer",
+      "name": "Sightseer",
+      "section": "Standard medals",
+      "task": "Visit ___ unique PokéStops.",
+      "requirement": "Visit Bronze 10 / Silver 100 / Gold 1000 / Platinum 2000 unique PokéStops.",
+      "tiers": [
+        10,
+        100,
+        1000,
+        2000
+      ],
+      "metric": "unavailable",
+      "qualification": "Visit ___ unique PokéStops.",
+      "availableFields": [],
+      "exactProgress": false,
+      "support": "UNAVAILABLE",
+      "missingDependencies": [
+        "Lifetime unique PokéStop visits (for example PlayerStats unique-stop counter) and a verified unique-stop set"
+      ],
+      "confidence": "low",
+      "evidenceLevel": "community-wiki-page-marked-outdated",
+      "evidence": "Bulbapedia Medal (GO) wikitext (page marked outdated); requirements are community-sourced and must be verified in game.",
+      "notes": "Progress is not shown because the required game counter is not exposed; no estimate is invented.",
+      "source": "https://bulbapedia.bulbagarden.net/wiki/Medal_(GO)"
+    },
+    {
+      "id": "fisher",
+      "name": "Fisher",
+      "section": "Standard medals",
+      "task": "Catch ___ big Magikarp.",
+      "requirement": "Catch Bronze 3 / Silver 50 / Gold 300 / Platinum 1000 big Magikarp.",
+      "tiers": [
+        3,
+        50,
+        300,
+        1000
+      ],
+      "metric": "unavailable",
+      "qualification": "Catch ___ big Magikarp.",
+      "availableFields": [],
+      "exactProgress": false,
+      "support": "UNAVAILABLE",
+      "missingDependencies": [
+        "Lifetime big Magikarp catch counter / size record"
+      ],
+      "confidence": "low",
+      "evidenceLevel": "community-wiki-page-marked-outdated",
+      "evidence": "Bulbapedia Medal (GO) wikitext (page marked outdated); requirements are community-sourced and must be verified in game.",
+      "notes": "Progress is not shown because the required game counter is not exposed; no estimate is invented.",
+      "source": "https://bulbapedia.bulbagarden.net/wiki/Medal_(GO)"
+    },
+    {
+      "id": "battle-girl",
+      "name": "Battle Girl",
+      "section": "Standard medals",
+      "task": "Win ___ Gym battles.",
+      "requirement": "Win Bronze 10 / Silver 100 / Gold 1000 / Platinum 4000 Gym battles.",
+      "tiers": [
+        10,
+        100,
+        1000,
+        4000
+      ],
+      "metric": "unavailable",
+      "qualification": "Win ___ Gym battles.",
+      "availableFields": [],
+      "exactProgress": false,
+      "support": "UNAVAILABLE",
+      "missingDependencies": [
+        "Lifetime gym battle wins counter"
+      ],
+      "confidence": "low",
+      "evidenceLevel": "community-wiki-page-marked-outdated",
+      "evidence": "Bulbapedia Medal (GO) wikitext (page marked outdated); requirements are community-sourced and must be verified in game.",
+      "notes": "Progress is not shown because the required game counter is not exposed; no estimate is invented.",
+      "source": "https://bulbapedia.bulbagarden.net/wiki/Medal_(GO)"
+    },
+    {
+      "id": "ace-trainer",
+      "name": "Ace Trainer",
+      "section": "Standard medals",
+      "task": "Train ___ times.",
+      "requirement": "Train Bronze 10 / Silver 100 / Gold 1000 / Platinum unknown times.",
+      "tiers": [
+        10,
+        100,
+        1000,
+        null
+      ],
+      "metric": "unavailable",
+      "qualification": "Train ___ times.",
+      "availableFields": [],
+      "exactProgress": false,
+      "support": "UNAVAILABLE",
+      "missingDependencies": [
+        "Lifetime training sessions counter",
+        "Platinum tier is blank on the source page"
+      ],
+      "confidence": "low",
+      "evidenceLevel": "community-wiki-page-marked-outdated",
+      "evidence": "Bulbapedia Medal (GO) wikitext (page marked outdated); requirements are community-sourced and must be verified in game.",
+      "notes": "Progress is not shown because the required game counter is not exposed; no estimate is invented. The source page has no numeric value for this tier; missing tiers are shown as unknown.",
+      "source": "https://bulbapedia.bulbagarden.net/wiki/Medal_(GO)"
+    },
+    {
+      "id": "youngster",
+      "name": "Youngster",
+      "section": "Standard medals",
+      "task": "Catch ___ tiny Rattata.",
+      "requirement": "Catch Bronze 3 / Silver 50 / Gold 300 / Platinum 1000 tiny Rattata.",
+      "tiers": [
+        3,
+        50,
+        300,
+        1000
+      ],
+      "metric": "unavailable",
+      "qualification": "Catch ___ tiny Rattata.",
+      "availableFields": [],
+      "exactProgress": false,
+      "support": "UNAVAILABLE",
+      "missingDependencies": [
+        "Lifetime tiny Rattata catch counter"
+      ],
+      "confidence": "low",
+      "evidenceLevel": "community-wiki-page-marked-outdated",
+      "evidence": "Bulbapedia Medal (GO) wikitext (page marked outdated); requirements are community-sourced and must be verified in game.",
+      "notes": "Progress is not shown because the required game counter is not exposed; no estimate is invented.",
+      "source": "https://bulbapedia.bulbagarden.net/wiki/Medal_(GO)"
+    },
+    {
+      "id": "pikachu-fan",
+      "name": "Pikachu Fan",
+      "section": "Standard medals",
+      "task": "Catch ___ Pikachu.",
+      "requirement": "Catch Bronze 3 / Silver 50 / Gold 300 / Platinum 1000 Pikachu.",
+      "tiers": [
+        3,
+        50,
+        300,
+        1000
+      ],
+      "metric": "unavailable",
+      "qualification": "Catch ___ Pikachu.",
+      "availableFields": [],
+      "exactProgress": false,
+      "support": "UNAVAILABLE",
+      "missingDependencies": [
+        "Lifetime Pikachu catch counter"
+      ],
+      "confidence": "low",
+      "evidenceLevel": "community-wiki-page-marked-outdated",
+      "evidence": "Bulbapedia Medal (GO) wikitext (page marked outdated); requirements are community-sourced and must be verified in game.",
+      "notes": "Progress is not shown because the required game counter is not exposed; no estimate is invented.",
+      "source": "https://bulbapedia.bulbagarden.net/wiki/Medal_(GO)"
+    },
+    {
+      "id": "unown",
+      "name": "Unown",
+      "section": "Standard medals",
+      "task": "Catch ___ Unown.*",
+      "requirement": "Catch Bronze 3 / Silver 10 / Gold 26 / Platinum 28 Unown.*",
+      "tiers": [
+        3,
+        10,
+        26,
+        28
+      ],
+      "metric": "unavailable",
+      "qualification": "Catch ___ Unown.*",
+      "availableFields": [],
+      "exactProgress": false,
+      "support": "UNAVAILABLE",
+      "missingDependencies": [
+        "Lifetime Unown form catch counter and form history"
+      ],
+      "confidence": "low",
+      "evidenceLevel": "community-wiki-page-marked-outdated",
+      "evidence": "Bulbapedia Medal (GO) wikitext (page marked outdated); requirements are community-sourced and must be verified in game.",
+      "notes": "Progress is not shown because the required game counter is not exposed; no estimate is invented.",
+      "source": "https://bulbapedia.bulbagarden.net/wiki/Medal_(GO)"
+    },
+    {
+      "id": "johto",
+      "name": "Johto",
+      "section": "Standard medals",
+      "task": "Register ___ Pokémon first discovered in the Johto region to the Pokédex.",
+      "requirement": "Register Bronze 5 / Silver 30 / Gold 70 / Platinum 100 Pokémon first discovered in the Johto region to the Pokédex.",
+      "tiers": [
+        5,
+        30,
+        70,
+        100
+      ],
+      "metric": "pokedex_region",
+      "qualification": "Register ___ Pokémon first discovered in the Johto region to the Pokédex.",
+      "availableFields": [],
+      "exactProgress": false,
+      "support": "UNAVAILABLE",
+      "missingDependencies": [
+        "Pokédex registration counts for the region (current storage is not a Pokédex)"
+      ],
+      "confidence": "low",
+      "evidenceLevel": "community-wiki-page-marked-outdated",
+      "evidence": "Bulbapedia Medal (GO) wikitext (page marked outdated); requirements are community-sourced and must be verified in game.",
+      "notes": "Storage snapshot shows only currently owned Pokémon; it cannot prove Pokédex registration.",
+      "source": "https://bulbapedia.bulbagarden.net/wiki/Medal_(GO)"
+    },
+    {
+      "id": "champion",
+      "name": "Champion",
+      "section": "Standard medals",
+      "task": "Win ___ raids.*",
+      "requirement": "Win Bronze 10 / Silver 100 / Gold 1000 / Platinum 2000 raids.*",
+      "tiers": [
+        10,
+        100,
+        1000,
+        2000
+      ],
+      "metric": "unavailable",
+      "qualification": "Win ___ raids.*",
+      "availableFields": [],
+      "exactProgress": false,
+      "support": "UNAVAILABLE",
+      "missingDependencies": [
+        "Lifetime non-Legendary raid wins counter"
+      ],
+      "confidence": "low",
+      "evidenceLevel": "community-wiki-page-marked-outdated",
+      "evidence": "Bulbapedia Medal (GO) wikitext (page marked outdated); requirements are community-sourced and must be verified in game.",
+      "notes": "Progress is not shown because the required game counter is not exposed; no estimate is invented.",
+      "source": "https://bulbapedia.bulbagarden.net/wiki/Medal_(GO)"
+    },
+    {
+      "id": "battle-legend",
+      "name": "Battle Legend",
+      "section": "Standard medals",
+      "task": "Win ___ Legendary raids.*",
+      "requirement": "Win Bronze 10 / Silver 100 / Gold 1000 / Platinum 2000 Legendary raids.*",
+      "tiers": [
+        10,
+        100,
+        1000,
+        2000
+      ],
+      "metric": "unavailable",
+      "qualification": "Win ___ Legendary raids.*",
+      "availableFields": [],
+      "exactProgress": false,
+      "support": "UNAVAILABLE",
+      "missingDependencies": [
+        "Lifetime Legendary raid wins counter"
+      ],
+      "confidence": "low",
+      "evidenceLevel": "community-wiki-page-marked-outdated",
+      "evidence": "Bulbapedia Medal (GO) wikitext (page marked outdated); requirements are community-sourced and must be verified in game.",
+      "notes": "Progress is not shown because the required game counter is not exposed; no estimate is invented.",
+      "source": "https://bulbapedia.bulbagarden.net/wiki/Medal_(GO)"
+    },
+    {
+      "id": "berry-master",
+      "name": "Berry Master",
+      "section": "Standard medals",
+      "task": "Feed ___ Berries at Gyms.",
+      "requirement": "Feed Bronze 10 / Silver 100 / Gold 1000 / Platinum 15000 Berries at Gyms.",
+      "tiers": [
+        10,
+        100,
+        1000,
+        15000
+      ],
+      "metric": "unavailable",
+      "qualification": "Feed ___ Berries at Gyms.",
+      "availableFields": [],
+      "exactProgress": false,
+      "support": "UNAVAILABLE",
+      "missingDependencies": [
+        "Lifetime berries fed counter"
+      ],
+      "confidence": "low",
+      "evidenceLevel": "community-wiki-page-marked-outdated",
+      "evidence": "Bulbapedia Medal (GO) wikitext (page marked outdated); requirements are community-sourced and must be verified in game.",
+      "notes": "Progress is not shown because the required game counter is not exposed; no estimate is invented.",
+      "source": "https://bulbapedia.bulbagarden.net/wiki/Medal_(GO)"
+    },
+    {
+      "id": "gym-leader",
+      "name": "Gym Leader",
+      "section": "Standard medals",
+      "task": "Defend Gyms for ___ hours.",
+      "requirement": "Defend Gyms for Bronze 10 / Silver 100 / Gold 1000 / Platinum 15000 hours.",
+      "tiers": [
+        10,
+        100,
+        1000,
+        15000
+      ],
+      "metric": "unavailable",
+      "qualification": "Defend Gyms for ___ hours.",
+      "availableFields": [],
+      "exactProgress": false,
+      "support": "UNAVAILABLE",
+      "missingDependencies": [
+        "Lifetime gym defend duration counter"
+      ],
+      "confidence": "low",
+      "evidenceLevel": "community-wiki-page-marked-outdated",
+      "evidence": "Bulbapedia Medal (GO) wikitext (page marked outdated); requirements are community-sourced and must be verified in game.",
+      "notes": "Progress is not shown because the required game counter is not exposed; no estimate is invented.",
+      "source": "https://bulbapedia.bulbagarden.net/wiki/Medal_(GO)"
+    },
+    {
+      "id": "hoenn",
+      "name": "Hoenn",
+      "section": "Standard medals",
+      "task": "Register ___ Pokémon first discovered in the Hoenn region to the Pokédex.",
+      "requirement": "Register Bronze 5 / Silver 40 / Gold 90 / Platinum 135 Pokémon first discovered in the Hoenn region to the Pokédex.",
+      "tiers": [
+        5,
+        40,
+        90,
+        135
+      ],
+      "metric": "pokedex_region",
+      "qualification": "Register ___ Pokémon first discovered in the Hoenn region to the Pokédex.",
+      "availableFields": [],
+      "exactProgress": false,
+      "support": "UNAVAILABLE",
+      "missingDependencies": [
+        "Pokédex registration counts for the region (current storage is not a Pokédex)"
+      ],
+      "confidence": "low",
+      "evidenceLevel": "community-wiki-page-marked-outdated",
+      "evidence": "Bulbapedia Medal (GO) wikitext (page marked outdated); requirements are community-sourced and must be verified in game.",
+      "notes": "Storage snapshot shows only currently owned Pokémon; it cannot prove Pokédex registration.",
+      "source": "https://bulbapedia.bulbagarden.net/wiki/Medal_(GO)"
+    },
+    {
+      "id": "pokemon-ranger",
+      "name": "Pokémon Ranger",
+      "section": "Standard medals",
+      "task": "Complete ___ Field Research tasks.",
+      "requirement": "Complete Bronze 10 / Silver 100 / Gold 1000 / Platinum 2500 Field Research tasks.",
+      "tiers": [
+        10,
+        100,
+        1000,
+        2500
+      ],
+      "metric": "unavailable",
+      "qualification": "Complete ___ Field Research tasks.",
+      "availableFields": [],
+      "exactProgress": false,
+      "support": "UNAVAILABLE",
+      "missingDependencies": [
+        "Lifetime Field Research tasks completed counter"
+      ],
+      "confidence": "low",
+      "evidenceLevel": "community-wiki-page-marked-outdated",
+      "evidence": "Bulbapedia Medal (GO) wikitext (page marked outdated); requirements are community-sourced and must be verified in game.",
+      "notes": "Progress is not shown because the required game counter is not exposed; no estimate is invented.",
+      "source": "https://bulbapedia.bulbagarden.net/wiki/Medal_(GO)"
+    },
+    {
+      "id": "idol",
+      "name": "Idol",
+      "section": "Standard medals",
+      "task": "Become Best Friends with ___ Trainer(s).",
+      "requirement": "Become Best Friends with Bronze 1 / Silver 2 / Gold 3 / Platinum 20 Trainer(s).",
+      "tiers": [
+        1,
+        2,
+        3,
+        20
+      ],
+      "metric": "unavailable",
+      "qualification": "Become Best Friends with ___ Trainer(s).",
+      "availableFields": [],
+      "exactProgress": false,
+      "support": "UNAVAILABLE",
+      "missingDependencies": [
+        "Best Friend count from the friends list/history"
+      ],
+      "confidence": "low",
+      "evidenceLevel": "community-wiki-page-marked-outdated",
+      "evidence": "Bulbapedia Medal (GO) wikitext (page marked outdated); requirements are community-sourced and must be verified in game.",
+      "notes": "Progress is not shown because the required game counter is not exposed; no estimate is invented.",
+      "source": "https://bulbapedia.bulbagarden.net/wiki/Medal_(GO)"
+    },
+    {
+      "id": "gentleman",
+      "name": "Gentleman",
+      "section": "Standard medals",
+      "task": "Trade ___ Pokémon.",
+      "requirement": "Trade Bronze 10 / Silver 100 / Gold 1000 / Platinum 2500 Pokémon.",
+      "tiers": [
+        10,
+        100,
+        1000,
+        2500
+      ],
+      "metric": "unavailable",
+      "qualification": "Trade ___ Pokémon.",
+      "availableFields": [],
+      "exactProgress": false,
+      "support": "UNAVAILABLE",
+      "missingDependencies": [
+        "Lifetime trade count"
+      ],
+      "confidence": "low",
+      "evidenceLevel": "community-wiki-page-marked-outdated",
+      "evidence": "Bulbapedia Medal (GO) wikitext (page marked outdated); requirements are community-sourced and must be verified in game.",
+      "notes": "Progress is not shown because the required game counter is not exposed; no estimate is invented.",
+      "source": "https://bulbapedia.bulbagarden.net/wiki/Medal_(GO)"
+    },
+    {
+      "id": "pilot",
+      "name": "Pilot",
+      "section": "Standard medals",
+      "task": "Earn ___ km across the distance of all Pokémon trades.",
+      "requirement": "Earn Bronze 1000 / Silver 100000 / Gold 1000000 / Platinum 10000000 km across the distance of all Pokémon trades.",
+      "tiers": [
+        1000,
+        100000,
+        1000000,
+        10000000
+      ],
+      "metric": "unavailable",
+      "qualification": "Earn ___ km across the distance of all Pokémon trades.",
+      "availableFields": [],
+      "exactProgress": false,
+      "support": "UNAVAILABLE",
+      "missingDependencies": [
+        "Lifetime traded distance counter"
+      ],
+      "confidence": "low",
+      "evidenceLevel": "community-wiki-page-marked-outdated",
+      "evidence": "Bulbapedia Medal (GO) wikitext (page marked outdated); requirements are community-sourced and must be verified in game.",
+      "notes": "Progress is not shown because the required game counter is not exposed; no estimate is invented.",
+      "source": "https://bulbapedia.bulbagarden.net/wiki/Medal_(GO)"
+    },
+    {
+      "id": "sinnoh",
+      "name": "Sinnoh",
+      "section": "Standard medals",
+      "task": "Register ___ Pokémon first discovered in the Sinnoh region to the Pokédex.",
+      "requirement": "Register Bronze 5 / Silver 30 / Gold 80 / Platinum 107 Pokémon first discovered in the Sinnoh region to the Pokédex.",
+      "tiers": [
+        5,
+        30,
+        80,
+        107
+      ],
+      "metric": "pokedex_region",
+      "qualification": "Register ___ Pokémon first discovered in the Sinnoh region to the Pokédex.",
+      "availableFields": [],
+      "exactProgress": false,
+      "support": "UNAVAILABLE",
+      "missingDependencies": [
+        "Pokédex registration counts for the region (current storage is not a Pokédex)"
+      ],
+      "confidence": "low",
+      "evidenceLevel": "community-wiki-page-marked-outdated",
+      "evidence": "Bulbapedia Medal (GO) wikitext (page marked outdated); requirements are community-sourced and must be verified in game.",
+      "notes": "Storage snapshot shows only currently owned Pokémon; it cannot prove Pokédex registration.",
+      "source": "https://bulbapedia.bulbagarden.net/wiki/Medal_(GO)"
+    },
+    {
+      "id": "great-league-veteran",
+      "name": "Great League Veteran",
+      "section": "Standard medals",
+      "task": "Win ___ Trainer Battles in the Great League.",
+      "requirement": "Win Bronze 5 / Silver 50 / Gold 200 / Platinum 1000 Trainer Battles in the Great League.",
+      "tiers": [
+        5,
+        50,
+        200,
+        1000
+      ],
+      "metric": "unavailable",
+      "qualification": "Win ___ Trainer Battles in the Great League.",
+      "availableFields": [],
+      "exactProgress": false,
+      "support": "UNAVAILABLE",
+      "missingDependencies": [
+        "Lifetime Great League win counter"
+      ],
+      "confidence": "low",
+      "evidenceLevel": "community-wiki-page-marked-outdated",
+      "evidence": "Bulbapedia Medal (GO) wikitext (page marked outdated); requirements are community-sourced and must be verified in game.",
+      "notes": "Progress is not shown because the required game counter is not exposed; no estimate is invented.",
+      "source": "https://bulbapedia.bulbagarden.net/wiki/Medal_(GO)"
+    },
+    {
+      "id": "ultra-league-veteran",
+      "name": "Ultra League Veteran",
+      "section": "Standard medals",
+      "task": "Win ___ Trainer Battles in the Ultra League.",
+      "requirement": "Win Bronze 5 / Silver 50 / Gold 200 / Platinum 1000 Trainer Battles in the Ultra League.",
+      "tiers": [
+        5,
+        50,
+        200,
+        1000
+      ],
+      "metric": "unavailable",
+      "qualification": "Win ___ Trainer Battles in the Ultra League.",
+      "availableFields": [],
+      "exactProgress": false,
+      "support": "UNAVAILABLE",
+      "missingDependencies": [
+        "Lifetime Ultra League win counter"
+      ],
+      "confidence": "low",
+      "evidenceLevel": "community-wiki-page-marked-outdated",
+      "evidence": "Bulbapedia Medal (GO) wikitext (page marked outdated); requirements are community-sourced and must be verified in game.",
+      "notes": "Progress is not shown because the required game counter is not exposed; no estimate is invented.",
+      "source": "https://bulbapedia.bulbagarden.net/wiki/Medal_(GO)"
+    },
+    {
+      "id": "master-league-veteran",
+      "name": "Master League Veteran",
+      "section": "Standard medals",
+      "task": "Win ___ Trainer Battles in the Master League.",
+      "requirement": "Win Bronze 5 / Silver 50 / Gold 200 / Platinum 1000 Trainer Battles in the Master League.",
+      "tiers": [
+        5,
+        50,
+        200,
+        1000
+      ],
+      "metric": "unavailable",
+      "qualification": "Win ___ Trainer Battles in the Master League.",
+      "availableFields": [],
+      "exactProgress": false,
+      "support": "UNAVAILABLE",
+      "missingDependencies": [
+        "Lifetime Master League win counter"
+      ],
+      "confidence": "low",
+      "evidenceLevel": "community-wiki-page-marked-outdated",
+      "evidence": "Bulbapedia Medal (GO) wikitext (page marked outdated); requirements are community-sourced and must be verified in game.",
+      "notes": "Progress is not shown because the required game counter is not exposed; no estimate is invented.",
+      "source": "https://bulbapedia.bulbagarden.net/wiki/Medal_(GO)"
+    },
+    {
+      "id": "cameraman",
+      "name": "Cameraman",
+      "section": "Standard medals",
+      "task": "Have ___ surprise encounters in GO Snapshot.",
+      "requirement": "Have Bronze 10 / Silver 50 / Gold 200 / Platinum 400 surprise encounters in GO Snapshot.",
+      "tiers": [
+        10,
+        50,
+        200,
+        400
+      ],
+      "metric": "unavailable",
+      "qualification": "Have ___ surprise encounters in GO Snapshot.",
+      "availableFields": [],
+      "exactProgress": false,
+      "support": "UNAVAILABLE",
+      "missingDependencies": [
+        "Lifetime GO Snapshot surprise encounter counter"
+      ],
+      "confidence": "low",
+      "evidenceLevel": "community-wiki-page-marked-outdated",
+      "evidence": "Bulbapedia Medal (GO) wikitext (page marked outdated); requirements are community-sourced and must be verified in game.",
+      "notes": "Progress is not shown because the required game counter is not exposed; no estimate is invented.",
+      "source": "https://bulbapedia.bulbagarden.net/wiki/Medal_(GO)"
+    },
+    {
+      "id": "unova",
+      "name": "Unova",
+      "section": "Standard medals",
+      "task": "Register ___ Pokémon first discovered in the Unova region to the Pokédex.",
+      "requirement": "Register Bronze 5 / Silver 50 / Gold 100 / Platinum 156 Pokémon first discovered in the Unova region to the Pokédex.",
+      "tiers": [
+        5,
+        50,
+        100,
+        156
+      ],
+      "metric": "pokedex_region",
+      "qualification": "Register ___ Pokémon first discovered in the Unova region to the Pokédex.",
+      "availableFields": [],
+      "exactProgress": false,
+      "support": "UNAVAILABLE",
+      "missingDependencies": [
+        "Pokédex registration counts for the region (current storage is not a Pokédex)"
+      ],
+      "confidence": "low",
+      "evidenceLevel": "community-wiki-page-marked-outdated",
+      "evidence": "Bulbapedia Medal (GO) wikitext (page marked outdated); requirements are community-sourced and must be verified in game.",
+      "notes": "Storage snapshot shows only currently owned Pokémon; it cannot prove Pokédex registration.",
+      "source": "https://bulbapedia.bulbagarden.net/wiki/Medal_(GO)"
+    },
+    {
+      "id": "purifier",
+      "name": "Purifier",
+      "section": "Standard medals",
+      "task": "Purify ___ Shadow Pokémon.",
+      "requirement": "Purify Bronze 5 / Silver 50 / Gold 500 / Platinum 1000 Shadow Pokémon.",
+      "tiers": [
+        5,
+        50,
+        500,
+        1000
+      ],
+      "metric": "unavailable",
+      "qualification": "Purify ___ Shadow Pokémon.",
+      "availableFields": [],
+      "exactProgress": false,
+      "support": "UNAVAILABLE",
+      "missingDependencies": [
+        "Lifetime purified Shadow Pokémon counter"
+      ],
+      "confidence": "low",
+      "evidenceLevel": "community-wiki-page-marked-outdated",
+      "evidence": "Bulbapedia Medal (GO) wikitext (page marked outdated); requirements are community-sourced and must be verified in game.",
+      "notes": "Progress is not shown because the required game counter is not exposed; no estimate is invented.",
+      "source": "https://bulbapedia.bulbagarden.net/wiki/Medal_(GO)"
+    },
+    {
+      "id": "hero",
+      "name": "Hero",
+      "section": "Standard medals",
+      "task": "Defeat ___ Team GO Rocket members.*",
+      "requirement": "Defeat Bronze 10 / Silver 100 / Gold 1000 / Platinum 2000 Team GO Rocket members.*",
+      "tiers": [
+        10,
+        100,
+        1000,
+        2000
+      ],
+      "metric": "unavailable",
+      "qualification": "Defeat ___ Team GO Rocket members.*",
+      "availableFields": [],
+      "exactProgress": false,
+      "support": "UNAVAILABLE",
+      "missingDependencies": [
+        "Lifetime Team GO Rocket member defeats counter"
+      ],
+      "confidence": "low",
+      "evidenceLevel": "community-wiki-page-marked-outdated",
+      "evidence": "Bulbapedia Medal (GO) wikitext (page marked outdated); requirements are community-sourced and must be verified in game.",
+      "notes": "Progress is not shown because the required game counter is not exposed; no estimate is invented.",
+      "source": "https://bulbapedia.bulbagarden.net/wiki/Medal_(GO)"
+    },
+    {
+      "id": "ultra-hero",
+      "name": "Ultra Hero",
+      "section": "Standard medals",
+      "task": "Defeat Giovanni ___ time(s).",
+      "requirement": "Defeat Giovanni Bronze 1 / Silver 5 / Gold 20 / Platinum 50 time(s).",
+      "tiers": [
+        1,
+        5,
+        20,
+        50
+      ],
+      "metric": "unavailable",
+      "qualification": "Defeat Giovanni ___ time(s).",
+      "availableFields": [],
+      "exactProgress": false,
+      "support": "UNAVAILABLE",
+      "missingDependencies": [
+        "Lifetime Giovanni defeats counter"
+      ],
+      "confidence": "low",
+      "evidenceLevel": "community-wiki-page-marked-outdated",
+      "evidence": "Bulbapedia Medal (GO) wikitext (page marked outdated); requirements are community-sourced and must be verified in game.",
+      "notes": "Progress is not shown because the required game counter is not exposed; no estimate is invented.",
+      "source": "https://bulbapedia.bulbagarden.net/wiki/Medal_(GO)"
+    },
+    {
+      "id": "best-buddy",
+      "name": "Best Buddy",
+      "section": "Standard medals",
+      "task": "Have ___ Best Buddy(ies).",
+      "requirement": "Have Bronze 1 / Silver 10 / Gold 100 / Platinum 200 Best Buddy(ies).",
+      "tiers": [
+        1,
+        10,
+        100,
+        200
+      ],
+      "metric": "unavailable",
+      "qualification": "Have ___ Best Buddy(ies).",
+      "availableFields": [],
+      "exactProgress": false,
+      "support": "UNAVAILABLE",
+      "missingDependencies": [
+        "Best Buddy count / buddy history"
+      ],
+      "confidence": "low",
+      "evidenceLevel": "community-wiki-page-marked-outdated",
+      "evidence": "Bulbapedia Medal (GO) wikitext (page marked outdated); requirements are community-sourced and must be verified in game.",
+      "notes": "Progress is not shown because the required game counter is not exposed; no estimate is invented.",
+      "source": "https://bulbapedia.bulbagarden.net/wiki/Medal_(GO)"
+    },
+    {
+      "id": "wayfarer",
+      "name": "Wayfarer",
+      "section": "Standard medals",
+      "task": "Earn ___ Wayfarer Agreements.",
+      "requirement": "Earn Bronze 50 / Silver 500 / Gold 1000 / Platinum 1500 Wayfarer Agreements.",
+      "tiers": [
+        50,
+        500,
+        1000,
+        1500
+      ],
+      "metric": "unavailable",
+      "qualification": "Earn ___ Wayfarer Agreements.",
+      "availableFields": [],
+      "exactProgress": false,
+      "support": "UNAVAILABLE",
+      "missingDependencies": [
+        "Wayfarer Agreements counter"
+      ],
+      "confidence": "low",
+      "evidenceLevel": "community-wiki-page-marked-outdated",
+      "evidence": "Bulbapedia Medal (GO) wikitext (page marked outdated); requirements are community-sourced and must be verified in game.",
+      "notes": "Progress is not shown because the required game counter is not exposed; no estimate is invented.",
+      "source": "https://bulbapedia.bulbagarden.net/wiki/Medal_(GO)"
+    },
+    {
+      "id": "kalos",
+      "name": "Kalos",
+      "section": "Standard medals",
+      "task": "Register ___ Pokémon first discovered in the Kalos region to the Pokédex.",
+      "requirement": "Register Bronze 5 / Silver 25 / Gold 50 / Platinum 72 Pokémon first discovered in the Kalos region to the Pokédex.",
+      "tiers": [
+        5,
+        25,
+        50,
+        72
+      ],
+      "metric": "pokedex_region",
+      "qualification": "Register ___ Pokémon first discovered in the Kalos region to the Pokédex.",
+      "availableFields": [],
+      "exactProgress": false,
+      "support": "UNAVAILABLE",
+      "missingDependencies": [
+        "Pokédex registration counts for the region (current storage is not a Pokédex)"
+      ],
+      "confidence": "low",
+      "evidenceLevel": "community-wiki-page-marked-outdated",
+      "evidence": "Bulbapedia Medal (GO) wikitext (page marked outdated); requirements are community-sourced and must be verified in game.",
+      "notes": "Storage snapshot shows only currently owned Pokémon; it cannot prove Pokédex registration.",
+      "source": "https://bulbapedia.bulbagarden.net/wiki/Medal_(GO)"
+    },
+    {
+      "id": "alola",
+      "name": "Alola",
+      "section": "Standard medals",
+      "task": "Register ___ Pokémon first discovered in the Alola region to the Pokédex.",
+      "requirement": "Register Bronze 5 / Silver 25 / Gold 50 / Platinum 86 Pokémon first discovered in the Alola region to the Pokédex.",
+      "tiers": [
+        5,
+        25,
+        50,
+        86
+      ],
+      "metric": "pokedex_region",
+      "qualification": "Register ___ Pokémon first discovered in the Alola region to the Pokédex.",
+      "availableFields": [],
+      "exactProgress": false,
+      "support": "UNAVAILABLE",
+      "missingDependencies": [
+        "Pokédex registration counts for the region (current storage is not a Pokédex)"
+      ],
+      "confidence": "low",
+      "evidenceLevel": "community-wiki-page-marked-outdated",
+      "evidence": "Bulbapedia Medal (GO) wikitext (page marked outdated); requirements are community-sourced and must be verified in game.",
+      "notes": "Storage snapshot shows only currently owned Pokémon; it cannot prove Pokédex registration.",
+      "source": "https://bulbapedia.bulbagarden.net/wiki/Medal_(GO)"
+    },
+    {
+      "id": "galar",
+      "name": "Galar",
+      "section": "Standard medals",
+      "task": "Register ___ Pokémon first discovered in the Galar region to the Pokédex.",
+      "requirement": "Register Bronze 5 / Silver 25 / Gold 50 / Platinum 89 Pokémon first discovered in the Galar region to the Pokédex.",
+      "tiers": [
+        5,
+        25,
+        50,
+        89
+      ],
+      "metric": "pokedex_region",
+      "qualification": "Register ___ Pokémon first discovered in the Galar region to the Pokédex.",
+      "availableFields": [],
+      "exactProgress": false,
+      "support": "UNAVAILABLE",
+      "missingDependencies": [
+        "Pokédex registration counts for the region (current storage is not a Pokédex)"
+      ],
+      "confidence": "low",
+      "evidenceLevel": "community-wiki-page-marked-outdated",
+      "evidence": "Bulbapedia Medal (GO) wikitext (page marked outdated); requirements are community-sourced and must be verified in game.",
+      "notes": "Storage snapshot shows only currently owned Pokémon; it cannot prove Pokédex registration.",
+      "source": "https://bulbapedia.bulbagarden.net/wiki/Medal_(GO)"
+    },
+    {
+      "id": "hisui",
+      "name": "Hisui",
+      "section": "Standard medals",
+      "task": "Register ___ Pokémon first discovered in the Hisui region to the Pokédex.",
+      "requirement": "Register Bronze 1 / Silver 3 / Gold 5 / Platinum 7 Pokémon first discovered in the Hisui region to the Pokédex.",
+      "tiers": [
+        1,
+        3,
+        5,
+        7
+      ],
+      "metric": "pokedex_region",
+      "qualification": "Register ___ Pokémon first discovered in the Hisui region to the Pokédex.",
+      "availableFields": [],
+      "exactProgress": false,
+      "support": "UNAVAILABLE",
+      "missingDependencies": [
+        "Pokédex registration counts for the region (current storage is not a Pokédex)"
+      ],
+      "confidence": "low",
+      "evidenceLevel": "community-wiki-page-marked-outdated",
+      "evidence": "Bulbapedia Medal (GO) wikitext (page marked outdated); requirements are community-sourced and must be verified in game.",
+      "notes": "Storage snapshot shows only currently owned Pokémon; it cannot prove Pokédex registration.",
+      "source": "https://bulbapedia.bulbagarden.net/wiki/Medal_(GO)"
+    },
+    {
+      "id": "triathlete",
+      "name": "Triathlete",
+      "section": "Standard medals",
+      "task": "Achieve a Pokémon catch streak or PokéStop spin streak of seven days ___ times.",
+      "requirement": "Achieve a Pokémon catch streak or PokéStop spin streak of seven days Bronze 1 / Silver 10 / Gold 50 / Platinum 100 times.",
+      "tiers": [
+        1,
+        10,
+        50,
+        100
+      ],
+      "metric": "unavailable",
+      "qualification": "Achieve a Pokémon catch streak or PokéStop spin streak of seven days ___ times.",
+      "availableFields": [],
+      "exactProgress": false,
+      "support": "UNAVAILABLE",
+      "missingDependencies": [
+        "Lifetime 7-day streak counter"
+      ],
+      "confidence": "low",
+      "evidenceLevel": "community-wiki-page-marked-outdated",
+      "evidence": "Bulbapedia Medal (GO) wikitext (page marked outdated); requirements are community-sourced and must be verified in game.",
+      "notes": "Progress is not shown because the required game counter is not exposed; no estimate is invented.",
+      "source": "https://bulbapedia.bulbagarden.net/wiki/Medal_(GO)"
+    },
+    {
+      "id": "rising-star",
+      "name": "Rising Star",
+      "section": "Standard medals",
+      "task": "Defeat ___ different species of Pokémon in raids.",
+      "requirement": "Defeat Bronze 2 / Silver 10 / Gold 50 / Platinum 150 different species of Pokémon in raids.",
+      "tiers": [
+        2,
+        10,
+        50,
+        150
+      ],
+      "metric": "unavailable",
+      "qualification": "Defeat ___ different species of Pokémon in raids.",
+      "availableFields": [],
+      "exactProgress": false,
+      "support": "UNAVAILABLE",
+      "missingDependencies": [
+        "Distinct raid boss species defeated history"
+      ],
+      "confidence": "low",
+      "evidenceLevel": "community-wiki-page-marked-outdated",
+      "evidence": "Bulbapedia Medal (GO) wikitext (page marked outdated); requirements are community-sourced and must be verified in game.",
+      "notes": "Progress is not shown because the required game counter is not exposed; no estimate is invented.",
+      "source": "https://bulbapedia.bulbagarden.net/wiki/Medal_(GO)"
+    },
+    {
+      "id": "rising-star-duo",
+      "name": "Rising Star Duo",
+      "section": "Standard medals",
+      "task": "Win ___ raids with a friend.",
+      "requirement": "Win Bronze 10 / Silver 100 / Gold 1000 / Platinum 2000 raids with a friend.",
+      "tiers": [
+        10,
+        100,
+        1000,
+        2000
+      ],
+      "metric": "unavailable",
+      "qualification": "Win ___ raids with a friend.",
+      "availableFields": [],
+      "exactProgress": false,
+      "support": "UNAVAILABLE",
+      "missingDependencies": [
+        "Lifetime raids won with a friend counter"
+      ],
+      "confidence": "low",
+      "evidenceLevel": "community-wiki-page-marked-outdated",
+      "evidence": "Bulbapedia Medal (GO) wikitext (page marked outdated); requirements are community-sourced and must be verified in game.",
+      "notes": "Progress is not shown because the required game counter is not exposed; no estimate is invented.",
+      "source": "https://bulbapedia.bulbagarden.net/wiki/Medal_(GO)"
+    },
+    {
+      "id": "picnicker",
+      "name": "Picnicker",
+      "section": "Standard medals",
+      "task": "Use a Lure Module to help another Trainer catch ___ Pokémon.",
+      "requirement": "Use a Lure Module to help another Trainer catch Bronze 5 / Silver 25 / Gold 500 / Platinum 2500 Pokémon.",
+      "tiers": [
+        5,
+        25,
+        500,
+        2500
+      ],
+      "metric": "unavailable",
+      "qualification": "Use a Lure Module to help another Trainer catch ___ Pokémon.",
+      "availableFields": [],
+      "exactProgress": false,
+      "support": "UNAVAILABLE",
+      "missingDependencies": [
+        "Lifetime Lure Module assisted catches counter"
+      ],
+      "confidence": "low",
+      "evidenceLevel": "community-wiki-page-marked-outdated",
+      "evidence": "Bulbapedia Medal (GO) wikitext (page marked outdated); requirements are community-sourced and must be verified in game.",
+      "notes": "Progress is not shown because the required game counter is not exposed; no estimate is invented.",
+      "source": "https://bulbapedia.bulbagarden.net/wiki/Medal_(GO)"
+    },
+    {
+      "id": "successor",
+      "name": "Successor",
+      "section": "Standard medals",
+      "task": "Mega Evolve a Pokémon ___ times.",
+      "requirement": "Mega Evolve a Pokémon Bronze 1 / Silver 50 / Gold 500 / Platinum 1000 times.",
+      "tiers": [
+        1,
+        50,
+        500,
+        1000
+      ],
+      "metric": "unavailable",
+      "qualification": "Mega Evolve a Pokémon ___ times.",
+      "availableFields": [],
+      "exactProgress": false,
+      "support": "UNAVAILABLE",
+      "missingDependencies": [
+        "Lifetime Mega Evolution counter"
+      ],
+      "confidence": "low",
+      "evidenceLevel": "community-wiki-page-marked-outdated",
+      "evidence": "Bulbapedia Medal (GO) wikitext (page marked outdated); requirements are community-sourced and must be verified in game.",
+      "notes": "Progress is not shown because the required game counter is not exposed; no estimate is invented.",
+      "source": "https://bulbapedia.bulbagarden.net/wiki/Medal_(GO)"
+    },
+    {
+      "id": "mega-evolution-guru",
+      "name": "Mega Evolution Guru",
+      "section": "Standard medals",
+      "task": "Mega Evolve ___ different species of Pokémon.",
+      "requirement": "Mega Evolve Bronze 1 / Silver 24 / Gold 36 / Platinum 46 different species of Pokémon.",
+      "tiers": [
+        1,
+        24,
+        36,
+        46
+      ],
+      "metric": "unavailable",
+      "qualification": "Mega Evolve ___ different species of Pokémon.",
+      "availableFields": [],
+      "exactProgress": false,
+      "support": "UNAVAILABLE",
+      "missingDependencies": [
+        "Distinct Mega Evolved species history"
+      ],
+      "confidence": "low",
+      "evidenceLevel": "community-wiki-page-marked-outdated",
+      "evidence": "Bulbapedia Medal (GO) wikitext (page marked outdated); requirements are community-sourced and must be verified in game.",
+      "notes": "Progress is not shown because the required game counter is not exposed; no estimate is invented.",
+      "source": "https://bulbapedia.bulbagarden.net/wiki/Medal_(GO)"
+    },
+    {
+      "id": "expert-navigator",
+      "name": "Expert Navigator",
+      "section": "Standard medals",
+      "task": "Complete Routes ___ times.",
+      "requirement": "Complete Routes Bronze 10 / Silver 50 / Gold 200 / Platinum 600 times.",
+      "tiers": [
+        10,
+        50,
+        200,
+        600
+      ],
+      "metric": "unavailable",
+      "qualification": "Complete Routes ___ times.",
+      "availableFields": [],
+      "exactProgress": false,
+      "support": "UNAVAILABLE",
+      "missingDependencies": [
+        "Lifetime completed Route counter"
+      ],
+      "confidence": "low",
+      "evidenceLevel": "community-wiki-page-marked-outdated",
+      "evidence": "Bulbapedia Medal (GO) wikitext (page marked outdated); requirements are community-sourced and must be verified in game.",
+      "notes": "Progress is not shown because the required game counter is not exposed; no estimate is invented.",
+      "source": "https://bulbapedia.bulbagarden.net/wiki/Medal_(GO)"
+    },
+    {
+      "id": "friend-finder",
+      "name": "Friend Finder",
+      "section": "Standard medals",
+      "task": "Refer ___ Trainers.",
+      "requirement": "Refer Bronze 1 / Silver 10 / Gold 20 / Platinum 50 Trainers.",
+      "tiers": [
+        1,
+        10,
+        20,
+        50
+      ],
+      "metric": "unavailable",
+      "qualification": "Refer ___ Trainers.",
+      "availableFields": [],
+      "exactProgress": false,
+      "support": "UNAVAILABLE",
+      "missingDependencies": [
+        "Lifetime referrals counter"
+      ],
+      "confidence": "low",
+      "evidenceLevel": "community-wiki-page-marked-outdated",
+      "evidence": "Bulbapedia Medal (GO) wikitext (page marked outdated); requirements are community-sourced and must be verified in game.",
+      "notes": "Progress is not shown because the required game counter is not exposed; no estimate is invented.",
+      "source": "https://bulbapedia.bulbagarden.net/wiki/Medal_(GO)"
+    },
+    {
+      "id": "raid-expert",
+      "name": "Raid Expert",
+      "section": "Standard medals",
+      "task": "Made the Raid Battle Trainer Achievements screen ___ times.",
+      "requirement": "Made the Raid Battle Trainer Achievements screen Bronze 1 / Silver 50 / Gold 200 / Platinum 500 times.",
+      "tiers": [
+        1,
+        50,
+        200,
+        500
+      ],
+      "metric": "unavailable",
+      "qualification": "Made the Raid Battle Trainer Achievements screen ___ times.",
+      "availableFields": [],
+      "exactProgress": false,
+      "support": "UNAVAILABLE",
+      "missingDependencies": [
+        "Lifetime Raid Battle Trainer Achievements screen counter"
+      ],
+      "confidence": "low",
+      "evidenceLevel": "community-wiki-page-marked-outdated",
+      "evidence": "Bulbapedia Medal (GO) wikitext (page marked outdated); requirements are community-sourced and must be verified in game.",
+      "notes": "Progress is not shown because the required game counter is not exposed; no estimate is invented.",
+      "source": "https://bulbapedia.bulbagarden.net/wiki/Medal_(GO)"
+    },
+    {
+      "id": "tiny-pokemon-collector",
+      "name": "Tiny Pokémon Collector",
+      "section": "Standard medals",
+      "task": "Catch ___ XXS Pokémon.",
+      "requirement": "Catch Bronze 5 / Silver 25 / Gold 100 / Platinum 500 XXS Pokémon.",
+      "tiers": [
+        5,
+        25,
+        100,
+        500
+      ],
+      "metric": "storage_xxs",
+      "qualification": "XXS Pokémon in the current storage snapshot (not lifetime catches)",
+      "availableFields": [
+        "PokemonDump.Entry.details size field equals XXS in the local storage snapshot"
+      ],
+      "exactProgress": false,
+      "support": "PARTIAL",
+      "missingDependencies": [
+        "Lifetime medal catch counter (full completion cannot be confirmed from storage alone)"
+      ],
+      "confidence": "high",
+      "evidenceLevel": "community-wiki-page-marked-outdated",
+      "evidence": "Storage snapshot XXS count only; transferred or older XXS Pokémon are not counted by this local snapshot. Requirement text: Bulbapedia Medal (GO) wikitext (page marked outdated); requirements are community-sourced and must be verified in game.",
+      "notes": "Storage snapshot XXS count only; transferred or older XXS Pokémon are not counted by this local snapshot.",
+      "source": "https://bulbapedia.bulbagarden.net/wiki/Medal_(GO)"
+    },
+    {
+      "id": "jumbo-pokemon-collector",
+      "name": "Jumbo Pokémon Collector",
+      "section": "Standard medals",
+      "task": "Catch ___ XXL Pokémon.",
+      "requirement": "Catch Bronze 5 / Silver 25 / Gold 100 / Platinum 500 XXL Pokémon.",
+      "tiers": [
+        5,
+        25,
+        100,
+        500
+      ],
+      "metric": "storage_xxl",
+      "qualification": "XXL Pokémon in the current storage snapshot (not lifetime catches)",
+      "availableFields": [
+        "PokemonDump.Entry.details size field equals XXL in the local storage snapshot"
+      ],
+      "exactProgress": false,
+      "support": "PARTIAL",
+      "missingDependencies": [
+        "Lifetime medal catch counter (full completion cannot be confirmed from storage alone)"
+      ],
+      "confidence": "high",
+      "evidenceLevel": "community-wiki-page-marked-outdated",
+      "evidence": "Storage snapshot XXL count only; transferred or older XXL Pokémon are not counted by this local snapshot. Requirement text: Bulbapedia Medal (GO) wikitext (page marked outdated); requirements are community-sourced and must be verified in game.",
+      "notes": "Storage snapshot XXL count only; transferred or older XXL Pokémon are not counted by this local snapshot.",
+      "source": "https://bulbapedia.bulbagarden.net/wiki/Medal_(GO)"
+    },
+    {
+      "id": "paldea",
+      "name": "Paldea",
+      "section": "Standard medals",
+      "task": "Register ___ Pokémon first discovered in the Paldea region to the Pokédex.",
+      "requirement": "Register Bronze 5 / Silver 30 / Gold 80 / Platinum 103 Pokémon first discovered in the Paldea region to the Pokédex.",
+      "tiers": [
+        5,
+        30,
+        80,
+        103
+      ],
+      "metric": "pokedex_region",
+      "qualification": "Register ___ Pokémon first discovered in the Paldea region to the Pokédex.",
+      "availableFields": [],
+      "exactProgress": false,
+      "support": "UNAVAILABLE",
+      "missingDependencies": [
+        "Pokédex registration counts for the region (current storage is not a Pokédex)"
+      ],
+      "confidence": "low",
+      "evidenceLevel": "community-wiki-page-marked-outdated",
+      "evidence": "Bulbapedia Medal (GO) wikitext (page marked outdated); requirements are community-sourced and must be verified in game.",
+      "notes": "Storage snapshot shows only currently owned Pokémon; it cannot prove Pokédex registration.",
+      "source": "https://bulbapedia.bulbagarden.net/wiki/Medal_(GO)"
+    },
+    {
+      "id": "life-of-the-party",
+      "name": "Life of the Party",
+      "section": "Standard medals",
+      "task": "Complete ___ Party Challenges",
+      "requirement": "Complete Bronze 10 / Silver 50 / Gold 100 / Platinum 200 Party Challenges",
+      "tiers": [
+        10,
+        50,
+        100,
+        200
+      ],
+      "metric": "unavailable",
+      "qualification": "Complete ___ Party Challenges",
+      "availableFields": [],
+      "exactProgress": false,
+      "support": "UNAVAILABLE",
+      "missingDependencies": [
+        "Lifetime Party Challenge completions counter"
+      ],
+      "confidence": "low",
+      "evidenceLevel": "community-wiki-page-marked-outdated",
+      "evidence": "Bulbapedia Medal (GO) wikitext (page marked outdated); requirements are community-sourced and must be verified in game.",
+      "notes": "Progress is not shown because the required game counter is not exposed; no estimate is invented.",
+      "source": "https://bulbapedia.bulbagarden.net/wiki/Medal_(GO)"
+    },
+    {
+      "id": "community-member",
+      "name": "Community Member",
+      "section": "Standard medals",
+      "task": "Check-in with Community Ambassadors during events hosted on Campfire.",
+      "requirement": "Check-in with Community Ambassadors during events hosted on Campfire.",
+      "tiers": [
+        1,
+        20,
+        50,
+        100
+      ],
+      "metric": "unavailable",
+      "qualification": "Check-in with Community Ambassadors during events hosted on Campfire.",
+      "availableFields": [],
+      "exactProgress": false,
+      "support": "UNAVAILABLE",
+      "missingDependencies": [
+        "Campfire Community Ambassador check-in history"
+      ],
+      "confidence": "low",
+      "evidenceLevel": "community-wiki-page-marked-outdated",
+      "evidence": "Bulbapedia Medal (GO) wikitext (page marked outdated); requirements are community-sourced and must be verified in game.",
+      "notes": "Progress is not shown because the required game counter is not exposed; no estimate is invented.",
+      "source": "https://bulbapedia.bulbagarden.net/wiki/Medal_(GO)"
+    },
+    {
+      "id": "vivillon-collector",
+      "name": "Vivillon Collector",
+      "section": "Standard medals",
+      "task": "Collect Vivillon from all over the world.",
+      "requirement": "Collect Vivillon from all over the world.",
+      "tiers": [
+        1,
+        5,
+        10,
+        18
+      ],
+      "metric": "unavailable",
+      "qualification": "Collect Vivillon from all over the world.",
+      "availableFields": [],
+      "exactProgress": false,
+      "support": "UNAVAILABLE",
+      "missingDependencies": [
+        "Persistent Vivillon region collection progress (the gift bridge only sees transient ButterflyCollectorUpdatedRegion messages)"
+      ],
+      "confidence": "low",
+      "evidenceLevel": "community-wiki-page-marked-outdated",
+      "evidence": "Bulbapedia Medal (GO) wikitext (page marked outdated); requirements are community-sourced and must be verified in game.",
+      "notes": "Progress is not shown because the required game counter is not exposed; no estimate is invented.",
+      "source": "https://bulbapedia.bulbagarden.net/wiki/Medal_(GO)"
+    },
+    {
+      "id": "showcase-star",
+      "name": "Showcase Star",
+      "section": "Standard medals",
+      "task": "Win ___ PokéStop Showcase(s).",
+      "requirement": "Win Bronze 1 / Silver 10 / Gold 50 / Platinum 100 PokéStop Showcase(s).",
+      "tiers": [
+        1,
+        10,
+        50,
+        100
+      ],
+      "metric": "unavailable",
+      "qualification": "Win ___ PokéStop Showcase(s).",
+      "availableFields": [],
+      "exactProgress": false,
+      "support": "UNAVAILABLE",
+      "missingDependencies": [
+        "Lifetime PokéStop Showcase wins counter; inContest only reports current entry, not wins"
+      ],
+      "confidence": "low",
+      "evidenceLevel": "community-wiki-page-marked-outdated",
+      "evidence": "Bulbapedia Medal (GO) wikitext (page marked outdated); requirements are community-sourced and must be verified in game.",
+      "notes": "Progress is not shown because the required game counter is not exposed; no estimate is invented.",
+      "source": "https://bulbapedia.bulbagarden.net/wiki/Medal_(GO)"
+    },
+    {
+      "id": "schoolkid",
+      "name": "Schoolkid",
+      "section": "Type-specific medals",
+      "task": "Catch ___ Normal Pokémon.",
+      "requirement": "Catch Bronze 10 / Silver 50 / Gold 200 / Platinum 2500 Normal Pokémon.",
+      "tiers": [
+        10,
+        50,
+        200,
+        2500
+      ],
+      "metric": "type_catch",
+      "qualification": "Catch ___ Normal Pokémon.",
+      "availableFields": [],
+      "exactProgress": false,
+      "support": "UNAVAILABLE",
+      "missingDependencies": [
+        "Lifetime catches by Pokémon type; no type map or per-type catch counters are exposed to Java"
+      ],
+      "confidence": "low",
+      "evidenceLevel": "community-wiki-page-marked-outdated",
+      "evidence": "Bulbapedia Medal (GO) wikitext (page marked outdated); requirements are community-sourced and must be verified in game.",
+      "notes": "Type-specific catch totals are not available in the current session stats or storage snapshot.",
+      "source": "https://bulbapedia.bulbagarden.net/wiki/Medal_(GO)"
+    },
+    {
+      "id": "black-belt",
+      "name": "Black Belt",
+      "section": "Type-specific medals",
+      "task": "Catch ___ Fighting Pokémon.",
+      "requirement": "Catch Bronze 10 / Silver 50 / Gold 200 / Platinum 2500 Fighting Pokémon.",
+      "tiers": [
+        10,
+        50,
+        200,
+        2500
+      ],
+      "metric": "type_catch",
+      "qualification": "Catch ___ Fighting Pokémon.",
+      "availableFields": [],
+      "exactProgress": false,
+      "support": "UNAVAILABLE",
+      "missingDependencies": [
+        "Lifetime catches by Pokémon type; no type map or per-type catch counters are exposed to Java"
+      ],
+      "confidence": "low",
+      "evidenceLevel": "community-wiki-page-marked-outdated",
+      "evidence": "Bulbapedia Medal (GO) wikitext (page marked outdated); requirements are community-sourced and must be verified in game.",
+      "notes": "Type-specific catch totals are not available in the current session stats or storage snapshot.",
+      "source": "https://bulbapedia.bulbagarden.net/wiki/Medal_(GO)"
+    },
+    {
+      "id": "bird-keeper",
+      "name": "Bird Keeper",
+      "section": "Type-specific medals",
+      "task": "Catch ___ Flying Pokémon.",
+      "requirement": "Catch Bronze 10 / Silver 50 / Gold 200 / Platinum 2500 Flying Pokémon.",
+      "tiers": [
+        10,
+        50,
+        200,
+        2500
+      ],
+      "metric": "type_catch",
+      "qualification": "Catch ___ Flying Pokémon.",
+      "availableFields": [],
+      "exactProgress": false,
+      "support": "UNAVAILABLE",
+      "missingDependencies": [
+        "Lifetime catches by Pokémon type; no type map or per-type catch counters are exposed to Java"
+      ],
+      "confidence": "low",
+      "evidenceLevel": "community-wiki-page-marked-outdated",
+      "evidence": "Bulbapedia Medal (GO) wikitext (page marked outdated); requirements are community-sourced and must be verified in game.",
+      "notes": "Type-specific catch totals are not available in the current session stats or storage snapshot.",
+      "source": "https://bulbapedia.bulbagarden.net/wiki/Medal_(GO)"
+    },
+    {
+      "id": "punk-girl",
+      "name": "Punk Girl",
+      "section": "Type-specific medals",
+      "task": "Catch ___ Poison Pokémon.",
+      "requirement": "Catch Bronze 10 / Silver 50 / Gold 200 / Platinum 2500 Poison Pokémon.",
+      "tiers": [
+        10,
+        50,
+        200,
+        2500
+      ],
+      "metric": "type_catch",
+      "qualification": "Catch ___ Poison Pokémon.",
+      "availableFields": [],
+      "exactProgress": false,
+      "support": "UNAVAILABLE",
+      "missingDependencies": [
+        "Lifetime catches by Pokémon type; no type map or per-type catch counters are exposed to Java"
+      ],
+      "confidence": "low",
+      "evidenceLevel": "community-wiki-page-marked-outdated",
+      "evidence": "Bulbapedia Medal (GO) wikitext (page marked outdated); requirements are community-sourced and must be verified in game.",
+      "notes": "Type-specific catch totals are not available in the current session stats or storage snapshot.",
+      "source": "https://bulbapedia.bulbagarden.net/wiki/Medal_(GO)"
+    },
+    {
+      "id": "ruin-maniac",
+      "name": "Ruin Maniac",
+      "section": "Type-specific medals",
+      "task": "Catch ___ Ground Pokémon.",
+      "requirement": "Catch Bronze 10 / Silver 50 / Gold 200 / Platinum 2500 Ground Pokémon.",
+      "tiers": [
+        10,
+        50,
+        200,
+        2500
+      ],
+      "metric": "type_catch",
+      "qualification": "Catch ___ Ground Pokémon.",
+      "availableFields": [],
+      "exactProgress": false,
+      "support": "UNAVAILABLE",
+      "missingDependencies": [
+        "Lifetime catches by Pokémon type; no type map or per-type catch counters are exposed to Java"
+      ],
+      "confidence": "low",
+      "evidenceLevel": "community-wiki-page-marked-outdated",
+      "evidence": "Bulbapedia Medal (GO) wikitext (page marked outdated); requirements are community-sourced and must be verified in game.",
+      "notes": "Type-specific catch totals are not available in the current session stats or storage snapshot.",
+      "source": "https://bulbapedia.bulbagarden.net/wiki/Medal_(GO)"
+    },
+    {
+      "id": "hiker",
+      "name": "Hiker",
+      "section": "Type-specific medals",
+      "task": "Catch ___ Rock Pokémon.",
+      "requirement": "Catch Bronze 10 / Silver 50 / Gold 200 / Platinum 2500 Rock Pokémon.",
+      "tiers": [
+        10,
+        50,
+        200,
+        2500
+      ],
+      "metric": "type_catch",
+      "qualification": "Catch ___ Rock Pokémon.",
+      "availableFields": [],
+      "exactProgress": false,
+      "support": "UNAVAILABLE",
+      "missingDependencies": [
+        "Lifetime catches by Pokémon type; no type map or per-type catch counters are exposed to Java"
+      ],
+      "confidence": "low",
+      "evidenceLevel": "community-wiki-page-marked-outdated",
+      "evidence": "Bulbapedia Medal (GO) wikitext (page marked outdated); requirements are community-sourced and must be verified in game.",
+      "notes": "Type-specific catch totals are not available in the current session stats or storage snapshot.",
+      "source": "https://bulbapedia.bulbagarden.net/wiki/Medal_(GO)"
+    },
+    {
+      "id": "bug-catcher",
+      "name": "Bug Catcher",
+      "section": "Type-specific medals",
+      "task": "Catch ___ Bug Pokémon.",
+      "requirement": "Catch Bronze 10 / Silver 50 / Gold 200 / Platinum 2500 Bug Pokémon.",
+      "tiers": [
+        10,
+        50,
+        200,
+        2500
+      ],
+      "metric": "type_catch",
+      "qualification": "Catch ___ Bug Pokémon.",
+      "availableFields": [],
+      "exactProgress": false,
+      "support": "UNAVAILABLE",
+      "missingDependencies": [
+        "Lifetime catches by Pokémon type; no type map or per-type catch counters are exposed to Java"
+      ],
+      "confidence": "low",
+      "evidenceLevel": "community-wiki-page-marked-outdated",
+      "evidence": "Bulbapedia Medal (GO) wikitext (page marked outdated); requirements are community-sourced and must be verified in game.",
+      "notes": "Type-specific catch totals are not available in the current session stats or storage snapshot.",
+      "source": "https://bulbapedia.bulbagarden.net/wiki/Medal_(GO)"
+    },
+    {
+      "id": "hex-maniac",
+      "name": "Hex Maniac",
+      "section": "Type-specific medals",
+      "task": "Catch ___ Ghost Pokémon.",
+      "requirement": "Catch Bronze 10 / Silver 50 / Gold 200 / Platinum 2500 Ghost Pokémon.",
+      "tiers": [
+        10,
+        50,
+        200,
+        2500
+      ],
+      "metric": "type_catch",
+      "qualification": "Catch ___ Ghost Pokémon.",
+      "availableFields": [],
+      "exactProgress": false,
+      "support": "UNAVAILABLE",
+      "missingDependencies": [
+        "Lifetime catches by Pokémon type; no type map or per-type catch counters are exposed to Java"
+      ],
+      "confidence": "low",
+      "evidenceLevel": "community-wiki-page-marked-outdated",
+      "evidence": "Bulbapedia Medal (GO) wikitext (page marked outdated); requirements are community-sourced and must be verified in game.",
+      "notes": "Type-specific catch totals are not available in the current session stats or storage snapshot.",
+      "source": "https://bulbapedia.bulbagarden.net/wiki/Medal_(GO)"
+    },
+    {
+      "id": "rail-staff",
+      "name": "Rail Staff*",
+      "section": "Type-specific medals",
+      "task": "Catch ___ Steel Pokémon.",
+      "requirement": "Catch Bronze 10 / Silver 50 / Gold 200 / Platinum 2500 Steel Pokémon.",
+      "tiers": [
+        10,
+        50,
+        200,
+        2500
+      ],
+      "metric": "type_catch",
+      "qualification": "Catch ___ Steel Pokémon.",
+      "availableFields": [],
+      "exactProgress": false,
+      "support": "UNAVAILABLE",
+      "missingDependencies": [
+        "Lifetime catches by Pokémon type; no type map or per-type catch counters are exposed to Java"
+      ],
+      "confidence": "low",
+      "evidenceLevel": "community-wiki-page-marked-outdated",
+      "evidence": "Bulbapedia Medal (GO) wikitext (page marked outdated); requirements are community-sourced and must be verified in game.",
+      "notes": "Type-specific catch totals are not available in the current session stats or storage snapshot.",
+      "source": "https://bulbapedia.bulbagarden.net/wiki/Medal_(GO)"
+    },
+    {
+      "id": "kindler",
+      "name": "Kindler",
+      "section": "Type-specific medals",
+      "task": "Catch ___ Fire Pokémon.",
+      "requirement": "Catch Bronze 10 / Silver 50 / Gold 200 / Platinum 2500 Fire Pokémon.",
+      "tiers": [
+        10,
+        50,
+        200,
+        2500
+      ],
+      "metric": "type_catch",
+      "qualification": "Catch ___ Fire Pokémon.",
+      "availableFields": [],
+      "exactProgress": false,
+      "support": "UNAVAILABLE",
+      "missingDependencies": [
+        "Lifetime catches by Pokémon type; no type map or per-type catch counters are exposed to Java"
+      ],
+      "confidence": "low",
+      "evidenceLevel": "community-wiki-page-marked-outdated",
+      "evidence": "Bulbapedia Medal (GO) wikitext (page marked outdated); requirements are community-sourced and must be verified in game.",
+      "notes": "Type-specific catch totals are not available in the current session stats or storage snapshot.",
+      "source": "https://bulbapedia.bulbagarden.net/wiki/Medal_(GO)"
+    },
+    {
+      "id": "swimmer",
+      "name": "Swimmer",
+      "section": "Type-specific medals",
+      "task": "Catch ___ Water Pokémon.",
+      "requirement": "Catch Bronze 10 / Silver 50 / Gold 200 / Platinum 2500 Water Pokémon.",
+      "tiers": [
+        10,
+        50,
+        200,
+        2500
+      ],
+      "metric": "type_catch",
+      "qualification": "Catch ___ Water Pokémon.",
+      "availableFields": [],
+      "exactProgress": false,
+      "support": "UNAVAILABLE",
+      "missingDependencies": [
+        "Lifetime catches by Pokémon type; no type map or per-type catch counters are exposed to Java"
+      ],
+      "confidence": "low",
+      "evidenceLevel": "community-wiki-page-marked-outdated",
+      "evidence": "Bulbapedia Medal (GO) wikitext (page marked outdated); requirements are community-sourced and must be verified in game.",
+      "notes": "Type-specific catch totals are not available in the current session stats or storage snapshot.",
+      "source": "https://bulbapedia.bulbagarden.net/wiki/Medal_(GO)"
+    },
+    {
+      "id": "gardener",
+      "name": "Gardener",
+      "section": "Type-specific medals",
+      "task": "Catch ___ Grass Pokémon.",
+      "requirement": "Catch Bronze 10 / Silver 50 / Gold 200 / Platinum 2500 Grass Pokémon.",
+      "tiers": [
+        10,
+        50,
+        200,
+        2500
+      ],
+      "metric": "type_catch",
+      "qualification": "Catch ___ Grass Pokémon.",
+      "availableFields": [],
+      "exactProgress": false,
+      "support": "UNAVAILABLE",
+      "missingDependencies": [
+        "Lifetime catches by Pokémon type; no type map or per-type catch counters are exposed to Java"
+      ],
+      "confidence": "low",
+      "evidenceLevel": "community-wiki-page-marked-outdated",
+      "evidence": "Bulbapedia Medal (GO) wikitext (page marked outdated); requirements are community-sourced and must be verified in game.",
+      "notes": "Type-specific catch totals are not available in the current session stats or storage snapshot.",
+      "source": "https://bulbapedia.bulbagarden.net/wiki/Medal_(GO)"
+    },
+    {
+      "id": "rocker",
+      "name": "Rocker",
+      "section": "Type-specific medals",
+      "task": "Catch ___ Electric Pokémon.",
+      "requirement": "Catch Bronze 10 / Silver 50 / Gold 200 / Platinum 2500 Electric Pokémon.",
+      "tiers": [
+        10,
+        50,
+        200,
+        2500
+      ],
+      "metric": "type_catch",
+      "qualification": "Catch ___ Electric Pokémon.",
+      "availableFields": [],
+      "exactProgress": false,
+      "support": "UNAVAILABLE",
+      "missingDependencies": [
+        "Lifetime catches by Pokémon type; no type map or per-type catch counters are exposed to Java"
+      ],
+      "confidence": "low",
+      "evidenceLevel": "community-wiki-page-marked-outdated",
+      "evidence": "Bulbapedia Medal (GO) wikitext (page marked outdated); requirements are community-sourced and must be verified in game.",
+      "notes": "Type-specific catch totals are not available in the current session stats or storage snapshot.",
+      "source": "https://bulbapedia.bulbagarden.net/wiki/Medal_(GO)"
+    },
+    {
+      "id": "psychic",
+      "name": "Psychic",
+      "section": "Type-specific medals",
+      "task": "Catch ___ Psychic Pokémon.",
+      "requirement": "Catch Bronze 10 / Silver 50 / Gold 200 / Platinum 2500 Psychic Pokémon.",
+      "tiers": [
+        10,
+        50,
+        200,
+        2500
+      ],
+      "metric": "type_catch",
+      "qualification": "Catch ___ Psychic Pokémon.",
+      "availableFields": [],
+      "exactProgress": false,
+      "support": "UNAVAILABLE",
+      "missingDependencies": [
+        "Lifetime catches by Pokémon type; no type map or per-type catch counters are exposed to Java"
+      ],
+      "confidence": "low",
+      "evidenceLevel": "community-wiki-page-marked-outdated",
+      "evidence": "Bulbapedia Medal (GO) wikitext (page marked outdated); requirements are community-sourced and must be verified in game.",
+      "notes": "Type-specific catch totals are not available in the current session stats or storage snapshot.",
+      "source": "https://bulbapedia.bulbagarden.net/wiki/Medal_(GO)"
+    },
+    {
+      "id": "skier",
+      "name": "Skier",
+      "section": "Type-specific medals",
+      "task": "Catch ___ Ice Pokémon.",
+      "requirement": "Catch Bronze 10 / Silver 50 / Gold 200 / Platinum 2500 Ice Pokémon.",
+      "tiers": [
+        10,
+        50,
+        200,
+        2500
+      ],
+      "metric": "type_catch",
+      "qualification": "Catch ___ Ice Pokémon.",
+      "availableFields": [],
+      "exactProgress": false,
+      "support": "UNAVAILABLE",
+      "missingDependencies": [
+        "Lifetime catches by Pokémon type; no type map or per-type catch counters are exposed to Java"
+      ],
+      "confidence": "low",
+      "evidenceLevel": "community-wiki-page-marked-outdated",
+      "evidence": "Bulbapedia Medal (GO) wikitext (page marked outdated); requirements are community-sourced and must be verified in game.",
+      "notes": "Type-specific catch totals are not available in the current session stats or storage snapshot.",
+      "source": "https://bulbapedia.bulbagarden.net/wiki/Medal_(GO)"
+    },
+    {
+      "id": "dragon-tamer",
+      "name": "Dragon Tamer",
+      "section": "Type-specific medals",
+      "task": "Catch ___ Dragon Pokémon.",
+      "requirement": "Catch Bronze 10 / Silver 50 / Gold 200 / Platinum 2500 Dragon Pokémon.",
+      "tiers": [
+        10,
+        50,
+        200,
+        2500
+      ],
+      "metric": "type_catch",
+      "qualification": "Catch ___ Dragon Pokémon.",
+      "availableFields": [],
+      "exactProgress": false,
+      "support": "UNAVAILABLE",
+      "missingDependencies": [
+        "Lifetime catches by Pokémon type; no type map or per-type catch counters are exposed to Java"
+      ],
+      "confidence": "low",
+      "evidenceLevel": "community-wiki-page-marked-outdated",
+      "evidence": "Bulbapedia Medal (GO) wikitext (page marked outdated); requirements are community-sourced and must be verified in game.",
+      "notes": "Type-specific catch totals are not available in the current session stats or storage snapshot.",
+      "source": "https://bulbapedia.bulbagarden.net/wiki/Medal_(GO)"
+    },
+    {
+      "id": "delinquent",
+      "name": "Delinquent",
+      "section": "Type-specific medals",
+      "task": "Catch ___ Dark Pokémon.",
+      "requirement": "Catch Bronze 10 / Silver 50 / Gold 200 / Platinum 2500 Dark Pokémon.",
+      "tiers": [
+        10,
+        50,
+        200,
+        2500
+      ],
+      "metric": "type_catch",
+      "qualification": "Catch ___ Dark Pokémon.",
+      "availableFields": [],
+      "exactProgress": false,
+      "support": "UNAVAILABLE",
+      "missingDependencies": [
+        "Lifetime catches by Pokémon type; no type map or per-type catch counters are exposed to Java"
+      ],
+      "confidence": "low",
+      "evidenceLevel": "community-wiki-page-marked-outdated",
+      "evidence": "Bulbapedia Medal (GO) wikitext (page marked outdated); requirements are community-sourced and must be verified in game.",
+      "notes": "Type-specific catch totals are not available in the current session stats or storage snapshot.",
+      "source": "https://bulbapedia.bulbagarden.net/wiki/Medal_(GO)"
+    },
+    {
+      "id": "fairy-tale-girl",
+      "name": "Fairy Tale Girl",
+      "section": "Type-specific medals",
+      "task": "Catch ___ Fairy Pokémon.",
+      "requirement": "Catch Bronze 10 / Silver 50 / Gold 200 / Platinum 2500 Fairy Pokémon.",
+      "tiers": [
+        10,
+        50,
+        200,
+        2500
+      ],
+      "metric": "type_catch",
+      "qualification": "Catch ___ Fairy Pokémon.",
+      "availableFields": [],
+      "exactProgress": false,
+      "support": "UNAVAILABLE",
+      "missingDependencies": [
+        "Lifetime catches by Pokémon type; no type map or per-type catch counters are exposed to Java"
+      ],
+      "confidence": "low",
+      "evidenceLevel": "community-wiki-page-marked-outdated",
+      "evidence": "Bulbapedia Medal (GO) wikitext (page marked outdated); requirements are community-sourced and must be verified in game.",
+      "notes": "Type-specific catch totals are not available in the current session stats or storage snapshot.",
+      "source": "https://bulbapedia.bulbagarden.net/wiki/Medal_(GO)"
+    }
+  ]
+}

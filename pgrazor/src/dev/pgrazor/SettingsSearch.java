@@ -180,6 +180,7 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Pokémon stats IV display", "Show IV details on the Pokémon stats screen.");
         put(DESCRIPTIONS, "Storage list IV display", "Show IV details in the Pokémon storage list.");
         put(DESCRIPTIONS, "Mass Evolve", "Evolve many Pokémon in one run.");
+        put(DESCRIPTIONS, "Collection intelligence", "Collection overview, saved goals, medal progress, Showcase Intelligence and read-only storage analysis.");
         put(DESCRIPTIONS, "Export owned Pokemon", "Export owned Pokémon to JSON and PvPoke CSV.");
         put(DESCRIPTIONS, "Autopilot button", "Show the Autopilot button and status on the map.");
         put(DESCRIPTIONS, "Autopilot status", "Show the status pill under the Autopilot button. When off, it still shows while Autopilot is paused.");

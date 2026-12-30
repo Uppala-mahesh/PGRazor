@@ -37,16 +37,29 @@ final class HuntDialog {
     private Button browse;
     private AlertDialog dialog;
     private String targets=Control.nearbyTargets;
+    private final boolean prefillMode;
+    private final int prefillMask;
+    private final boolean prefillFocus;
 
     HuntDialog(Activity activity,Context ui,NearbyFeeds feeds,List<AlertDialog> children,Runnable changed){
+        this(activity,ui,feeds,children,changed,0,null,false);
+    }
+
+    /** Prefilled from a collection goal for review; saved hunt rules change only when the user confirms. */
+    HuntDialog(Activity activity,Context ui,NearbyFeeds feeds,List<AlertDialog> children,Runnable changed,
+               int prefillMask,String prefillTargets,boolean prefillFocus){
         this.activity=activity;this.ui=ui;this.feeds=feeds;this.children=children;this.changed=changed;
+        this.prefillMode=prefillTargets!=null;
+        this.prefillMask=prefillMask;
+        this.prefillFocus=prefillFocus;
+        if(prefillTargets!=null)targets=prefillTargets;
         body=new LinearLayout(ui);body.setOrientation(LinearLayout.VERTICAL);
         body.setPadding(dp(18),dp(6),dp(18),dp(14));
     }
 
     void show(){
         boolean active=Control.nearbyHunt!=0;
-        focus=check("Only saved targets",feeds.focused());
+        focus=check("Only saved targets",prefillMode?prefillFocus:feeds.focused());
         Button edit=button("Choose species");
         body.addView(edit,-1,-2);
         edit.setOnClickListener(v->PokemonSpeciesDialog.show(activity,"Hunt targets","species",Control.NEARBY_TARGET_LIMIT,
@@ -69,6 +82,9 @@ final class HuntDialog {
         Button history=button("Encounter history");
         body.addView(history,-1,-2);
         history.setOnClickListener(v->{if(sameProfile())EncounterHistoryDialog.show(ui,feeds,children);});
+        Button intelligence=button("Collection intelligence");
+        body.addView(intelligence,-1,-2);
+        intelligence.setOnClickListener(v->{if(sameProfile())CollectionIntelligenceDialog.show(activity);});
         note("Read storage for a local snapshot. No files are exported. Read again after catching or transferring. Storage rules wait for a current read; a Previous snapshot cannot confirm them.");
         rule(Hunt.MISSING,"Species absent from storage");
         rule(Hunt.MISSING_SHINY,"No shiny of this species in storage");
@@ -175,7 +191,7 @@ final class HuntDialog {
 
     private void targetLabel(){focus.setText("Only saved targets · "+(targets.isEmpty()?0:targets.split(",").length));}
     private void rule(int flag,String label){
-        CheckBox box=check(label,(Control.nearbyHunt&flag)!=0);rules.put(flag,box);
+        CheckBox box=check(label,prefillMode?(prefillMask&flag)!=0:(Control.nearbyHunt&flag)!=0);rules.put(flag,box);
         box.setOnCheckedChangeListener((v,on)->{
             if(!on)return;
             if(flag==Hunt.ZERO||flag==Hunt.MISSING)rules.get(Hunt.UPGRADE).setChecked(false);

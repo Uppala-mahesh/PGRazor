@@ -109,9 +109,10 @@ def rewrite_apk(source,destination,*,base=False,dex=None,assets=None,preview=Fal
         # Bundled art and the route directory ship in our own preview input. Any other pre-existing
         # PGRazor asset means the input was already instrumented and must be refused.
         tours={'assets/pgrazor/tours/'+entry for entry in build.tour_assets()} if preview else set()
+        collection={'assets/pgrazor/collection/'+entry for entry in build.collection_assets()} if preview else set()
         for name in names:
             if not name.startswith('assets/pgrazor/'): continue
-            if preview and (name in tours or name.startswith(('assets/pgrazor/map-icons/','assets/pgrazor/feed-icons/pokemon/'))): continue
+            if preview and (name in tours or name in collection or name.startswith(('assets/pgrazor/map-icons/','assets/pgrazor/feed-icons/pokemon/'))): continue
             raise ValueError('Input already has PGRazor assets')
         if base:
             indices=[int(match.group(1) or '1') for name in names if (match:=re.fullmatch(r'classes(\d*)\.dex',name))]
@@ -302,6 +303,7 @@ def package(source, *,research_runtime=False,panel_only=False,download=False,pre
     for icon_name,icon_path in build.map_icon_assets().items(): assets['assets/pgrazor/map-icons/'+icon_name]=icon_path
     for icon_name,icon_path in build.feed_icon_assets().items(): assets['assets/pgrazor/feed-icons/pokemon/'+icon_name]=icon_path
     for icon_name,icon_path in build.tour_assets().items(): assets['assets/pgrazor/tours/'+icon_name]=icon_path
+    for asset_name,asset_path in build.collection_assets().items(): assets['assets/pgrazor/collection/'+asset_name]=asset_path
     certificates=[]
     for path,_ in rows:
         verified=command(build.TOOLS/'apksigner.bat','verify','--print-certs',path,capture=True)

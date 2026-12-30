@@ -162,4 +162,11 @@ public final class SessionStatsHistory {
         if (samples.isEmpty()) { latest = null; latestAt = 0; }
     }
     synchronized int size() { return samples.size(); }
+    /** Latest lifetime reading for one counter, or NaN before the first reading. */
+    public synchronized double latest(int index) {
+        if (latest == null || index < 0 || index >= COUNT) return Double.NaN;
+        return latest[index];
+    }
+    /** When the latest reading was recorded, or 0 before the first reading. */
+    public synchronized long latestAt() { return latest == null ? 0 : latestAt; }
 }

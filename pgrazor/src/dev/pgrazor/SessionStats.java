@@ -75,6 +75,16 @@ public final class SessionStats {
     static SessionStatsHistory.Change change(long windowMs) {
         synchronized (LOCK) { follow(System.currentTimeMillis()); return history.change(windowMs); }
     }
+    /** Latest lifetime counter value for the signed-in account, or NaN before the first reading. */
+    static double latest(int index) {
+        long now = System.currentTimeMillis();
+        synchronized (LOCK) { follow(now); return history.latest(index); }
+    }
+    /** When the latest lifetime reading was recorded, or 0 before the first reading. */
+    static long latestAt() {
+        long now = System.currentTimeMillis();
+        synchronized (LOCK) { follow(now); return history.latestAt(); }
+    }
     /** Increments whenever the active account's readings change. */
     static long version() {
         synchronized (LOCK) { return version; }

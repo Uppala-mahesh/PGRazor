@@ -154,7 +154,7 @@ class PokemonDumpSettingsJavaTests(unittest.TestCase):
                 source.write_text(text, encoding='utf-8')
                 sources.append(source)
             sources += [ROOT / 'src/dev/pgrazor' / (name + '.java') for name in
-                        ('PokemonDumpSettings', 'PokemonDump', 'Hunt', 'NearbyData', 'NearbyItem', 'NearbyMerger', 'CatchDust', 'PokemonTypes')]
+                        ('PokemonDumpSettings', 'PokemonDump', 'Hunt', 'NearbyData', 'NearbyItem', 'NearbyMerger', 'CatchDust', 'PokemonTypes', 'CollectionData')]
             sources.append(ROOT / 'test/PokemonDumpSettingsTest.java')
             result = subprocess.run([str(compiler), '-encoding', 'UTF-8', '-d', str(work), *map(str, sources)],
                                     capture_output=True, text=True, timeout=60)

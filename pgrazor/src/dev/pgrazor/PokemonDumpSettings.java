@@ -17,7 +17,11 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -34,7 +38,10 @@ public final class PokemonDumpSettings {
     private static final List<PokemonDump.Entry> accumulated = new ArrayList<>();
     private static Context context;
     private static Hunt.Inventory reading;
+    private static final List<PokemonDump.Entry> readingRows = new ArrayList<>();
+    private static Context readingContext;
     private static volatile Hunt.Inventory inventory;
+    private static volatile CollectionData collection;
     private static volatile String owner="";
     private static String exportOwner="";
     private static String problem="";
@@ -46,6 +53,20 @@ public final class PokemonDumpSettings {
             expireLocked(System.currentTimeMillis());
             Hunt.Inventory snapshot=inventory;
             return owner.equals(AccountProfiles.currentId())?snapshot:null;
+        }
+    }
+
+    /** Full row snapshot from the last verified storage read, for Collection Intelligence. */
+    static CollectionData collection(){
+        synchronized(LOCK){
+            expireLocked(System.currentTimeMillis());
+            if(!owner.equals(AccountProfiles.currentId()))return null;
+            CollectionData snapshot=collection;
+            if(snapshot!=null){
+                snapshot.stale=inventory!=null&&(reading!=null||!problem.isEmpty()||snapshotPrevious);
+                return snapshot;
+            }
+            return null;
         }
     }
 
@@ -90,13 +111,15 @@ public final class PokemonDumpSettings {
             String id=AccountProfiles.currentId();
             if(id==null||id.isEmpty()){toast(app,"Waiting for the active profile.");return;}
             boolean sameOwner=owner.equals(id);
-            if(!sameOwner){inventory=null;problem="";owner=id;snapshotPrevious=false;}
+            if(!sameOwner){inventory=null;collection=null;problem="";owner=id;snapshotPrevious=false;}
             if(token!=0){
                 boolean mine=reading!=null?sameOwner:exportOwner.equals(id);
                 if(!mine)clearLocked();
                 else{toast(app,"A storage read is already running.");return;}
             }
             owner=id;problem="";reading=new Hunt.Inventory();
+            readingRows.clear();
+            readingContext=app==null?null:(app.getApplicationContext()==null?app:app.getApplicationContext());
             token=++nextToken;startedAt=System.currentTimeMillis();
         }
     }
@@ -111,7 +134,7 @@ public final class PokemonDumpSettings {
     }
 
     public static void reset() {
-        synchronized (LOCK) { clearLocked(); inventory=null;owner="";problem="";observedProfile="";snapshotPrevious=false; }
+        synchronized (LOCK) { clearLocked(); inventory=null;collection=null;owner="";problem="";observedProfile="";snapshotPrevious=false; }
     }
 
     public static void request(Context app) {
@@ -155,13 +178,30 @@ public final class PokemonDumpSettings {
                         problem="Storage read interrupted.";clearLocked();return;
                     }
                     boolean done="done".equals(phase);
+                    JSONArray rows=event.optJSONArray("pokemon");
                     if((!done&&!"part".equals(phase))||
-                        !reading.accept(Hunt.Inventory.integer(event,"index"),Hunt.Inventory.integer(event,"count"),done,event.optJSONArray("pokemon"))){
+                        !reading.accept(Hunt.Inventory.integer(event,"index"),Hunt.Inventory.integer(event,"count"),done,rows)){
+                        problem="Couldn’t verify the full storage list. Try again on the map.";
+                        clearLocked();return;
+                    }
+                    List<PokemonDump.Entry> part;
+                    try {
+                        part=PokemonDump.entries(rows, readingContext==null?null:PokemonSpeciesDialog.readNames(readingContext));
+                    } catch(RuntimeException parseFailure){
                         problem="Couldn’t verify the full storage list. Try again on the map.";
                         clearLocked();return;
                     }
                     startedAt=System.currentTimeMillis();
-                    if(done){reading.captured=startedAt;inventory=reading;snapshotPrevious=false;clearLocked();}
+                    if(done){
+                        reading.captured=startedAt;
+                        readingRows.addAll(part);
+                        Map<Integer,String> names=speciesNames(readingContext);
+                        inventory=reading;
+                        collection=new CollectionData(readingRows,names,startedAt,false,owner);
+                        snapshotPrevious=false;clearLocked();
+                    } else {
+                        readingRows.addAll(part);
+                    }
                     return;
                 }
                 app = context;
@@ -231,10 +271,33 @@ public final class PokemonDumpSettings {
 
     private static void clearLocked() {
         reading=null;
+        readingRows.clear();
+        readingContext=null;
         token = 0; startedAt = 0; expectedIndex = 0; allNamed = true;
         exportOwner="";
         accumulated.clear();
         context = null;
+    }
+
+    private static Map<Integer,String> speciesNames(Context app){
+        if(app==null)return Collections.emptyMap();
+        try {
+            JSONObject names=PokemonSpeciesDialog.readNames(app);
+            if(names==null)return Collections.emptyMap();
+            Map<Integer,String> out=new TreeMap<>();
+            Iterator<String> keys=names.keys();
+            while(keys.hasNext()){
+                String key=keys.next();
+                try {
+                    int dex=Integer.parseInt(key);
+                    String name=names.optString(key,"");
+                    if(dex>=0&&!name.isEmpty())out.put(dex,name);
+                } catch(NumberFormatException ignored){}
+            }
+            return out;
+        } catch(RuntimeException unavailable){
+            return Collections.emptyMap();
+        }
     }
 
     /** Android 10+ writes to Downloads/PGRazor through MediaStore, which needs no storage permission for our own rows. */
