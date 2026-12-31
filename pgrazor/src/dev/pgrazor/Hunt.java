@@ -43,6 +43,20 @@ final class Hunt {
     private static final long QUIET_MS=10000;
     static final class Owned {
         int count,shiny,unknownShiny,perfect,xxs,xxl,background,costume,best=-1;
+        int shundo,entered,unknownContest,freeXXL,freeXXS;
+        String enteredCp="",xxlCp="",xxsCp="";
+        private static String appendCp(String list,int cp){
+            if(list.length()>64)return list.endsWith("…")?list:list+", …";
+            return list+(list.isEmpty()?"":", ")+(cp>0?Integer.toString(cp):"?");
+        }
+        void showcase(JSONObject row,boolean large,boolean small){
+            Object enteredFlag=row.opt("inContest");
+            int cp=Inventory.integer(row,"cp");
+            if(!(enteredFlag instanceof Boolean))unknownContest++;
+            else if(Boolean.TRUE.equals(enteredFlag)){entered++;enteredCp=appendCp(enteredCp,cp);}
+            else if(large){freeXXL++;xxlCp=appendCp(xxlCp,cp);}
+            else if(small){freeXXS++;xxsCp=appendCp(xxsCp,cp);}
+        }
         final HashMap<String,Integer> forms=new HashMap<>();
         int formDefault,formUnknown;
         boolean needsShiny(){return shiny==0&&unknownShiny==0;}
@@ -65,7 +79,7 @@ final class Hunt {
     static final class Inventory {
         private final HashMap<Integer,Owned> species=new HashMap<>();
         private int parts,next;
-        int total,shiny,perfect;
+        int total,shiny,perfect,entered,unknownContest,shundo;
         long captured;
         Owned get(int id){return species.get(id);}
         int size(){return species.size();}
@@ -99,8 +113,14 @@ final class Hunt {
                 if(!(row.opt("shiny") instanceof Boolean))owned.unknownShiny++;
                 else if(row.optBoolean("shiny")){shiny++;owned.shiny++;}
                 String size=row.optString("size","").toUpperCase(Locale.ROOT);
-                if(size.equals("XXS")||size.endsWith("_XXS"))owned.xxs++;
-                if(size.equals("XXL")||size.endsWith("_XXL"))owned.xxl++;
+                boolean small=size.equals("XXS")||size.endsWith("_XXS");
+                boolean large=size.equals("XXL")||size.endsWith("_XXL");
+                if(small)owned.xxs++;
+                if(large)owned.xxl++;
+                if(sum==45&&Boolean.TRUE.equals(row.opt("shiny"))){owned.shundo++;shundo++;}
+                owned.showcase(row,large,small);
+                if(Boolean.TRUE.equals(row.opt("inContest")))entered++;
+                else if(!(row.opt("inContest") instanceof Boolean))unknownContest++;
                 if(named(row,"costume"))owned.costume++;
                 if(named(row,"background"))owned.background++;
                 // The storage read reports a form name, "" for the default form. A row without the

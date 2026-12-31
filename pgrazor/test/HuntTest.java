@@ -31,6 +31,13 @@ public final class HuntTest {
         return NearbyItem.loaded(new NearbyData.Row(row,NearbyData.Match.NONE,null,false));
     }
     public static void main(String[] args)throws Exception{
+        Inventory contests=new Inventory();
+        check(contests.accept(0,1,true,new JSONArray("[{dex:25,atk:15,def:15,hp:15,shiny:true,cp:777,size:'XXL',inContest:true},"
+            +"{dex:25,atk:1,def:1,hp:1,size:'SIZE_XXL',cp:321,inContest:false},{dex:25,atk:1,def:1,hp:1,size:'XXL'},"
+            +"{dex:25,atk:15,def:15,hp:15,size:'XXS',inContest:'false'},{dex:25,atk:1,def:1,hp:1,size:'XXS',inContest:false}]")),"contest rows");
+        Owned pika=contests.get(25);
+        check(contests.shundo==1&&pika.shundo==1&&contests.entered==1&&contests.unknownContest==2,"known flags only");
+        check(pika.enteredCp.equals("777")&&pika.freeXXL==1&&pika.xxlCp.equals("321")&&pika.freeXXS==1&&pika.xxsCp.equals("?"),"individual showcase status");
         Inventory bag=new Inventory();
         JSONArray a=new JSONArray("[{dex:415,atk:11,def:11,hp:11,shiny:false},{dex:25,atk:15,def:15,hp:15,shiny:true,background:'GO',size:'XXS'}]");
         JSONArray b=new JSONArray("[{dex:415,atk:14,def:14,hp:14,shiny:false},{dex:99,atk:1,def:1,hp:1}]");

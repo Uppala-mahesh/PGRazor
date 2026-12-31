@@ -116,6 +116,27 @@ public interface TextWatcher {
  void onTextChanged(CharSequence s,int start,int before,int count);
  void afterTextChanged(Editable s);
 }''',
+    'android/R.java': r'''package android;
+public class R {public static class layout {public static int simple_spinner_dropdown_item=1;}}''',
+    'android/widget/ArrayAdapter.java': r'''package android.widget;
+public class ArrayAdapter<T> {public ArrayAdapter(android.content.Context c,int layout,T[] labels){}}''',
+    'android/widget/AdapterView.java': r'''package android.widget;
+public class AdapterView<T> extends android.view.View {
+ public interface OnItemSelectedListener {
+  void onItemSelected(AdapterView<?> parent,android.view.View view,int index,long id);
+  void onNothingSelected(AdapterView<?> parent);
+ }
+}''',
+    'android/widget/Spinner.java': r'''package android.widget;
+public class Spinner extends AdapterView<Object> {
+ private int position;
+ private OnItemSelectedListener listener;
+ public Spinner(android.content.Context context){}
+ public void setAdapter(ArrayAdapter<?> adapter){}
+ public void setOnItemSelectedListener(OnItemSelectedListener l){listener=l;}
+ public int getSelectedItemPosition(){return position;}
+ public void setSelection(int n){position=n;listener.onItemSelected(this,null,n,n);}
+}''',
     'android/widget/BaseAdapter.java': r'''package android.widget;
 public abstract class BaseAdapter {
  public void notifyDataSetChanged(){}

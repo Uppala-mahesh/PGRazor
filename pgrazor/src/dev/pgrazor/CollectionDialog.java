@@ -8,6 +8,9 @@ import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.AdapterView;
+import android.widget.ArrayAdapter;
+import android.widget.Spinner;
 import android.widget.BaseAdapter;
 import android.widget.CheckBox;
 import android.widget.EditText;
@@ -36,6 +39,7 @@ final class CollectionDialog extends BaseAdapter {
     private final CheckBox targets;
     private final EditText query;
     private AlertDialog dialog;
+    private final Spinner category;
 
     static void show(Context ui,NearbyFeeds feeds,List<AlertDialog> children,Hunt.Inventory bag,String ids,boolean stale){
         new CollectionDialog(ui,feeds,bag,ids,children,stale);
@@ -50,6 +54,10 @@ final class CollectionDialog extends BaseAdapter {
         header=SettingsUi.caption(ui,snapshotHeader());panel.addView(header);
         query=new EditText(ui);query.setHint("Species or # number");query.setSingleLine(true);
         query.setPadding(dp(12),0,dp(12),0);panel.addView(query,-1,dp(48));
+        category=new Spinner(ui);
+        category.setAdapter(new ArrayAdapter<>(ui,android.R.layout.simple_spinner_dropdown_item,new String[]{
+            "All species","Showcase · entered","XXL · not entered","XXS · not entered","Shundos","Shiny","Perfect IV"}));
+        panel.addView(category,-1,dp(48));
         targets=new CheckBox(ui);targets.setText("Saved targets only");targets.setVisibility(wanted.isEmpty()?View.GONE:View.VISIBLE);
         panel.addView(targets,-1,dp(48));
         summary=SettingsUi.caption(ui,"");panel.addView(summary);
@@ -58,6 +66,10 @@ final class CollectionDialog extends BaseAdapter {
             public void beforeTextChanged(CharSequence s,int start,int count,int after){}
             public void onTextChanged(CharSequence s,int start,int before,int count){}
             public void afterTextChanged(Editable text){filter();}
+        });
+        category.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
+            public void onItemSelected(AdapterView<?> parent,View view,int index,long id){filter();}
+            public void onNothingSelected(AdapterView<?> parent){}
         });
         targets.setOnCheckedChangeListener((v,on)->filter());
         dialog=new AlertDialog.Builder(ui).setTitle("Collection").setView(panel).setPositiveButton("Close",null).create();
@@ -86,7 +98,7 @@ final class CollectionDialog extends BaseAdapter {
 
     private String snapshotHeader(){
         return Hunt.collectionSnapshotLine(bag,stale,System.currentTimeMillis())
-            +"\nCounts include known traits only. This snapshot excludes eggs.";
+            +"\nShundos "+bag.shundo+" · In Showcases "+bag.entered+" · Entry unknown "+bag.unknownContest;
     }
 
     private void rebuild(){
@@ -103,13 +115,19 @@ final class CollectionDialog extends BaseAdapter {
         String text=query.getText().toString().trim().toLowerCase(Locale.ROOT);
         String number=text.startsWith("#")?text.substring(1):text;
         shown.clear();int missing=0;
+        int mode=category.getSelectedItemPosition();
         for(int id:all){
             if(targets.isChecked()&&!wanted.contains(id))continue;
             if(!text.isEmpty()&&!Integer.toString(id).equals(number)&&!feeds.speciesName(id).toLowerCase(Locale.ROOT).contains(text))continue;
-            shown.add(id);if(bag.get(id)==null)missing++;
+            Hunt.Owned o=bag.get(id);
+            if(mode>0&&(o==null||mode==1&&o.entered==0||mode==2&&o.freeXXL==0||mode==3&&o.freeXXS==0
+                ||mode==4&&o.shundo==0||mode==5&&o.shiny==0||mode==6&&o.perfect==0))continue;
+            shown.add(id);if(o==null)missing++;
         }
         summary.setText(shown.isEmpty()?"No matching species":shown.size()+" species · "+missing
             +(stale?" targets absent from previous snapshot":" targets absent"));
+        if(mode>0)summary.setText(shown.size()+" matching species"+(mode<=3
+            ?" · CP identifies Pokémon. Check eligibility and scores in game.":" · Known storage traits only"));
         notifyDataSetChanged();
     }
 
@@ -129,6 +147,11 @@ final class CollectionDialog extends BaseAdapter {
             String forms=owned.formsText();
             if(!forms.isEmpty())row.append("\nForms: ").append(forms);
             count(row,"shiny",owned.shiny);count(row,"perfect",owned.perfect);
+            count(row,"Shundo",owned.shundo);
+            if(owned.entered>0)row.append("\nEntered ×").append(owned.entered).append(" · CP ").append(owned.enteredCp);
+            if(owned.freeXXL>0)row.append("\nXXL not entered ×").append(owned.freeXXL).append(" · CP ").append(owned.xxlCp);
+            if(owned.freeXXS>0)row.append("\nXXS not entered ×").append(owned.freeXXS).append(" · CP ").append(owned.xxsCp);
+            if(owned.xxs+owned.xxl+owned.costume+owned.background>0)row.append("\nTraits");
             count(row,"XXS",owned.xxs);count(row,"XXL",owned.xxl);
             count(row,"costume",owned.costume);count(row,"background",owned.background);
         }

@@ -83,13 +83,17 @@ public final class CollectionDialogTest {
         AlertDialog dialog = children.get(0);
         LinearLayout panel = (LinearLayout)dialog.getView();
         TextView header = (TextView)panel.getChildAt(0);
-        TextView summary = (TextView)panel.getChildAt(3);
-        ListView list = (ListView)panel.getChildAt(4);
+        TextView summary = (TextView)panel.getChildAt(4);
+        ListView list = (ListView)panel.getChildAt(5);
         BaseAdapter adapter = list.getAdapter();
         expect(header.getText().toString().startsWith("Previous snapshot captured "),
             "an open dialog kept the previous label: " + header.getText());
         expect(summary.getText().toString().equals("2 species \u00b7 1 targets absent from previous snapshot"),
             "saved target and absent species are labelled previous: " + summary.getText());
+        android.widget.Spinner category=(android.widget.Spinner)panel.getChildAt(2);
+        category.setSelection(1);
+        expect(adapter.getCount()==0,"unknown Showcase status must stay out of entered results");
+        category.setSelection(0);
         String oldRows = rowsText(adapter);
         expect(hasRow(oldRows, "Pikachu  #25", "Best IV", "Absent from previous snapshot"),
             "the old snapshot lists the stored species: " + oldRows);
