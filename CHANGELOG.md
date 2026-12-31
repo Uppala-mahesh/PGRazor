@@ -73,6 +73,7 @@
 - **Keep Max Battle Pokémon** protects Max Battle catches and Pokémon with an unknown catch origin from auto-transfer. Turn it on under Pokémon & Transfer → Always keep. Thanks to @luisleineweber for [#140](https://github.com/jpitty03/PGRazor/pull/140).
 - **Auto Rocket** lets you choose which Shadow Pokémon to catch. It skips unwanted leads and checks the reward before using a berry or throwing a ball. Thanks to @yijian0905 for [#120](https://github.com/jpitty03/PGRazor/pull/120).
 - **Map and Nearby** show possible Shadow Pokémon catches at Rocket stops with icons and names. A ✨ marks Pokémon that can be shiny, and the date shows when the lineup was last retrieved. Thanks to @luisleineweber for [#144](https://github.com/jpitty03/PGRazor/pull/144).
+- **Invert shown** in the species pickers swaps ticked and unticked Pokémon in the list, so you can tick the few you don't want and invert. Autopilot's **Catch only** list now holds every species.
 
 - **Smart Hunt** compares Nearby feed sightings with your Pokémon storage. Tap **Read storage** to snapshot your collection, then **View collection** to review owned species, counts, best IV, known traits and saved targets missing from storage. Hunt goals and storage results stay per profile.
 - **My gym defenders** shows time in each gym, estimated coins on return and time to the next coin. Share battle requests with cancellation codes, and plan visits from pasted gym lists in Auto Gym. **Walk Routes** records completed runs and lets you confirm daily cells.
@@ -94,6 +95,7 @@
 - **EZ Button Dailies** and the **Buddy Emotion Engine** now display awarded Stardust and items when a background training battle grants the daily reward.
 - **EZ Button Dailies** buddy cycling now reports unconfirmed heart categories separately instead of counting them as done, and **Settings backups** save and restore the new background battle options.
 - **Auto-catch research encounters** keeps the catch screen closed while catching research rewards in the background.
+- **Field research** encounters use Autopilot's standard ball, throw rating and curveball setting again instead of always throwing Excellent curveballs with Poké Balls.
 
 ## v0.3.33
 

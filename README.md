@@ -70,6 +70,8 @@ Open Automation → My gym defenders for placement timers, estimated coins and s
 
 **Unreleased:** **Quick Menu layout** — Tap the R button and switch between **Grid**, **List** and **Edit** directly from the menu. Edit hides or reorders shortcuts without changing their on/off state.
 
+**Unreleased:** In Auto Transfer’s **Custom keep list** or Autopilot’s **Catch only** filter, start with an empty list and tick the species to skip. Clear the search, choose **All Pokemon**, then tap **Invert shown**. With a search or category active, only matching species change.
+
 ## Install
 
 There are two builds. Each release lists the Pokémon GO version it supports; native features are built for that exact version.
