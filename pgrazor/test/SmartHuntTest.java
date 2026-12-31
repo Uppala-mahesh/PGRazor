@@ -90,7 +90,7 @@ public final class SmartHuntTest {
         check(SmartHunt.startStops(SmartHunt.Travel.TELEPORT),"start stop hunt");
         snapshot("{species:25,id:'12',lat:1,lon:2}");
         NearbyItem.Fort stop=new NearbyItem.Fort(NearbyItem.Fort.Type.STOP,1.002,2,"LivePokeMap");
-        stop.id="stop:1";stop.name="Park";stop.kecleonUntil=System.currentTimeMillis()+90000;
+        stop.id="stop:1";stop.name="Park";stop.kecleonUntil=System.currentTimeMillis()+600000;
         Control.nearby.acceptProvider(new NearbyData.ProviderSnapshot("LivePokeMap",Control.nearby.session(),
             SystemClock.now,1,2,2,null,java.util.Collections.emptyList(),java.util.Collections.singletonList(stop)));
         depart();
@@ -111,12 +111,72 @@ public final class SmartHuntTest {
         snapshot("");tick();check(SmartHunt.atStop(),"new session");
         SystemClock.now+=46000;snapshot("");tick();
         check(!SmartHunt.atStop()&&SmartHunt.config()==null,"empty stop times out without a throw");
+        for(int attempt=1;attempt<=HuntRun.MAX_VISITS;attempt++){
+            SystemClock.now+=HuntRun.RETRY_MS-3000;snapshot("");
+            check(Control.nearby.acceptProvider(new NearbyData.ProviderSnapshot("LivePokeMap",Control.nearby.session(),
+                SystemClock.now,1,2,2,null,java.util.Collections.emptyList(),java.util.Collections.singletonList(stop))),"fresh live stop");
+            tick();check(!SmartHunt.atStop(),"fresh feed cannot bypass delay");
+            tick();tick();
+            check(SmartHunt.atStop()==(attempt<HuntRun.MAX_VISITS),"stop retry limit");
+            SystemClock.now+=46000;snapshot("");tick();
+        }
         SmartHunt.stop();SmartHunt.startStops(SmartHunt.Travel.TELEPORT);
         stop.kecleonUntil=System.currentTimeMillis()-1;
         snapshot("");Control.nearby.acceptProvider(new NearbyData.ProviderSnapshot("LivePokeMap",Control.nearby.session(),
             SystemClock.now,1,2,2,null,java.util.Collections.emptyList(),java.util.Collections.singletonList(stop)));
         depart();check(!SmartHunt.atStop()&&Control.jumps==before+1,"expired report ignored");
         SmartHunt.stop();
+    }
+    static void limits(String local)throws Exception{
+        Control.engine.position(1,2);Control.nearby.clearProvider();
+        start(Hunt.SHINY,true);
+        SmartHunt.start(Control.nearbyHunt,true,SmartHunt.Travel.LOCAL,0,1,0);
+        snapshot(local);tick();long req=request();
+        SmartHunt.publish(event(req,"shiny"));SmartHunt.publish(event(req,"shiny"));
+        SmartHunt.publish(event(req,"checked"));tick();
+        check(SmartHunt.busy()&&SmartHunt.status().contains("1/1 checked"),"last check can still throw once");
+        SmartHunt.publish(event(req,"caught"));tick();
+        check(!SmartHunt.running()&&SmartHunt.checkLimit()==0,"check limit stops after final throw");
+        start(Hunt.SHINY,true);
+        SmartHunt.start(Control.nearbyHunt,true,SmartHunt.Travel.LOCAL,0,0,1);
+        snapshot(local);tick();req=request();SmartHunt.publish(event(req,"keep"));
+        tick();check(SmartHunt.running(),"rejected encounter does not count as a catch");
+        snapshot(local.replace("88","89"));tick();
+        req=Long.parseLong(SmartHunt.config().split("[|]")[1]);
+        SmartHunt.publish(event(req,"shiny"));SmartHunt.publish(event(req,"caught"));
+        check(!SmartHunt.publish(event(req,"caught")),"duplicate ignored");
+        tick();check(!SmartHunt.running(),"confirmed catch ends run");
+        start(Hunt.SHINY,true);
+        SmartHunt.start(Control.nearbyHunt,true,SmartHunt.Travel.LOCAL,0,1,0);
+        snapshot(local);tick();SmartHunt.publish(event(request(),"checked"));tick();
+        check(!SmartHunt.running(),"skipped check ends run");
+    }
+    static void priority(){
+        runTravel(SmartHunt.Travel.TELEPORT);depart();
+        snapshot("");tick();SystemClock.now+=16000;snapshot("");tick();
+        SystemClock.now+=HuntRun.RETRY_MS;Control.engine.position(1,2);snapshot("");
+        long expiry=System.currentTimeMillis()+300000;
+        NearbyData.ProviderRecord retry=new NearbyData.ProviderRecord("Test","report","88",25,null,null,1.002,2,
+            NearbyData.Accuracy.EXACT,expiry,SystemClock.now,null);
+        NearbyData.ProviderRecord fresh=new NearbyData.ProviderRecord("Test","other","89",25,null,null,1.004,2,
+            NearbyData.Accuracy.EXACT,expiry,SystemClock.now,null);
+        check(Control.nearby.acceptProvider(new NearbyData.ProviderSnapshot("Test",Control.nearby.session(),
+            SystemClock.now,1,2,2,null,java.util.Arrays.asList(retry,fresh))),"retry candidates accepted");
+        depart();check(Control.currentLatitude()==1.004,"prefer a fresh reachable target over an empty pin");
+        SmartHunt.stop();
+    }
+    static void retries(){
+        HuntRun run=new HuntRun(0,0);
+        check(HuntRun.RETRY_MS>NearbyController.PROVIDER_FRESH_MS,"requires refreshed provider");
+        run.visit("skip");
+        check(run.attempts("skip",999999)<0,"never replay explicit skip");
+        long now=1000;
+        for(int i=0;i<HuntRun.MAX_VISITS;i++){
+            check(run.attempts("empty",now)==i,"retry count");
+            run.visit("empty");run.empty("empty",now);now+=HuntRun.RETRY_MS;
+            check(run.attempts("empty",now-1)<0,"backoff");
+        }
+        check(run.attempts("empty",now)<0&&run.attempts("new",now)==0,"cap attempts per report");
     }
     public static void main(String[] args)throws Exception{
         String local="{species:25,id:'88',lat:1.0001,lon:2}";
@@ -148,7 +208,7 @@ public final class SmartHuntTest {
         check(SmartHunt.config()==null,"readiness lost");tick();Control.ready=true;
         start(0,true);snapshot(local);SystemClock.now+=NearbyController.NATIVE_FRESH_MS;tick();
         check(SmartHunt.config()==null,"no stale map catch");
-        travel();kecleon();
+        travel();kecleon();limits(local);retries();priority();
         System.out.println("PASS Smart Hunt encounter selection, validation, confirmed catches, stop and recovery");
     }
 }

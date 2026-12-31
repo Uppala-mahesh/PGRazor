@@ -30,7 +30,10 @@ final class SmartHunt {
         if(atStop()){cancelLeg();report("Stop skipped");}
     }
     private static volatile Travel travel=Travel.LOCAL;
-    private static final HashSet<String> visited=new HashSet<>();
+    private static HuntRun run=new HuntRun(0,0);
+    static synchronized int checkLimit(){return run.checkLimit;}
+    static synchronized int catchLimit(){return run.catchLimit;}
+    static synchronized boolean busy(){return target!=null;}
     private static NearbyItem destination;
     private static long movement,departAt;
     private static String pending;
@@ -40,12 +43,12 @@ final class SmartHunt {
     private static long walkToken,arrived;
     private static double originLat,originLon;
     static Travel travel(){return running&&automatic?travel:Travel.LOCAL;}
-    private static final int LIMIT=4096;
+    private static final int LIMIT=HuntRun.MAX_CHECKS;
     private static final HashSet<String> tried=new HashSet<>();
     private static volatile boolean running;
     private static volatile String status="";
     private static String profile,name,id;
-    private static int mask,caught,checked;
+    private static int mask;
     private static volatile boolean automatic;
     private static boolean throwing,refreshStorage;
     private static long next,started,session,request=1L<<40;
@@ -56,7 +59,7 @@ final class SmartHunt {
     static boolean automatic(){return running&&automatic;}
     static String status(){return status;}
     private static void report(String text){
-        status=text+"\n"+checked+" checked · "+caught+" caught"+(collectionSize>0?" · "+completed.cardinality()+"/"+collectionSize+" species":"");
+        status=text+"\n"+run.progress()+(collectionSize>0?" · "+completed.cardinality()+"/"+collectionSize+" species":"");
     }
     static String conflict(){
         if(EzDailies.running())return "EZ Button Dailies";
@@ -77,14 +80,18 @@ final class SmartHunt {
         start(rules,auto,mode,0);
     }
     static synchronized void start(int rules,boolean auto,Travel mode,int speciesGoal){
-        stops=false;cancelLeg();visited.clear();
+        start(rules,auto,mode,speciesGoal,0,0);
+    }
+    static synchronized void start(int rules,boolean auto,Travel mode,int speciesGoal,int checks,int catches){
+        stops=false;cancelLeg();
+        run.limits(checks,catches);
         completed.clear();
         collectionSize=auto?speciesGoal:0;
         movement=Control.engine.routeGeneration();
         travel=auto?mode:Travel.LOCAL;
         originLat=Control.currentLatitude();originLon=Control.currentLongitude();
         if(!running){
-            tried.clear();checked=caught=0;previous=null;
+            tried.clear();previous=null;
             profile=AccountProfiles.currentId();
         }
         resetTarget();mask=rules;automatic=auto;running=true;
@@ -92,7 +99,7 @@ final class SmartHunt {
     }
     private static void resetTarget(){target=null;throwing=false;next=0;}
     static synchronized void stop(){
-        cancelLeg();visited.clear();running=false;stops=false;refreshStorage=false;resetTarget();previous=null;tried.clear();status="";
+        cancelLeg();run=new HuntRun(0,0);running=false;stops=false;refreshStorage=false;resetTarget();previous=null;tried.clear();status="";
     }
     private static boolean current(){
         return running&&(stops||mask==Control.nearbyHunt)&&Objects.equals(profile,AccountProfiles.currentId());
@@ -162,11 +169,11 @@ final class SmartHunt {
         if(arrived==0)arrived=now;
         if(stop){
             long wait=Math.min(remaining,STOP_WAIT_MS-(now-arrived));
-            if(wait<=0){cancelLeg();report("No Kecleon loaded · searching");return true;}
+            if(wait<=0){run.empty(pin(destination),now);cancelLeg();report("No Kecleon loaded · searching");return true;}
             report("Tap Kecleon off "+name+" · "+((wait+999)/1000)+"s");
             return false;
         }
-        if(now-arrived>=ARRIVAL_MS){cancelLeg();report("Spawn unavailable · searching");return true;}
+        if(now-arrived>=ARRIVAL_MS){run.empty(pin(destination),now);cancelLeg();report("Spawn unavailable · searching");return true;}
         report("Waiting for "+name+" on the game map");
         return false;
     }
@@ -174,10 +181,11 @@ final class SmartHunt {
         if(view.state!=NearbyController.NativeState.READY&&view.state!=NearbyController.NativeState.EMPTY){
             pending=null;report("Waiting for the game map");return;
         }
-        if(visited.size()>=LIMIT||tried.size()>=LIMIT){travel=Travel.LOCAL;report("Travel limit reached");return;}
+        if(run.size()>=LIMIT||tried.size()>=LIMIT){travel=Travel.LOCAL;report("Travel limit reached");return;}
         double lat=Control.currentLatitude(),lon=Control.currentLongitude(),best=Double.POSITIVE_INFINITY;
         NearbyItem pick=null;
-        long wait=Long.MAX_VALUE;
+        long wait=Long.MAX_VALUE,clock=SystemClock.elapsedRealtime();
+        int fewest=Integer.MAX_VALUE;
         for(NearbyItem item:view.items){
             boolean stop=stops&&item.fort!=null&&item.fort.type==NearbyItem.Fort.Type.STOP&&item.fort.kecleonActive(now);
             if(!stop){
@@ -187,16 +195,18 @@ final class SmartHunt {
             }
             if(!NearbyData.validPosition(item.lat,item.lon))continue;
             double meters=NearbyData.distanceMeters(lat,lon,item.lat,item.lon);
-            if((!stop&&meters<=Hunt.RANGE)||meters>=best||!Double.isFinite(meters)
+            if((!stop&&meters<=Hunt.RANGE)||!Double.isFinite(meters)
                 ||NearbyData.distanceMeters(originLat,originLon,item.lat,item.lon)>NearbyController.RADIUS_KM*1000)continue;
             long budget=(stop?item.fort.kecleonUntil:item.endsAt(now))-now-MAP_LOAD_MS;
-            if(budget<=0||tried.contains(encounter(item))||visited.contains(pin(item)))continue;
+            if(budget<=0||tried.contains(encounter(item)))continue;
+            int attempts=run.attempts(pin(item),clock);
+            if(attempts<0||attempts>fewest||attempts==fewest&&meters>=best)continue;
             long eta=meters>Hunt.RANGE&&walk(meters)?duration(meters):0;
             if(eta>=budget)continue;
             long cooldown=Cooldown.remainingAt(item.lat,item.lon);
             if(cooldown>=budget)continue;
             if(cooldown>eta){wait=Math.min(wait,cooldown-eta);continue;}
-            best=meters;pick=item;
+            fewest=attempts;best=meters;pick=item;
         }
         if(pick==null){
             pending=null;
@@ -206,17 +216,16 @@ final class SmartHunt {
         if(!current()||!Control.nearby.current(view.session)||!storageReady()||!travelBlock().isEmpty()||Control.catchScreenVisible()){pending=null;report("Waiting for the map");return;}
         name=pick.fort==null?feeds.speciesName(pick.dexId()):pick.fort.name.isEmpty()?"the PokéStop":pick.fort.name;
         if(pick.fort!=null&&best<=Hunt.RANGE){
-            pending=null;destination=pick;visited.add(pin(pick));arrived=SystemClock.elapsedRealtime();
+            pending=null;destination=pick;run.visit(pin(pick));arrived=SystemClock.elapsedRealtime();
             report("Tap Kecleon off "+name);return;
         }
         String key=pin(pick)+"/"+encounter(pick);
-        long clock=SystemClock.elapsedRealtime();
         if(!key.equals(pending)||clock>departAt+POLL_MS*2){pending=key;departAt=clock+PREVIEW_MS;}
         if(clock<departAt){
             report((walk(best)?"Walk to ":"Teleport to ")+name+" · "+Math.round(best)+" m · "+((departAt-clock+999)/1000)+"s");
             return;
         }
-        pending=null;destination=pick;visited.add(pin(pick));
+        pending=null;destination=pick;run.visit(pin(pick));
         if(walk(best)){
             synchronized(Control.engine){
                 Control.engine.walkRoute(new double[][]{{pick.lat,pick.lon}});
@@ -254,6 +263,10 @@ final class SmartHunt {
         if(refreshStorage){
             refreshStorage=false;
             if((Hunt.usesStorage(mask)||collectionSize>0)&&previous==PokemonDumpSettings.inventory())PokemonDumpSettings.scan(activity);
+        }
+        if(target==null&&run.finished()){
+            String result=run.progress();
+            stop();android.widget.Toast.makeText(activity,"Hunt finished · "+result,android.widget.Toast.LENGTH_LONG).show();return;
         }
         if(collectionSize>0&&completed.cardinality()>=collectionSize){
             stop();android.widget.Toast.makeText(activity,"Collection hunt finished",android.widget.Toast.LENGTH_LONG).show();return;
@@ -307,7 +320,7 @@ final class SmartHunt {
         switch(phase){
             case "shiny":case "keep":
                 if(throwing)return true;
-                checked++;
+                run.checked();
                 JSONArray iv=event.optJSONArray("iv");
                 if(iv==null||iv.length()!=3||event.optBoolean("zorua")||event.optInt("species")!=target.speciesId
                         ||!Hunt.confirmed(mask,target.speciesId,"shiny".equals(phase),iv.optInt(0,-1),iv.optInt(1,-1),iv.optInt(2,-1),PokemonDumpSettings.inventory())
@@ -318,10 +331,10 @@ final class SmartHunt {
             case "caught":
                 if(!throwing)return true;
                 if(collectionSize>0)completed.set(target.speciesId);
-                caught++;report("Caught "+name);
+                run.caught();report("Caught "+name);
                 if(Hunt.usesStorage(mask)||collectionSize>0){previous=PokemonDumpSettings.inventory();refreshStorage=true;}
                 break;
-            case "checked":checked++;report("Skipped "+name);break;
+            case "checked":if(throwing)return true;run.checked();report("Skipped "+name);break;
             case "fled":case "missing":report(name+" got away");break;
             case "failed":case "error":
                 automatic=false;report("Monitoring only · "+event.optString("message","Catch failed"));break;

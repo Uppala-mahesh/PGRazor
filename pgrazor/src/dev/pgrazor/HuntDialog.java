@@ -42,7 +42,8 @@ final class HuntDialog {
     private final Map<Integer,CheckBox> rules=new LinkedHashMap<>();
     private final LinearLayout body;
     private CheckBox focus,oneEach;
-    private EditText goalInput;
+    private EditText goalInput,checkLimit,catchLimit;
+    private final boolean editing=SmartHunt.running();
     private EditText dustInput;
     private EditText dustMinutesInput;
     private TextView windowStatus;
@@ -87,8 +88,17 @@ final class HuntDialog {
             if(mode==option)choices.check(row.getId());
             row.setOnClickListener(v->mode=option);
         }
+        LinearLayout limits=new LinearLayout(ui);
+        limits.setOrientation(LinearLayout.VERTICAL);
+        body.addView(limits,-1,-2);
+        limits.addView(SettingsUi.caption(ui,"Stop this run at the first limit reached. Blank or 0 means unlimited. Applying changes keeps current counts."));
+        checkLimit=limit(limits,"Checks",SmartHunt.checkLimit());
+        catchLimit=limit(limits,"Confirmed catches",SmartHunt.catchLimit());
         choices.setVisibility(automatic.isChecked()?View.VISIBLE:View.GONE);
-        automatic.setOnCheckedChangeListener((v,on)->choices.setVisibility(on?View.VISIBLE:View.GONE));
+        limits.setVisibility(choices.getVisibility());
+        automatic.setOnCheckedChangeListener((v,on)->{
+            choices.setVisibility(on?View.VISIBLE:View.GONE);limits.setVisibility(choices.getVisibility());
+        });
         note("Travel searches live reports within 2 km of your start. It skips unreachable spawns, waits for cooldown and continues after each encounter. Shiny status is checked after arrival. Stop ends travel.");
 
         if(!SniperAccess.signedIn(activity)){
@@ -290,11 +300,35 @@ final class HuntDialog {
         apply(mask,goal,dustGoal);
     }
 
+    private EditText limit(LinearLayout group,String label,int value){
+        TextView title=SettingsUi.caption(ui,label);
+        group.addView(title);
+        EditText field=new EditText(ui);field.setId(View.generateViewId());title.setLabelFor(field.getId());
+        field.setInputType(InputType.TYPE_CLASS_NUMBER);field.setSingleLine(true);
+        field.setHint("0 – "+HuntRun.MAX_CHECKS);
+        if(value>0)field.setText(String.valueOf(value));
+        group.addView(field,-1,-2);return field;
+    }
+    private int readLimit(EditText field){
+        if(!automatic.isChecked())return 0;
+        String text=field.getText().toString().trim();
+        if(text.isEmpty())return 0;
+        int value=Integer.parseInt(text);
+        if(value<0||value>HuntRun.MAX_CHECKS)throw new NumberFormatException();
+        return value;
+    }
+
     private void apply(int mask,int goal,int dustGoal){
         if(!sameProfile()||!Control.nearbyLive()||!dialog.isShowing())return;
         if(automatic.isChecked()&&(!SniperAccess.signedIn(activity)||!SmartHunt.conflict().isEmpty())){
             message("Check sign-in and stop conflicting automations first.");return;
         }
+        if(editing!=SmartHunt.running()||SmartHunt.huntingStops()){message("Hunt changed. Reopen Smart Hunt.");dialog.dismiss();return;}
+        if(SmartHunt.busy()){message("Wait for this encounter to finish.");return;}
+        int checks,catches;
+        try{checks=readLimit(checkLimit);catches=readLimit(catchLimit);}
+        catch(NumberFormatException invalid){message("Enter run limits from 0 to "+HuntRun.MAX_CHECKS+".");return;}
+        if(checks>0&&catches>checks){message("Catch limit cannot exceed the check limit.");return;}
         int dustMinutes=0;
         try{String text=dustMinutesInput==null?"":dustMinutesInput.getText().toString().trim();dustMinutes=text.isEmpty()?0:Integer.parseInt(text);}
         catch(NumberFormatException invalid){message("Stardust time limit must be a whole number.");return;}
@@ -303,7 +337,7 @@ final class HuntDialog {
         feeds.setHuntGoal(goal);feeds.setDustGoal(dustGoal);
         feeds.saveHuntTargets(targets,focus.isChecked());
         feeds.hunt(mask);
-        SmartHunt.start(mask,automatic.isChecked(),mode,oneEach.isChecked()&&focus.isChecked()?targets.split(",").length:0);
+        SmartHunt.start(mask,automatic.isChecked(),mode,oneEach.isChecked()&&focus.isChecked()?targets.split(",").length:0,checks,catches);
         dialog.dismiss();
     }
 
