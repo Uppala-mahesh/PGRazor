@@ -25,6 +25,7 @@ Find feature guides, support answers and release notes here.
 **Unreleased:** **S2 grid layers** — Switch level 14 and level 17 grid lines on or off independently on the World Map.
 **Unreleased:** **Settings restore preview** — Review a settings backup and select which sections to restore before applying it.
 **Unreleased:** **Running automations** — Check Running now in Settings to see active tasks and open their controls.
+**Unreleased:** Open **Battles → Gyms → My gym defenders** to check time in each gym and estimated coins on return. Tap **Refresh** to check for returns.
 
 **Unreleased:** In **Automation → Auto Gym → Gym list**, paste one `lat,lon[,name]` per line. Choose a gym to see the distance and estimated cooldown before walking or teleporting. Settings backups include gym coordinates.
 

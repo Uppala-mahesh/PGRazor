@@ -35,6 +35,13 @@ STUBS = {
     'android/os/Vibrator.java': 'package android.os; public class Vibrator {public boolean hasVibrator(){return false;} public void vibrate(long ms){}}',
     'dev/pgrazor/BatchEvolutionSettings.java': 'package dev.pgrazor; public class BatchEvolutionSettings {public static boolean active;public static boolean enabled(){return active;}}',
     'dev/pgrazor/Friends.java': 'package dev.pgrazor; public class Friends {public static boolean active;public static boolean running(){return active;}}',
+    'dev/pgrazor/DefenderStore.java': """package dev.pgrazor;
+class DefenderStore {
+ static int commits,rows,placements;
+ static class Scan {void accept(org.json.JSONObject data){rows++;}boolean commit(){commits++;return true;}}
+ static Scan start(android.content.Context c){return new Scan();}
+ static void placed(android.content.Context c,org.json.JSONObject data){placements++;}
+}""",
     'dev/pgrazor/Trade.java': 'package dev.pgrazor; public class Trade {public static boolean active;public static boolean running(){return active;}}',
     'dev/pgrazor/GymAutomationSettings.java': 'package dev.pgrazor; public class GymAutomationSettings {public static boolean active;public static boolean running(){return active;}}',
     'dev/pgrazor/SmartCatchSettings.java': 'package dev.pgrazor; public class SmartCatchSettings {public static boolean active;public static boolean gymSpinActive(){return active;}}',
@@ -73,6 +80,7 @@ public class Control {
  public static int settingsSaves;
  public static void saveSettings(){settingsSaves++;}
  public static void setVgpEnabled(boolean value){vgp=value;}
+ public static android.content.Context application(){return new android.content.Context();}
  public static boolean vgpEnabled(){return vgp;}
  public static boolean birdAuto;
  public static boolean incenseBirdAuto(){return birdAuto;}

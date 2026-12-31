@@ -26,6 +26,7 @@
 - **S2 grid layers** in World Map can show level 14 and level 17 cell boundaries independently.
 - **Settings restore preview** lets you review a backup and select which sections to restore before applying it.
 - **Running automations** (Automation): Check Running now in Settings to see active tasks and open their controls.
+- **My gym defenders** shows time in each gym and estimated coins on return.
 
 - **Auto Gym** and **Gym Slotter** now place favorites with your defender tag. Untagged favorites stay out of the lowest-CP fallback.
 - **Daily Incense Session** and **EZ Button Dailies** now share a saved walking heading. Drag the compass arrow over a zoomable map, type 0–359°, or choose Auto to use your direction when the walk starts.
