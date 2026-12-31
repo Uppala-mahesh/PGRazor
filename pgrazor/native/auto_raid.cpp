@@ -575,6 +575,8 @@ void transition_stage(RaidStage next_stage, int64_t now_ms, const char* phase = 
     if (next_stage == RaidStage::Lobby || next_stage == RaidStage::Battle ||
         next_stage == RaidStage::Resolve || next_stage == RaidStage::Encounter)
         session.outcome = "unresolved";
+    if (next_stage == RaidStage::Battle && session.stage != RaidStage::Battle)
+        ++tracker.battles_started;
     session.stage = next_stage;
     session.stage_started_ms = now_ms;
     session.gym_return_since_ms = 0;
@@ -686,6 +688,10 @@ std::string radius_text(int radius_m) {
 void step_scan(const TransportPermission& perm, int64_t now_ms) {
     if (session.stop_requested) {
         finish_session("stopped", "Auto-Raid stopped by user");
+        return;
+    }
+    if (tracker.battles_started >= session.command.max_raids) {
+        finish_session("done", "Raid battle limit reached, including losses");
         return;
     }
     if (session.last_step_ms != 0 && now_ms - session.last_step_ms < kDiscoveryScanMs) {

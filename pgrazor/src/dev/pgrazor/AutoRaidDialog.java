@@ -64,7 +64,7 @@ public final class AutoRaidDialog {
         final CheckBox premiumPass = new CheckBox(ui);
         premiumPass.setText("Use Premium Battle passes"); body.addView(premiumPass);
         TextView passNote = new TextView(ui);
-        passNote.setText("Uses an allowed free pass before a Premium Battle Pass. Remote Raid Passes are never used.");
+        passNote.setText("Losses count toward the battle limit. Leaving before battle does not. Uses an allowed free pass before a Premium Battle Pass. Remote Raid Passes are never used.");
         body.addView(passNote);
 
         final CheckBox razzBerry = new CheckBox(ui);
@@ -95,7 +95,7 @@ public final class AutoRaidDialog {
             int limited = AutoRaidPreferences.bossLimitMap(draft.bossLimits).size();
             bossLimits.setText("Per-boss limits: " + (limited == 0 ? "None" : limited + " set"));
             bossLimits.setVisibility(draft.bosses.isEmpty() ? View.GONE : View.VISIBLE);
-            maxRaids.setText("Maximum raids: " + draft.maxRaids);
+            maxRaids.setText("Maximum battles: " + draft.maxRaids);
             minPlayers.setText("Minimum players in lobby: " + draft.minPlayers);
             waitSeconds.setText("Lobby wait: " + draft.waitSeconds + " s");
             travel.setText("Travel to raids: " + (draft.walk ? "Walk" : "Teleport"));
@@ -117,7 +117,7 @@ public final class AutoRaidDialog {
         tiers.setOnClickListener(v -> tierPicker(activity, draft, update));
         bosses.setOnClickListener(v -> bossInput(activity, draft, update));
         bossLimits.setOnClickListener(v -> bossLimitsInput(activity, draft, update, names[0]));
-        maxRaids.setOnClickListener(v -> intInput(activity, draft, update, "Maximum completed raids ("
+        maxRaids.setOnClickListener(v -> intInput(activity, draft, update, "Maximum battles including losses ("
             + AutoRaidPreferences.MAX_RAIDS_MIN + "-" + AutoRaidPreferences.MAX_RAIDS_MAX + ")",
             AutoRaidPreferences.MAX_RAIDS_MIN, AutoRaidPreferences.MAX_RAIDS_MAX, draft.maxRaids, n -> draft.maxRaids = n));
         minPlayers.setOnClickListener(v -> intInput(activity, draft, update, "Minimum players in lobby ("
@@ -222,7 +222,7 @@ public final class AutoRaidDialog {
         LinearLayout body = new LinearLayout(ui); body.setOrientation(LinearLayout.VERTICAL);
         int pad = Theme.dp(ui, 16); body.setPadding(pad, Theme.dp(ui, 8), pad, 0);
         TextView help = new TextView(ui);
-        help.setText("Raids per boss. Blank = no limit.");
+        help.setText("Completed raids per boss. Blank = no limit. Set every boss limit to prioritize the largest remaining count, then the nearest gym.");
         body.addView(help);
         java.util.TreeMap<Integer, Integer> limits = AutoRaidPreferences.bossLimitMap(draft.bossLimits);
         java.util.List<Integer> ids = new java.util.ArrayList<>();

@@ -726,6 +726,7 @@ struct SessionTracker {
     uint64_t active_token = 0;
     uint64_t finished_token = 0;
     int completed_raids = 0;
+    int battles_started = 0;
     int consecutive_losses = 0;
     bool shiny_caught = false;
     bool hundo_caught = false;
@@ -738,6 +739,7 @@ struct SessionTracker {
     void reset_for_token(uint64_t token) {
         active_token = token;
         completed_raids = 0;
+        battles_started = 0;
         consecutive_losses = 0;
         shiny_caught = false;
         hundo_caught = false;
@@ -751,6 +753,7 @@ struct SessionTracker {
     void clear_active() {
         active_token = 0;
         completed_raids = 0;
+        battles_started = 0;
         consecutive_losses = 0;
         shiny_caught = false;
         hundo_caught = false;
@@ -852,7 +855,7 @@ struct SessionTracker {
     }
 };
 
-// Select the nearest eligible, non-excluded active raid candidate from `candidates`.
+// For fully specified quotas, prefer the largest outstanding count. Otherwise prefer proximity.
 // Returns -1 if no candidate qualifies. Bosses that reached their per-boss limit are skipped.
 // With cmd.radius_m set and a valid anchor, raids further than that from the anchor are skipped and
 // counted in `out_beyond_radius`.
@@ -876,6 +879,8 @@ inline int select_nearest_raid(
     const int64_t retry_now = quarantine_now_ms < 0 ? now_ms : quarantine_now_ms;
     session.prune_quarantine(retry_now);
 
+    const bool quotas = !cmd.boss_ids.empty() && cmd.boss_limits.size() == cmd.boss_ids.size();
+    int best_remaining = 0;
     int best_idx = -1;
     double best_dist = std::numeric_limits<double>::infinity();
     std::string best_key;
@@ -891,8 +896,11 @@ inline int select_nearest_raid(
             continue;
         }
         const double dist = haversine_meters(player_lat, player_lon, c.latitude, c.longitude);
-        if (best_idx < 0 || dist < best_dist - 1e-3 ||
-            (std::fabs(dist - best_dist) <= 1e-3 && key < best_key)) {
+        const int remaining = quotas ? cmd.boss_limit(c.boss_pokemon_id) - session.boss_count(c.boss_pokemon_id) : 0;
+        if (best_idx < 0 || remaining > best_remaining ||
+            (remaining == best_remaining && (dist < best_dist - 1e-3 ||
+             (std::fabs(dist - best_dist) <= 1e-3 && key < best_key)))) {
+            best_remaining = remaining;
             best_idx = static_cast<int>(i);
             best_dist = dist;
             best_key = key;

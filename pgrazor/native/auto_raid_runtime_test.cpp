@@ -495,6 +495,22 @@ int main() {
     reset_fixture();
     g_test_adapter = &g_fake_adapter;
 
+    // A started battle with no credited completion still consumes the run budget.
+    t_command = "R1|150|1|0|1|1|45|0|1|0|0||0";
+    assert(pgr_auto_raid_tick(tid, &metadata));
+    assert(session.active && session.stage == RaidStage::Scan);
+    transition_stage(RaidStage::Battle, test_clock_override_ms);
+    transition_stage(RaidStage::Battle, test_clock_override_ms);
+    assert(tracker.battles_started == 1 && tracker.completed_raids == 0);
+    transition_stage(RaidStage::Scan, test_clock_override_ms);
+    world.gyms = {make_active_raid("gym-extra", 119, 37.7750, -122.4195)};
+    test_clock_override_ms += 5000;
+    assert(!pgr_auto_raid_tick(tid, &metadata));
+    assert(!session.active && world.join_presses == 0);
+    assert(t_events.back().find("battle limit reached") != std::string::npos);
+    reset_fixture();
+    g_test_adapter = &g_fake_adapter;
+
     // Populate gyms: an egg raid (ignored), an expired raid (ignored), a far 5* raid, and a nearer 5* raid.
     auto egg_raid = make_active_raid("gym-egg", 111, 37.7750, -122.4195);
     egg_raid.is_raid_egg_active = true;
@@ -761,6 +777,7 @@ int main() {
     // No pass was spent, so the left raid is retried after a short delay, not 10 minutes.
     assert(tracker.quarantined_until_ms.at("gym-a#601") <= test_clock_override_ms + kUnderMinRetryMs);
 
+    assert(tracker.battles_started == 0);
     // Now test 2 consecutive losses on gym-b and gym-c:
     world.lobby_players = 5;
     world.lobby_battle_started = true;
@@ -815,6 +832,7 @@ int main() {
         const bool cont = pgr_auto_raid_tick(tid, &metadata); // Battle -> Resolve -> Defeat
         if (loss_num == 1) {
             assert(cont && session.stage == RaidStage::Leave && tracker.consecutive_losses == 1);
+            assert(tracker.battles_started == 1);
         } else {
             assert(!cont && !session.active && tracker.finished_token == 400);
             assert(t_events.back().find("\"phase\":\"error\"") != std::string::npos);

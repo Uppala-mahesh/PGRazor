@@ -43,7 +43,7 @@ public final class AutoRaidPreferences {
      * {@link #maxRaids}.
      */
     public String bossLimits = "";
-    /** Stop the session once this many raids have been completed. */
+    /** Stop after this many battle starts, including losses, or this many completed raids. */
     public int maxRaids = MAX_RAIDS_DEFAULT;
     /** Stop after catching a shiny. The shiny raid still counts toward {@link #maxRaids}. */
     public boolean stopOnShiny = false;

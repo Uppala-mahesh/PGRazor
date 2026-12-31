@@ -1151,6 +1151,18 @@ static void test_session_boss_limits() {
             boss_at("FAR",  -75.0100, 485),  // limited boss
         };
         SessionTracker s; s.reset_for_token(5);
+        Command balanced = cmd;
+        balanced.boss_limits = {{380, 1}, {381, 1}, {485, 2}};
+        CHECK(select_nearest_raid(cands, balanced, s, 40.0, -75.0, now) == 2);
+        balanced.radius_m = 200;
+        CHECK(select_nearest_raid(cands, balanced, s, 40.0, -75.0, now, nullptr,
+                kDefaultMinRemainingRaidMs, -1, 40.0, -75.0) == 0);
+        balanced.radius_m = 0;
+        s.record_completion(balanced, "other#1", false, 485);
+        CHECK(select_nearest_raid(cands, balanced, s, 40.0, -75.0, now) == 0);
+        s.battles_started = 1;
+        s.reset_for_token(5);
+        CHECK(s.battles_started == 0);
         CHECK(select_nearest_raid(cands, cmd, s, 40.0, -75.0, now) == 0);
         s.record_completion(cmd, "X#1", false, 380);
         CHECK(select_nearest_raid(cands, cmd, s, 40.0, -75.0, now) == 0); // 1 of 2
