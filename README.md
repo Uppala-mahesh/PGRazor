@@ -45,6 +45,8 @@ With catch berries enabled under **Catch & Collect → Berries** and a priority 
 
 **Unreleased:** Settings backups include your saved GPX routes. Importing one adds them and replaces routes with the same name. Your other saved routes stay.
 
+**Unreleased:** **Automation → Auto-Raid** can stop after catching a 100% IV boss. **Latest run** lists the bosses caught, and those that got away, with their IVs. It updates while open and clears when the next run starts.
+
 **Raid premium catch** is off by default under **Settings → Battles → Raids**. In manually opened raids, throws against legendary, mythical and Ultra Beast bosses get an Excellent rating. With Catch berries & overlay on, it uses Golden Razz first, then regular Razz, regardless of your berry priority. If both run out, it throws without a berry. Auto-Raid keeps its own settings.
 
 **Pinap feeding for guaranteed catches** is off by default under **Settings → Berries**, and works with **Catch berries & overlay**. Legendary, mythical and Ultra Beast rewards from research tasks are fed Silver Pinap first, then Pinap, regardless of your berry priority — they never flee. Shiny legendary, mythical and Ultra Beast raid bosses get the same treatment, since they are caught 100% of the time. If both run out, it throws without a berry. It can be turned on independently of Scatterbug Pinap feeding and Raid premium catch.
