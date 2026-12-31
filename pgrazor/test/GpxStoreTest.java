@@ -37,17 +37,28 @@ public final class GpxStoreTest {
 
         GpxStore.Entry alpha = store.save(new GpxRoute("Alpha", new double[][]{{1, 1}, {2, 2}}));
         GpxStore.Entry bravo = store.save(new GpxRoute("Bravo", new double[][]{{3, 3}, {4, 4}, {5, 5}}));
-        check(alpha.name.equals("Alpha") && alpha.count == 2, "Saved entry carries name and count");
-        check(bravo.count == 3, "Second entry count");
+        GpxStore.Entry recorded = store.save(new GpxRoute("Evening walk", new double[][]{{6, 6}, {7, 7}, {8, 8}}), GpxStore.Kind.RECORDED);
+        check(alpha.name.equals("Alpha") && alpha.count == 2 && alpha.kind == GpxStore.Kind.COMMUNITY, "Saved entry carries name, count and kind");
+        check(bravo.count == 3 && bravo.kind == GpxStore.Kind.COMMUNITY, "Second entry count and default kind");
+        check(recorded.kind == GpxStore.Kind.RECORDED, "Recorded saves keep their kind");
 
         List<GpxStore.Entry> listed = store.list();
-        check(listed.size() == 2, "Two routes listed");
-        check(listed.get(0).name.equals("Alpha") && listed.get(1).name.equals("Bravo"), "Listing is sorted by name");
+        check(listed.size() == 3, "Three routes listed");
+        check(listed.get(0).name.equals("Alpha") && listed.get(1).name.equals("Bravo") && listed.get(2).name.equals("Evening walk"), "Listing is sorted by name");
+        check(listed.get(0).kind == GpxStore.Kind.COMMUNITY && listed.get(1).kind == GpxStore.Kind.COMMUNITY && listed.get(2).kind == GpxStore.Kind.RECORDED, "Listing preserves route kinds");
+        check(store.list(GpxStore.Kind.COMMUNITY).size() == 2 && store.list(GpxStore.Kind.RECORDED).size() == 1, "Kind filters separate recorded walks from GPX routes");
 
         GpxRoute loaded = store.load(alpha.id);
         check(loaded.name.equals("Alpha") && loaded.size() == 2, "Load preserves name and count");
         double[][] points = loaded.points();
         check(points[0][0] == 1.0 && points[1][0] == 2.0 && points[1][1] == 2.0, "Load preserves point order");
+
+        // Deleting a recording removes its metadata sidecar too, leaving other routes untouched.
+        File routeDir = new File(args[0], "pgrazor-gpx-routes-v1");
+        store.delete(recorded.id);
+        check(store.list().size() == 2, "Delete removes the recorded route");
+        check(new File(routeDir, recorded.id + ".kind").exists() == false, "Delete removes the recorded marker");
+        check(store.list(GpxStore.Kind.RECORDED).isEmpty(), "No recorded walks remain after delete");
 
         // Name collisions (case-insensitive) are rejected rather than overwriting an existing route.
         try { store.save(new GpxRoute("alpha", new double[][]{{9, 9}})); throw new AssertionError("Collision was accepted"); }

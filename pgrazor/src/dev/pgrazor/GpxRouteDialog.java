@@ -65,7 +65,11 @@ public final class GpxRouteDialog {
         if (!alive(activity)) return;
         GpxRoute current = source == null ? null : source.route();
         if (current == null) { note(activity, "Build a route with at least one stop before saving."); return; }
-        promptSave(activity, current);
+        promptSave(activity, current, GpxStore.Kind.COMMUNITY);
+    }
+
+    static void saveRecordedRoute(Activity activity,GpxRoute route){
+        if(alive(activity))promptSave(activity,route,GpxStore.Kind.RECORDED);
     }
 
     /** Export the caller's current route to a {@code .gpx} the user chooses. */
@@ -170,7 +174,9 @@ public final class GpxRouteDialog {
         final int scrollY;
         final String detailId;
 
-        SavedState(int scrollY, String detailId) {
+        final GpxStore.Kind kind;
+        SavedState(int scrollY, String detailId,GpxStore.Kind kind) {
+            this.kind=kind;
             this.scrollY = scrollY;
             this.detailId = detailId;
         }
@@ -185,6 +191,20 @@ public final class GpxRouteDialog {
         private AlertDialog detail;
         private String detailId;
         private SavedState loading;
+        private GpxStore.Kind kind;
+
+        void modes(){
+            if(!current(generation)||save()!=null)return;
+            String[] choices={"In-game Routes","Community GPX routes","My recorded walks"};
+            AlertDialog menu=ChoiceList.attach(Theme.builder(Theme.wrap(activity)).setTitle("Route modes")
+                .setNegativeButton("Cancel",null).create(),choices,index->{
+                if(!current(generation))return;
+                if(index==0){parent.dismiss();GameRoutesDialog.show(activity);return;}
+                kind=index==1?GpxStore.Kind.COMMUNITY:GpxStore.Kind.RECORDED;
+                open(null);
+            });
+            present(activity,menu);
+        }
         private int generation;
 
         SavedRoutes(Activity activity, AlertDialog parent, Selection selection) {
@@ -195,9 +215,9 @@ public final class GpxRouteDialog {
 
         SavedState save() {
             if (loading != null) return loading;
-            if (detail != null && detail.isShowing()) return new SavedState(0, detailId);
+            if (detail != null && detail.isShowing()) return new SavedState(0, detailId,kind);
             int y = list.position();
-            return y < 0 ? null : new SavedState(y, null);
+            return y < 0 ? null : new SavedState(y, null,kind);
         }
 
         void close() {
@@ -214,12 +234,14 @@ public final class GpxRouteDialog {
 
         void open(SavedState previous) {
             if (!current(generation) || save() != null) return;
-            loading = previous == null ? new SavedState(0, null) : previous;
+            if(previous!=null)kind=previous.kind;
+            final GpxStore.Kind requestedKind=kind;
+            loading = previous == null ? new SavedState(0, null,kind) : previous;
             final int request = ++generation;
             run(() -> {
                 List<GpxStore.Entry> entries = null;
                 String error = null;
-                try { entries = new GpxStore(activity).list(); }
+                try { entries = new GpxStore(activity).list(requestedKind); }
                 catch (IOException | RuntimeException e) { error = message(e, "Could not open saved routes."); }
                 final List<GpxStore.Entry> result = entries;
                 final String err = error;
@@ -245,17 +267,20 @@ public final class GpxRouteDialog {
         }
 
         private void showList(List<GpxStore.Entry> entries) {
+            boolean recorded=kind==GpxStore.Kind.RECORDED;
+            String title=recorded?"My recorded walks":kind==null?"Saved routes":"Community GPX routes";
             AlertDialog.Builder builder = Theme.builder(Theme.wrap(activity))
-                .setTitle("Saved routes (" + entries.size() + ")").setNegativeButton("Close", null);
+                .setTitle(title+" (" + entries.size() + ")").setNegativeButton("Close", null);
             AlertDialog dialog = builder.create();
             String[] rows = new String[entries.size() + 1];
-            rows[0] = "Route library\nStamp rallies and community routes";
+            rows[0] = recorded?"Record a walk":"Route library\nStamp rallies and community routes";
             for (int i = 0; i < entries.size(); i++) {
                 GpxStore.Entry e = entries.get(i);
                 rows[i + 1] = String.format(Locale.US, "%s\n%d stops", e.name, e.count);
             }
             list.track(dialog, ChoiceList.attachScrollable(dialog, rows, which -> {
-                if (which == 0) RallyBrowser.show(activity, true, selection);
+                if(which==0&&recorded){parent.dismiss();WalkRecorderDialog.show(activity);}
+                else if (which == 0) RallyBrowser.show(activity, true, selection);
                 else showEntry(entries.get(which - 1));
             }));
             present(activity, dialog);
@@ -333,7 +358,7 @@ public final class GpxRouteDialog {
 
     // ---- save ----------------------------------------------------------------------------
 
-    private static void promptSave(Activity activity, GpxRoute current) {
+    private static void promptSave(Activity activity, GpxRoute current,GpxStore.Kind kind) {
         Context ui = Theme.wrap(activity);
         LinearLayout form = new LinearLayout(ui);
         form.setOrientation(LinearLayout.VERTICAL);
@@ -357,7 +382,7 @@ public final class GpxRouteDialog {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
             run(() -> {
                 String error = null;
-                try { new GpxStore(activity).save(toSave); }
+                try { new GpxStore(activity).save(toSave,kind); }
                 catch (IOException | RuntimeException e) { error = message(e, "Could not save the route."); }
                 final String err = error;
                 MAIN.post(() -> {

@@ -62,7 +62,7 @@ public final class AutoWalkDialog {
         layout.addView(descr);
 
         Button importBtn = button(ctx, "Import GPX");
-        Button savedBtn = button(ctx, "Saved routes");
+        Button savedBtn = button(ctx, "Route modes");
         Button nearbyBtn = button(ctx, "Nearby"); nearbyBtn.setVisibility(View.GONE);
         nearbyBtn.setContentDescription("Return to nearby PoI planning");
         LinearLayout gpxRow = Theme.actionRow(ctx, importBtn, savedBtn, nearbyBtn);
@@ -192,7 +192,7 @@ public final class AutoWalkDialog {
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setContentDescription("Stop auto-walk");
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> stop());
             importBtn.setOnClickListener(v -> GpxRouteDialog.importGpx(activity, "Auto-walk", this::onGpxChosen));
-            savedBtn.setOnClickListener(v -> saved.open(null));
+            savedBtn.setOnClickListener(v -> saved.modes());
             nearbyBtn.setOnClickListener(v -> returnToNearby());
             skipSpun.setOnCheckedChangeListener((v, on) -> { skipSpunChoice = on; applyMode(); });
             lureFirst.setOnCheckedChangeListener((v, on) -> lureFirstChoice = on);

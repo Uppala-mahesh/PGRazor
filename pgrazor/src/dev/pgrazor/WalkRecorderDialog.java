@@ -119,7 +119,7 @@ final class WalkRecorderDialog {
             DialogLifecycle.bind(activity,choose,null);
             choose.setOnShowListener(d->Theme.chrome(choose));choose.show();
         }
-        else if(action==1)GpxRouteDialog.saveRoute(activity,()->route);
+        else if(action==1)GpxRouteDialog.saveRecordedRoute(activity,route);
         else GpxRouteDialog.exportRoute(activity,()->route);
     }
     private void confirmDiscard(){
