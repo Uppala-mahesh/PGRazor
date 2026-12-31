@@ -22,6 +22,7 @@
 - **Accounts** lets you update each imported PTC password or sign in through your browser.
 - **Export owned Pokémon** lets you choose a folder and keeps earlier exports.
 - **Record a walk** in Auto-walk captures your path and numbered stops. Preview, reverse, save or export the walk as GPX.
+- **Search by map link** in World Map accepts coordinates and supported full map links, and finds saved places by name.
 
 - **Auto Gym** and **Gym Slotter** now place favorites with your defender tag. Untagged favorites stay out of the lowest-CP fallback.
 - **Daily Incense Session** and **EZ Button Dailies** now share a saved walking heading. Drag the compass arrow over a zoomable map, type 0–359°, or choose Auto to use your direction when the walk starts.

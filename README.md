@@ -21,6 +21,8 @@ Find feature guides, support answers and release notes here.
 
 **Unreleased** — Open **Quick Menu → Feeds → iPlateau** and sign in with Discord to browse the World map and Hundo Monitor. Once the monitor confirms access, you can enable **iPlateau (100% IV only)** under **Shiny Sniper → Sources**.
 
+**Unreleased:** **Search by map link** — Paste a map link or coordinates in World Map search, or find a saved place by name.
+
 **Unreleased:** In **Automation → Auto Gym → Gym list**, paste one `lat,lon[,name]` per line. Choose a gym to see the distance and estimated cooldown before walking or teleporting. Settings backups include gym coordinates.
 
 **Unreleased:** In **Auto-walk → Record a walk**, start recording your in-game path. Mark stops from the status overlay or reopen Auto-walk. Finish to review the path, reverse it, or use just the marked stops. After saving or exporting from the map, choose Preview on map → Resume edits to return to the draft, even if you canceled the file picker. Save or export GPX before switching profiles or closing the app. Teleporting or leaving the foreground ends recording.
