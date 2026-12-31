@@ -235,10 +235,10 @@ final class CollectionGoals {
                 break;
             case MISSING_SHUNDOS:
                 if (p.missing.isEmpty()) return Proposal.unsupported("Every target already has a shiny 15/15/15 in this snapshot.");
-                prefill |= Hunt.SHINY | Hunt.PERFECT;
+                prefill |= Hunt.SHINY | Hunt.PERFECT | Hunt.SKIP_SHUNDO;
                 huntTargets = p.missing;
                 notes.add("Prefills " + huntTargets.size() + " species still missing a shiny 15/15/15.");
-                notes.add("Rules: Shiny confirmed in my encounter + Perfect IVs 15/15/15 (all selected conditions must match).");
+                notes.add("Requires a confirmed shiny with perfect IVs. Storage is checked again after a catch.");
                 break;
             case COSTUME_VARIANTS:
                 if (p.missing.isEmpty()) return Proposal.unsupported("Every target already has a costume in this snapshot.");

@@ -308,7 +308,7 @@ public final class CollectionIntelligenceTest {
 
         CollectionGoals.Goal shundos = CollectionGoals.fromSnapshot(CollectionGoals.Type.MISSING_SHUNDOS, d, 100L, "s");
         CollectionGoals.Proposal sp = CollectionGoals.proposal(shundos, d, Hunt.ZERO | Hunt.DUST);
-        expect(sp.supported && (sp.mask & Hunt.SHINY) != 0 && (sp.mask & Hunt.PERFECT) != 0, "shundo proposal flags");
+        expect(sp.supported && (sp.mask & Hunt.SHINY) != 0 && (sp.mask & Hunt.PERFECT) != 0 && (sp.mask & Hunt.SKIP_SHUNDO) != 0, "shundo proposal flags");
         expect((sp.mask & Hunt.ZERO) == 0 && (sp.mask & Hunt.DUST) != 0, "shundo proposal conflicts resolved");
         expect(sp.targets.equals("4,133"), "shundo proposal targets: " + sp.targets);
 

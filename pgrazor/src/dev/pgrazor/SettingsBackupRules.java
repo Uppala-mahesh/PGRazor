@@ -241,8 +241,8 @@ public final class SettingsBackupRules {
         else if(key.equals("myShinies"))bool(value,key);
         else if(key.equals("nearbySources"))integer(value,7,key);
         else if(key.equals("huntFocused"))bool(value,key);
-        else if(key.equals("nearbyTargets")||key.equals("huntSpecies")){require(value instanceof String,"Invalid Nearby targets");keepSpecies((String)value);}
-        else if(key.equals("nearbyHunt"))integer(value,2047,key);
+        else if(key.equals("nearbyTargets")||key.equals("huntSpecies")||key.equals("huntExcluded")){require(value instanceof String,"Invalid Nearby targets");keepSpecies((String)value);}
+        else if(key.equals("nearbyHunt"))integer(value,4095,key);
         else if(key.equals("nearbyHuntGoal"))integer(value,9999,key);
         else if(key.equals("nearbyDustGoal"))integer(value,9999999,key);
         else if(key.equals("nearbyDustMinutes"))integer(value,10080,key);

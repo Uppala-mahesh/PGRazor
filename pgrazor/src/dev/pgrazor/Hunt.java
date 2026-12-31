@@ -34,16 +34,40 @@ final class Hunt {
     }
 
     static final int ACTIVE=1, LOADED=2, SHINY=4, COSTUME=8, PERFECT=16, ZERO=32, DUST=64,
-        MISSING=128, UPGRADE=256, ALERT=512, MISSING_SHINY=1024;
-    static final int STORAGE=MISSING|UPGRADE|MISSING_SHINY;
-    static final int ALL=ACTIVE|LOADED|SHINY|COSTUME|PERFECT|ZERO|DUST|MISSING|UPGRADE|ALERT|MISSING_SHINY;
+        MISSING=128, UPGRADE=256, ALERT=512, MISSING_SHINY=1024, SKIP_SHUNDO=2048;
+    static final int STORAGE=MISSING|UPGRADE|MISSING_SHINY|SKIP_SHUNDO;
+    static final int ALL=ACTIVE|LOADED|SHINY|COSTUME|PERFECT|ZERO|DUST|MISSING|UPGRADE|ALERT|MISSING_SHINY|SKIP_SHUNDO;
     static final int MAX_GOAL=9999;
     static final int MAX_DUST_GOAL=9999999, MAX_DUST_MINUTES=10080;
     private static final int MAX_SPECIES=10000, MAX_STOCK=50000, MAX_ALERTS=4096;
     private static final long QUIET_MS=10000;
+    static final class Species {
+        private final java.util.BitSet allowed;
+        final int included,excluded;
+        Species(String targets,boolean focus,String exclusions){
+            java.util.BitSet selected=parse(targets),blocked=parse(exclusions);
+            included=selected.cardinality();excluded=blocked.cardinality();
+            if(!focus)selected.set(1,NearbyData.MAX_SPECIES+1);
+            selected.andNot(blocked);allowed=selected;
+        }
+        boolean accepts(int dex){return dex>0&&allowed.get(dex);}
+        int count(){return allowed.cardinality();}
+        private static java.util.BitSet parse(String ids){
+            java.util.BitSet bits=new java.util.BitSet();
+            if(ids.isEmpty())return bits;
+            if(ids.length()>10000)throw new IllegalArgumentException();
+            for(String token:ids.split(",",-1)){
+                if(!token.matches("[1-9][0-9]{0,3}"))throw new IllegalArgumentException();
+                int id=Integer.parseInt(token);
+                if(id>NearbyData.MAX_SPECIES||bits.get(id))throw new IllegalArgumentException();
+                bits.set(id);
+            }
+            return bits;
+        }
+    }
     static final class Owned {
         int count,shiny,unknownShiny,perfect,xxs,xxl,background,costume,best=-1;
-        int shundo,entered,unknownContest,freeXXL,freeXXS;
+        int shundo,unknownPerfect,entered,unknownContest,freeXXL,freeXXS;
         String enteredCp="",xxlCp="",xxsCp="";
         private static String appendCp(String list,int cp){
             if(list.length()>64)return list.endsWith("…")?list:list+", …";
@@ -109,7 +133,7 @@ final class Hunt {
                 total++;owned.count++;
                 int sum=iv.attack+iv.defense+iv.stamina;
                 owned.best=Math.max(owned.best,sum);
-                if(sum==45){perfect++;owned.perfect++;}
+                if(sum==45){perfect++;owned.perfect++;if(!(row.opt("shiny") instanceof Boolean))owned.unknownPerfect++;}
                 if(!(row.opt("shiny") instanceof Boolean))owned.unknownShiny++;
                 else if(row.optBoolean("shiny")){shiny++;owned.shiny++;}
                 String size=row.optString("size","").toUpperCase(Locale.ROOT);
@@ -333,6 +357,7 @@ final class Hunt {
         if(stale||bag==null||bag.captured==0)return false;
         Owned owned=bag.get(dex);
         if((rules&MISSING)!=0&&owned!=null)return false;
+        if((rules&SKIP_SHUNDO)!=0&&owned!=null&&(owned.shundo>0||owned.unknownPerfect>0))return false;
         if((rules&MISSING_SHINY)!=0&&owned!=null&&!owned.needsShiny())return false;
         return (rules&UPGRADE)==0||owned!=null&&sum>owned.best;
     }

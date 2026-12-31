@@ -35,6 +35,26 @@ public final class HuntTest {
         check(contests.accept(0,1,true,new JSONArray("[{dex:25,atk:15,def:15,hp:15,shiny:true,cp:777,size:'XXL',inContest:true},"
             +"{dex:25,atk:1,def:1,hp:1,size:'SIZE_XXL',cp:321,inContest:false},{dex:25,atk:1,def:1,hp:1,size:'XXL'},"
             +"{dex:25,atk:15,def:15,hp:15,size:'XXS',inContest:'false'},{dex:25,atk:1,def:1,hp:1,size:'XXS',inContest:false}]")),"contest rows");
+        Species focus=new Species("25,415",true,"25,352");
+        check(!focus.accepts(25)&&focus.accepts(415)&&focus.count()==1,"exclude wins for collection count");
+        Species any=new Species("",false,"352");
+        check(!any.accepts(352)&&any.accepts(25)&&!any.accepts(0),"all except excluded");
+        check(new Species("25",true,"25").count()==0,"nothing eligible");
+        for(String bad:new String[]{"0","25,25","-1","2001","42,"}){
+            try{new Species("",false,bad);throw new AssertionError("invalid exclusion "+bad);}
+            catch(IllegalArgumentException expected){}
+        }
+        int missingPerfect=ACTIVE|SHINY|PERFECT|SKIP_SHUNDO;
+        contests.captured=10;
+        check(!confirmed(missingPerfect,25,true,15,15,15,contests),"existing Shundo excluded");
+        Inventory separate=new Inventory();
+        check(separate.accept(0,1,true,new JSONArray("[{dex:25,atk:15,def:15,hp:15,shiny:false},"
+            +"{dex:25,atk:14,def:15,hp:15,shiny:true},{dex:415,atk:15,def:15,hp:15}]")),"split shiny and perfect");
+        separate.captured=12;
+        check(confirmed(missingPerfect,25,true,15,15,15,separate),"separate shiny and perfect still eligible");
+        check(!confirmed(missingPerfect,415,true,15,15,15,separate),"unknown perfect shiny is ambiguous");
+        check(!confirmed(missingPerfect,25,false,15,15,15,separate)&&!confirmed(missingPerfect,25,true,14,15,15,separate),"both traits required");
+        check(!matches(ACTIVE|SKIP_SHUNDO,item(25,"4",15,true,null),separate,true),"previous snapshot blocked");
         Owned pika=contests.get(25);
         check(contests.shundo==1&&pika.shundo==1&&contests.entered==1&&contests.unknownContest==2,"known flags only");
         check(pika.enteredCp.equals("777")&&pika.freeXXL==1&&pika.xxlCp.equals("321")&&pika.freeXXS==1&&pika.xxsCp.equals("?"),"individual showcase status");
@@ -149,7 +169,7 @@ public final class HuntTest {
         NearbyData.NativeRow otherRow=new NearbyData.NativeRow("31",25,null,4,null,1,2,null,0,50000,nearDetails);
         NearbyItem otherSpecies=NearbyItem.loaded(new NearbyData.Row(otherRow,NearbyData.Match.NONE,null,false));
         check(radius.fresh(Arrays.asList(otherSpecies),22000,true).size()==1,"different species after alias");
-        check(Hunt.ALL==(Hunt.ACTIVE|Hunt.LOADED|Hunt.SHINY|Hunt.COSTUME|Hunt.PERFECT|Hunt.ZERO|Hunt.DUST|Hunt.MISSING|Hunt.UPGRADE|Hunt.ALERT|Hunt.MISSING_SHINY),"ALL covers every hunt flag");
+        check(Hunt.ALL==(Hunt.ACTIVE|Hunt.LOADED|Hunt.SHINY|Hunt.COSTUME|Hunt.PERFECT|Hunt.ZERO|Hunt.DUST|Hunt.MISSING|Hunt.UPGRADE|Hunt.ALERT|Hunt.MISSING_SHINY|Hunt.SKIP_SHUNDO),"ALL covers every hunt flag");
         check(Hunt.sanitizeGoal(-3)==0&&Hunt.sanitizeGoal(42)==42&&Hunt.sanitizeGoal(99999)==Hunt.MAX_GOAL,"goal sanitize bounds");
         check(Hunt.goalLine(3,40,0,60000,60000).equals("3 caught, 40 encountered since this hunt began."),"goal line without goal keeps catches separate");
         check(Hunt.goalLine(3,40,5,60000,60000).equals("Goal: 5 caught. 3 caught, 40 encountered since this hunt began."),"goal line unmet");

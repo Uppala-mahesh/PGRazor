@@ -219,20 +219,21 @@ final class NearbyFeeds {
         try{return prefs().getBoolean("huntFocused",!huntTargets().isEmpty());}
         catch(ClassCastException damaged){return true;}
     }
-    private final java.util.BitSet selection=new java.util.BitSet();
-    private boolean restrictHunt;
+    String huntExcluded(){
+        try{return prefs().getString("huntExcluded","");}
+        catch(ClassCastException damaged){return "";}
+    }
+    private Hunt.Species selection=new Hunt.Species("",true,"");
     private void selectHunt(String value,boolean focused){
-        restrictHunt=focused;selection.clear();
-        if(focused)for(String token:value.split(",")){
-            try{int dex=Integer.parseInt(token);if(dex>0&&dex<=NearbyData.MAX_SPECIES)selection.set(dex);}
-            catch(NumberFormatException ignored){}
-        }
+        try{selection=new Hunt.Species(value,focused,huntExcluded());}
+        catch(IllegalArgumentException damaged){selection=new Hunt.Species("",true,"");}
     }
-    void saveHuntTargets(String value,boolean focused){
-        prefs().edit().putString("huntSpecies",value).putBoolean("huntFocused",focused).apply();
-        selectHunt(value,focused);
+    void saveHuntTargets(String value,boolean focused,String excluded){
+        Hunt.Species next=new Hunt.Species(value,focused,excluded);
+        prefs().edit().putString("huntSpecies",value).putBoolean("huntFocused",focused).putString("huntExcluded",excluded).apply();
+        selection=next;
     }
-    boolean huntSpecies(int dex){return !restrictHunt||dex>0&&selection.get(dex);}
+    boolean huntSpecies(int dex){return selection.accepts(dex);}
 
     void saveTargets(String value) {
         loadTargets(value);

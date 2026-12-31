@@ -50,7 +50,8 @@ final class HuntDialog {
     private TextView status;
     private Button browse;
     private AlertDialog dialog;
-    private String targets=Control.nearbyTargets;
+    private String targets=Control.nearbyTargets,excluded;
+    private Button exclusions;
     private final boolean prefillMode;
     private final int prefillMask;
     private final boolean prefillFocus;
@@ -62,7 +63,7 @@ final class HuntDialog {
     /** Prefilled from a collection goal for review; saved hunt rules change only when the user confirms. */
     HuntDialog(Activity activity,Context ui,NearbyFeeds feeds,List<AlertDialog> children,Runnable changed,
                int prefillMask,String prefillTargets,boolean prefillFocus){
-        this.activity=activity;this.ui=ui;this.feeds=feeds;this.children=children;targets=feeds.huntTargets();
+        this.activity=activity;this.ui=ui;this.feeds=feeds;this.children=children;targets=feeds.huntTargets();excluded=feeds.huntExcluded();
         this.prefillMode=prefillTargets!=null;
         this.prefillMask=prefillMask;
         this.prefillFocus=prefillFocus;
@@ -114,6 +115,10 @@ final class HuntDialog {
         edit.setOnClickListener(v->PokemonSpeciesDialog.show(activity,"Hunt targets","species",Control.NEARBY_TARGET_LIMIT,
             ()->targets,value->targets=value,()->{focus.setChecked(!targets.isEmpty());targetLabel();},
             "All species",d->NearbyDetails.track(children,d)));
+        exclusions=button("Exclude species");body.addView(exclusions,-1,-2);
+        exclusions.setOnClickListener(v->PokemonSpeciesDialog.show(activity,"Exclude from Smart Hunt","species",Control.NEARBY_TARGET_LIMIT,
+            ()->excluded,value->excluded=value,this::targetLabel,"Exclude none",d->NearbyDetails.track(children,d)));
+        focus.setOnCheckedChangeListener((v,on)->targetLabel());
         targetLabel();
         if(SmartHunt.collecting())note("Applying changes starts a new species count.");
         if(active){
@@ -145,6 +150,14 @@ final class HuntDialog {
         note("Read storage for a local snapshot. No files are exported. Automatic catches refresh storage rules. Read again after manual changes. Storage rules wait for a current read; a Previous snapshot cannot confirm them.");
         rule(Hunt.MISSING,"Species absent from storage");
         rule(Hunt.MISSING_SHINY,"No shiny of this species in storage");
+        rule(Hunt.SKIP_SHUNDO,"Skip species with a Shundo in storage");
+        Button missing=button("Hunt missing Shundos");
+        body.addView(missing,-1,-2);
+        missing.setOnClickListener(v->{
+            for(int flag:new int[]{Hunt.MISSING,Hunt.MISSING_SHINY,Hunt.UPGRADE,Hunt.ZERO})rules.get(flag).setChecked(false);
+            for(int flag:new int[]{Hunt.SKIP_SHUNDO,Hunt.PERFECT,Hunt.SHINY})rules.get(flag).setChecked(true);
+            message("Shiny + perfect IVs selected. Review targets and read storage before starting.");
+        });
         rule(Hunt.UPGRADE,"Better IVs than my best of this species");
         section("Match all selected conditions");
         rule(Hunt.DUST,"Bonus Stardust species");
@@ -268,6 +281,8 @@ final class HuntDialog {
         for(Map.Entry<Integer,CheckBox> entry:rules.entrySet())if(entry.getValue().isChecked())mask|=entry.getKey();
         if(automatic.isChecked()&&oneEach.isChecked()&&!focus.isChecked()){message("Enable Only saved targets for one catch per species.");return;}
         if(focus.isChecked()&&targets.isEmpty()){message("Choose target species first.");return;}
+        try{if(species().count()==0){message("All targets are excluded. Edit the species lists.");return;}}
+        catch(IllegalArgumentException invalid){message("Review the target and exclusion lists.");return;}
         if((mask&Hunt.STORAGE)!=0&&PokemonDumpSettings.inventory()==null){message("Read storage first.");return;}
         if((mask&Hunt.STORAGE)!=0&&PokemonDumpSettings.snapshotStale()){message("Read storage again: the snapshot is previous.");return;}
         if(!Control.nearbyLive()){message("Return to the game map before starting.");return;}
@@ -280,7 +295,7 @@ final class HuntDialog {
             String block=SmartHunt.travelBlock();
             if(!block.isEmpty()){message(block);return;}
             if(mode==SmartHunt.Travel.WALK&&Control.engine.speedKmh<=0){message("Set a walking speed first.");return;}
-            if(!focus.isChecked()&&(mask&~(Hunt.ACTIVE|Hunt.ALERT|Hunt.LOADED))==0){
+            if(!focus.isChecked()&&(mask&~(Hunt.ACTIVE|Hunt.ALERT|Hunt.LOADED|Hunt.SKIP_SHUNDO))==0){
                 message("Choose a species or matching rule before travelling.");return;
             }
         }
@@ -290,10 +305,10 @@ final class HuntDialog {
         int dustGoal=0;
         try{String text=dustInput==null?"":dustInput.getText().toString().trim();dustGoal=text.isEmpty()?0:Integer.parseInt(text);}
         catch(NumberFormatException invalid){message("Stardust goal must be a whole number.");return;}
-        if(automatic.isChecked()&&!focus.isChecked()&&(mask&~(Hunt.ACTIVE|Hunt.ALERT|Hunt.LOADED))==0){
+        if(automatic.isChecked()&&!focus.isChecked()&&(mask&~(Hunt.ACTIVE|Hunt.ALERT|Hunt.LOADED|Hunt.SKIP_SHUNDO))==0){
             final int all=mask,catches=goal,dust=dustGoal;
-            AlertDialog confirm=new AlertDialog.Builder(ui).setTitle("Catch all local species?")
-                .setMessage("No species or trait restrictions are selected. This can use berries and balls on every eligible nearby Pokémon.")
+            AlertDialog confirm=new AlertDialog.Builder(ui).setTitle("Catch all eligible local species?")
+                .setMessage("This can use berries and balls on every nearby Pokémon that passes your exclusions.")
                 .setNegativeButton("Cancel",null).setPositiveButton("Catch all",(d,w)->apply(all,catches,dust)).create();
             NearbyDetails.track(children,confirm);confirm.show();return;
         }
@@ -335,13 +350,20 @@ final class HuntDialog {
         if(dustMinutes<0||dustMinutes>Hunt.MAX_DUST_MINUTES){message("Enter 0 to 10080 minutes.");return;}
         feeds.setDustMinutes(dustMinutes);
         feeds.setHuntGoal(goal);feeds.setDustGoal(dustGoal);
-        feeds.saveHuntTargets(targets,focus.isChecked());
+        feeds.saveHuntTargets(targets,focus.isChecked(),excluded);
         feeds.hunt(mask);
-        SmartHunt.start(mask,automatic.isChecked(),mode,oneEach.isChecked()&&focus.isChecked()?targets.split(",").length:0,checks,catches);
+        SmartHunt.start(mask,automatic.isChecked(),mode,oneEach.isChecked()&&focus.isChecked()?species().count():0,checks,catches);
         dialog.dismiss();
     }
 
-    private void targetLabel(){focus.setText("Only saved targets · "+(targets.isEmpty()?0:targets.split(",").length));}
+    private Hunt.Species species(){return new Hunt.Species(targets,focus.isChecked(),excluded);}
+    private void targetLabel(){
+        try{
+            Hunt.Species list=species();
+            focus.setText("Only saved targets · "+list.included);
+            exclusions.setText("Exclude species · "+list.excluded+(focus.isChecked()?" · "+list.count()+" eligible":""));
+        }catch(IllegalArgumentException invalid){exclusions.setText("Review species lists");}
+    }
     private void rule(int flag,String label){
         CheckBox box=check(label,prefillMode?(prefillMask&flag)!=0:(Control.nearbyHunt&flag)!=0);rules.put(flag,box);
         box.setOnCheckedChangeListener((v,on)->{
