@@ -186,7 +186,7 @@ public final class OneShotAutomation {
         }
         if(remote&&(!Control.automationReady()||SystemClock.elapsedRealtime()>=remoteDeadline))stopRemoteFeed();
     }
-    public static synchronized void reset(){if(incense)finishIncense("Session stopped",false);remote=false;hold=false;birdAt=0;token++;remoteMessage="Ready";}
+    public static synchronized void reset(){if(incense)finishIncense("Session stopped",false);remote=false;scan=null;defenderMessage="";hold=false;birdAt=0;token++;remoteMessage="Ready";}
     public static synchronized void publish(String kind,String detail){
         try{
             JSONObject data=new JSONObject(detail);
@@ -199,7 +199,7 @@ public final class OneShotAutomation {
                 if("done".equals(phase)||"stopped".equals(phase)||"error".equals(phase)){
                     DefenderStore.Scan read=scan;scan=null;
                     defenderMessage="Read incomplete. Showing saved defenders.";
-                    if("done".equals(phase)&&read.commit())defenderMessage="Refresh to check for returns.";
+                    if("done".equals(phase)&&read.commit())defenderMessage="Defenders updated.";
                 }
             }else if("remote-gym".equals(kind)&&remote){
                 remoteMessage=data.optString("message","Waiting");

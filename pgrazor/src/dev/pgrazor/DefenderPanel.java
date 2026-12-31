@@ -28,6 +28,8 @@ final class DefenderPanel {
     private final ArrayList<Runnable> clocks=new ArrayList<>();
     private final long install;
     private Button refresh;
+    private long nextRead;
+    private final String profile=AccountProfiles.currentId();
     private DefenderStore store;
     private JSONObject shown;
     private String warning="";
@@ -63,14 +65,22 @@ final class DefenderPanel {
         dialog.show();
     }
     private void read(){
+        nextRead=android.os.SystemClock.elapsedRealtime()+CommunityGyms.SCAN_MS;
         warning="";
         try{
             store=DefenderStore.open(ui);
-            if(!OneShotAutomation.readingDefenders())OneShotAutomation.readDefenders();
-        }catch(IllegalStateException busy){warning=store==null?busy.getMessage():"Showing saved defenders. "+busy.getMessage();}
+            if(!OneShotAutomation.readingDefenders()){
+                if(SmartHunt.running()||MultiAccount.running())throw new IllegalStateException("Waiting for the active automation.");
+                OneShotAutomation.readDefenders();
+            }
+        }catch(IllegalStateException busy){nextRead=android.os.SystemClock.elapsedRealtime()+CommunityGyms.RETRY_MS;warning=store==null?busy.getMessage():"Showing saved defenders. "+busy.getMessage();}
         handler.removeCallbacks(tick);tick.run();
     }
     private final Runnable tick=new Runnable(){public void run(){
+        if(!java.util.Objects.equals(profile,AccountProfiles.currentId())){
+            rows.removeAllViews();refresh.setEnabled(false);status.setText("Profile changed. Reopen defenders.");return;
+        }
+        if(android.os.SystemClock.elapsedRealtime()>=nextRead){read();return;}
         refresh.setEnabled(!OneShotAutomation.readingDefenders());
         String message=warning.isEmpty()?OneShotAutomation.defenderStatus():warning;
         if(!message.contentEquals(status.getText()))status.setText(message);

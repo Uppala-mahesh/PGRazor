@@ -249,6 +249,12 @@ public final class OneShotAutomationTest {
         require(token().equals(scan)&&!OneShotAutomation.enabled(),"no periodic restart");
         OneShotAutomation.readDefenders();event("remote-gym",token(),"error","");
         require(DefenderStore.commits==1&&!OneShotAutomation.enabled(),"failed read discarded");
+        OneShotAutomation.readDefenders();
+        String oldScan=token();
+        OneShotAutomation.reset();
+        require(!OneShotAutomation.readingDefenders()&&!OneShotAutomation.enabled(),"reset releases defender read");
+        event("remote-gym",oldScan,"done","");
+        require(DefenderStore.commits==1,"old account cannot commit a defender scan");
         OneShotAutomation.readDefenders();SystemClock.now+=60000;OneShotAutomation.tick(false);
         event("remote-gym",token(),"done","");
         require(DefenderStore.commits==1&&!OneShotAutomation.enabled(),"late completion discarded");

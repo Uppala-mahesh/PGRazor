@@ -16,6 +16,8 @@ final class CommunityGyms {
     static final int FULL_MINUTES=500;
     static final ExecutorService worker=Executors.newSingleThreadExecutor();
     private static long nextScan;
+    static final long SCAN_MS=120000L,RETRY_MS=15000L;
+    private static String scanProfile;
     final GymBattleRequest gym;
     final int team;
 
@@ -68,9 +70,12 @@ final class CommunityGyms {
         p.edit().remove(slot).apply();
     }
     static void reconcile(Context c,JSONObject rows){
+        String owner=AccountProfiles.currentId();
         worker.execute(()->{
+            if(!java.util.Objects.equals(owner,AccountProfiles.currentId()))return;
             SharedPreferences p=prefs(c);
             for(Map.Entry<String,?> item:p.getAll().entrySet()){
+                if(!java.util.Objects.equals(owner,AccountProfiles.currentId()))return;
                 String slot=item.getKey();
                 if(!slot.startsWith("post."))continue;
                 try{
@@ -84,14 +89,19 @@ final class CommunityGyms {
     }
     static void tick(Context c){
         long now=SystemClock.elapsedRealtime();
-        if(now<nextScan)return;
-        nextScan=now+120000L;
+        String profile=AccountProfiles.currentId();
+        if(now<nextScan&&java.util.Objects.equals(scanProfile,profile))return;
+        scanProfile=profile;
+        nextScan=now+SCAN_MS;
         SharedPreferences p=prefs(c);
         for(String slot:p.getAll().keySet())if(slot.startsWith("post.")){
             reconcile(c.getApplicationContext(),null);
-            if(SniperAccess.signedIn(c)&&!OneShotAutomation.enabled()&&!SmartHunt.running()){
-                try{OneShotAutomation.readDefenders();}catch(IllegalStateException busy){}
+            if(!SniperAccess.signedIn(c))return;
+            if(MultiAccount.running()||SmartHunt.running()||OneShotAutomation.enabled()){
+                if(!OneShotAutomation.readingDefenders())nextScan=now+RETRY_MS;
+                return;
             }
+            try{OneShotAutomation.readDefenders();}catch(IllegalStateException busy){nextScan=now+RETRY_MS;}
             break;
         }
     }
