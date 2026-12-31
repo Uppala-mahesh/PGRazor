@@ -54,6 +54,17 @@ class LiveFeedJavaTests(unittest.TestCase):
                 result = subprocess.run([str(runtime), '-cp', str(work), main], capture_output=True, text=True, timeout=30)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
+    def test_pogo_feed_map_guards_only_original_destination(self):
+        source = (ROOT / 'src/dev/pgrazor/PogoFeedDialog.java').read_text(encoding='utf-8')
+        method = source.split('private void openMap(', 1)[1].split('private String detailText(', 1)[0]
+        self.assertIn('if (closed || !canUsePokemonResult(e)) return;', method)
+        for move in ('teleport', 'walkTo'):
+            guard = ('(lat, lon) -> { if (lat == e.lat && lon == e.lon && !canUsePokemonResult(e)) return false; '
+                     'if (!Control.canEnable()) { toast("Location adapter is not ready."); return false; } '
+                     f'Control.{move}(lat, lon); return true; }}')
+            self.assertIn(guard, method)
+        self.assertNotIn('(lat, lon) -> { if (!canUsePokemonResult(e))', method)
+
     def test_one_rocket_lineup_download(self):
         """Smart battling and the stop details must not disagree after a rotation."""
         users = [p.name for p in (ROOT / 'src').rglob('*.java') if 'rocketLineups' in p.read_text(encoding='utf-8')]

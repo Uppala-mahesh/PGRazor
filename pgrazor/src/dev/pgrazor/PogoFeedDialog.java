@@ -1501,9 +1501,10 @@ public final class PogoFeedDialog {
             try {
                 // Centred on the selected result, with both Teleport and Walk callbacks. We never push
                 // this live data into Control.mapPoiSnapshot; the map loads its own game POIs.
+                // Revalidate the original feed location at dispatch, not an independent point selected on the map.
                 AlertDialog map = WorldMapDialog.show(activity, e.lat, e.lon,
-                    (lat, lon) -> { if (!canUsePokemonResult(e)) return false; if (!Control.canEnable()) { toast("Location adapter is not ready."); return false; } Control.teleport(lat, lon); return true; },
-                    (lat, lon) -> { if (!canUsePokemonResult(e)) return false; if (!Control.canEnable()) { toast("Location adapter is not ready."); return false; } Control.walkTo(lat, lon); return true; });
+                    (lat, lon) -> { if (lat == e.lat && lon == e.lon && !canUsePokemonResult(e)) return false; if (!Control.canEnable()) { toast("Location adapter is not ready."); return false; } Control.teleport(lat, lon); return true; },
+                    (lat, lon) -> { if (lat == e.lat && lon == e.lon && !canUsePokemonResult(e)) return false; if (!Control.canEnable()) { toast("Location adapter is not ready."); return false; } Control.walkTo(lat, lon); return true; });
                 if (map != null) children.add(map); // dismissed with this dialog on close()
             } catch (RuntimeException ex) {
                 toast("Couldn't open the map for that result.");
