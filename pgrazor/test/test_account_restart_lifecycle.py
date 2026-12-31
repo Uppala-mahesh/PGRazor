@@ -88,6 +88,11 @@ static void checkHistory()throws Exception{
         EncounterHistoryStore.clear();flush.invoke(null);require(encounters.disk.isEmpty());
     }
     encounters.fail=true;
+    Prefs routes=new Prefs();RoutePerformanceStore.prepare(routes);
+    require(RoutePerformanceStore.record(RoutePerformance.make(now-60000,now,true,1,RoutePerformance.MODE_ROUTE,null)));
+    require(routes.disk.isEmpty());flush.invoke(null);
+    require(!routes.disk.isEmpty()&&routes.disk.equals(routes.memory));
+    routes.fail=true;
     try{flush.invoke(null);throw new AssertionError("restart after failed history write");}
     catch(InvocationTargetException e){require(e.getCause() instanceof java.io.IOException);}
 }
@@ -137,6 +142,7 @@ class AccountRestartLifecycleTests(unittest.TestCase):
                 sources.append(path)
             sources += [ROOT / 'src/dev/pgrazor/AccountProfiles.java', ROOT / 'src/dev/pgrazor/AccountCommandState.java']
             sources += [ROOT / 'src/dev/pgrazor' / (name + '.java') for name in ['EncounterHistory', 'EncounterHistoryStore']]
+            sources += [ROOT / 'src/dev/pgrazor' / (name + '.java') for name in ['SessionStatsHistory', 'RoutePerformance', 'RoutePerformanceStore']]
             result = subprocess.run([str(javac), '-encoding', 'UTF-8', '-d', directory, *map(str, sources)], capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             result = subprocess.run([str(java), '-cp', directory, 'dev.pgrazor.RestartLifecycleTest'], capture_output=True, text=True, timeout=20)

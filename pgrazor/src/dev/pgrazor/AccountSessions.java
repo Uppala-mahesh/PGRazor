@@ -19,6 +19,7 @@ final class AccountSessions {
             new AccountSessionVault(context).delete(id);
             AccountProfileData.delete(profiles,context.getFilesDir(),new File(context.getApplicationInfo().dataDir,"shared_prefs"),id);
             if(!context.getSharedPreferences("pgrazor-encounter-history",Context.MODE_PRIVATE).edit().remove(id).commit())
+            if(!context.getSharedPreferences("pgrazor-route-performance",Context.MODE_PRIVATE).edit().remove(id).commit())
                 throw new IOException("Could not remove profile history");
             profiles.remove(id);
         }
