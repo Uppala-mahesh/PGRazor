@@ -30,6 +30,12 @@ final class SmartHunt {
         if(atStop()){cancelLeg();report("Stop skipped");}
     }
     private static volatile Travel travel=Travel.LOCAL;
+    private static HuntGoal goal=new HuntGoal(0,0,0,0,0,0);
+    static synchronized HuntGoal goal(){return goal;}
+    private static String lastReport="",lastProfile;
+    static synchronized String summary(){
+        return Objects.equals(lastProfile,AccountProfiles.currentId())?lastReport:"";
+    }
     private static HuntRun run=new HuntRun(0,0);
     static synchronized int checkLimit(){return run.checkLimit;}
     static synchronized int catchLimit(){return run.catchLimit;}
@@ -60,7 +66,7 @@ final class SmartHunt {
     static boolean automatic(){return running&&automatic;}
     static String status(){return status;}
     private static void report(String text){
-        status=text+"\n"+run.progress()+(collectionSize>0?" · "+completed.cardinality()+"/"+collectionSize+" species":"");
+        status=text+"\n"+run.progress()+goal.status(SystemClock.elapsedRealtime())+(collectionSize>0?" · "+completed.cardinality()+"/"+collectionSize+" species":"");
     }
     static String conflict(){
         if(EzDailies.running())return "EZ Button Dailies";
@@ -84,13 +90,17 @@ final class SmartHunt {
         start(rules,auto,mode,speciesGoal,0,0);
     }
     static synchronized void start(int rules,boolean auto,Travel mode,int speciesGoal,int checks,int catches){
+        start(rules,auto,mode,speciesGoal,checks,catches,new HuntGoal(SystemClock.elapsedRealtime(),0,0,0,0,0));
+    }
+    static synchronized void start(int rules,boolean auto,Travel mode,int speciesGoal,int checks,int catches,HuntGoal nextGoal){
         stops=false;cancelLeg();
+        goal=nextGoal;
         run.limits(checks,catches);
         completed.clear();
         collectionSize=auto?speciesGoal:0;
         movement=Control.engine.routeGeneration();
         travel=auto?mode:Travel.LOCAL;
-        originLat=Control.currentLatitude();originLon=Control.currentLongitude();
+        if(!running||!automatic){originLat=Control.currentLatitude();originLon=Control.currentLongitude();}
         if(!running){
             tried.clear();caughtShundos.clear();previous=null;
             profile=AccountProfiles.currentId();
@@ -103,10 +113,20 @@ final class SmartHunt {
     }
     private static void resetTarget(){target=null;throwing=verifiedShundo=false;next=0;}
     static synchronized void stop(){
+        if(running){
+            lastProfile=profile;
+            lastReport=run.progress()+goal.status(SystemClock.elapsedRealtime())+" · "+run.size()+" destinations";
+        }
+        goal=new HuntGoal(0,0,0,0,0,0);
         cancelLeg();run=new HuntRun(0,0);running=false;stops=false;refreshStorage=false;resetTarget();previous=null;tried.clear();status="";
     }
     private static boolean current(){
         return running&&(stops||mask==Control.nearbyHunt)&&Objects.equals(profile,AccountProfiles.currentId());
+    }
+    private static boolean accepts(NearbyItem item){
+        if(!automatic||stops)return true;
+        if(goal.radius>0&&!goal.contains(NearbyData.distanceMeters(originLat,originLon,item.lat,item.lon)))return false;
+        return item.row==null?goal.variant(item.feed.form,item.feed.costume):goal.variant(item.row.base.form,item.row.base.costume);
     }
     private static boolean within(NearbyData.NativeRow row){
         return Hunt.inRange(row,Control.currentLatitude(),Control.currentLongitude(),System.currentTimeMillis());
@@ -189,11 +209,11 @@ final class SmartHunt {
         double lat=Control.currentLatitude(),lon=Control.currentLongitude(),best=Double.POSITIVE_INFINITY;
         NearbyItem pick=null;
         long wait=Long.MAX_VALUE,clock=SystemClock.elapsedRealtime();
-        int fewest=Integer.MAX_VALUE;
+        int fewest=Integer.MAX_VALUE,priority=-1;
         for(NearbyItem item:view.items){
             boolean stop=stops&&item.fort!=null&&item.fort.type==NearbyItem.Fort.Type.STOP&&item.fort.kecleonActive(now);
             if(!stop){
-                if(!item.isPokemon()||item.dexId()<=0||!wanted(feeds,item.dexId())||completed.get(item.dexId()))continue;
+                if(!item.isPokemon()||item.dexId()<=0||!wanted(feeds,item.dexId())||completed.get(item.dexId())||!accepts(item))continue;
                 if(item.row!=null&&(item.row.base.accuracy!=NearbyData.Accuracy.EXACT||!Hunt.candidate(mask,item,bag)))continue;
                 if(!Hunt.matches(mask&~Hunt.SHINY,item,bag,false))continue;
             }
@@ -204,13 +224,14 @@ final class SmartHunt {
             long budget=(stop?item.fort.kecleonUntil:item.endsAt(now))-now-MAP_LOAD_MS;
             if(budget<=0||tried.contains(encounter(item)))continue;
             int attempts=run.attempts(pin(item),clock);
-            if(attempts<0||attempts>fewest||attempts==fewest&&meters>=best)continue;
+            int rank=stop?0:goal.priority(item.dexId());
+            if(attempts<0||attempts>fewest||attempts==fewest&&(rank<priority||rank==priority&&meters>=best))continue;
             long eta=meters>Hunt.RANGE&&walk(meters)?duration(meters):0;
             if(eta>=budget)continue;
             long cooldown=Cooldown.remainingAt(item.lat,item.lon);
             if(cooldown>=budget)continue;
             if(cooldown>eta){wait=Math.min(wait,cooldown-eta);continue;}
-            fewest=attempts;best=meters;pick=item;
+            fewest=attempts;priority=rank;best=meters;pick=item;
         }
         if(pick==null){
             pending=null;
@@ -271,6 +292,14 @@ final class SmartHunt {
         if(travel()!=Travel.LOCAL&&(movement!=Control.engine.routeGeneration()||!travelBlock().isEmpty())){
             cancelLeg();travel=Travel.LOCAL;report("Movement changed · local only");return;
         }
+        if(automatic&&target==null){
+            boolean fresh=goal.dust==0||SessionStats.updateGoal(goal,now);
+            if(goal.expired(now)||goal.reached()||run.finished()){
+                String why=goal.reached()?"Stardust goal reached":goal.expired(now)?"Time limit reached":"Hunt finished";
+                stop();android.widget.Toast.makeText(activity,why+" · "+summary(),android.widget.Toast.LENGTH_LONG).show();return;
+            }
+            if(!fresh){cancelLeg();report("Waiting for a fresh Stardust reading");return;}
+        }
         NearbyController.View view=feeds.huntView(travel()!=Travel.LOCAL||!automatic||(mask&Hunt.ALERT)!=0);
         if(refreshStorage){
             if((Hunt.usesStorage(mask)||collectionSize>0)&&previous==PokemonDumpSettings.inventory()
@@ -278,10 +307,6 @@ final class SmartHunt {
                 cancelLeg();report("Waiting for storage export");return;
             }
             refreshStorage=false;
-        }
-        if(target==null&&run.finished()){
-            String result=run.progress();
-            stop();android.widget.Toast.makeText(activity,"Hunt finished · "+result,android.widget.Toast.LENGTH_LONG).show();return;
         }
         if(collectionSize>0&&completed.cardinality()>=collectionSize){
             stop();android.widget.Toast.makeText(activity,"Collection hunt finished",android.widget.Toast.LENGTH_LONG).show();return;
@@ -299,15 +324,16 @@ final class SmartHunt {
         if(pursuing(feeds,now,System.currentTimeMillis()))return;
         ArrayList<NearbyItem> matches=new ArrayList<>();
         NearbyData.NativeRow nearest=null;
-        double best=Double.POSITIVE_INFINITY;
+        double best=Double.POSITIVE_INFINITY;int rank=-1;
         for(NearbyItem item:view.items){
-            if(!item.isPokemon()||item.dexId()<=0||!wanted(feeds,item.dexId())||completed.get(item.dexId()))continue;
+            if(!item.isPokemon()||item.dexId()<=0||!wanted(feeds,item.dexId())||completed.get(item.dexId())||!accepts(item))continue;
             if(Hunt.matches(mask,item,bag,stale))matches.add(item);
             if(!automatic||view.state!=NearbyController.NativeState.READY||item.row==null)continue;
             NearbyData.NativeRow row=item.row.base;
             if(!sameSpawn(item)||!within(row)||tried.contains(row.encounterId)||!Hunt.candidate(mask,item,bag))continue;
             double distance=NearbyData.distanceMeters(Control.currentLatitude(),Control.currentLongitude(),row.lat,row.lon);
-            if(distance<best){best=distance;nearest=row;}
+            int score=goal.priority(item.dexId());
+            if(score>rank||score==rank&&distance<best){rank=score;best=distance;nearest=row;}
         }
         if(!stops)feeds.notifyMatches(view,matches);
         if(!automatic){report("Monitoring · "+matches.size()+" matches");return;}
@@ -326,6 +352,10 @@ final class SmartHunt {
     static synchronized String config(){
         if(target==null||!current()||!Control.automationReady()||!Control.nearby.current(session)
                 ||SystemClock.elapsedRealtime()-started>TIMEOUT_MS)return null;
+        if(!throwing&&(goal.expired(SystemClock.elapsedRealtime())||goal.dust>0&&
+                (!SessionStats.updateGoal(goal,SystemClock.elapsedRealtime())||goal.reached()))){
+            resetTarget();report("Checking run limits");return null;
+        }
         if(!throwing&&(!within(target)||!storageReady()||Cooldown.remaining()>0)){
             resetTarget();report("Conditions changed · checking again");return null;
         }

@@ -1,0 +1,37 @@
+package dev.pgrazor;
+
+/** One automatic run. Keep transient limits out of saved rules and account backups. */
+final class HuntGoal {
+    static final int MAX_RADIUS=(int)(NearbyController.RADIUS_KM*1000);
+    static final long FRESH_MS=120000;
+    final int radius,minutes,dust,form,costume;
+    final long started;
+    private long sample=-1;
+    private double baseline=Double.NaN;
+    private int gained;
+
+    HuntGoal(long start,int radius,int minutes,int dust,int form,int costume){
+        if(radius<0||radius>MAX_RADIUS||minutes<0||minutes>Hunt.MAX_DUST_MINUTES||
+            dust<0||dust>Hunt.MAX_DUST_GOAL||form<0||costume<0)throw new IllegalArgumentException();
+        started=start;this.radius=radius;this.minutes=minutes;this.dust=dust;this.form=form;this.costume=costume;
+    }
+    boolean variant(Integer actualForm,Integer actualCostume){
+        return (form==0||actualForm!=null&&actualForm==form)&&(costume==0||actualCostume!=null&&actualCostume==costume);
+    }
+    boolean contains(double meters){return Double.isFinite(meters)&&meters>=0&&meters<=(radius==0?MAX_RADIUS:radius);}
+    boolean expired(long now){return minutes>0&&now-started>=minutes*60000L;}
+    boolean reached(){return dust>0&&gained>=dust;}
+    boolean observe(long now,long at,double earned){
+        if(dust==0)return true;
+        if(at<started||at>now||now-at>FRESH_MS||at<sample||!Double.isFinite(earned)||earned<0)return false;
+        if(Double.isNaN(baseline))baseline=earned;
+        if(earned-baseline<gained)return false;
+        sample=at;gained=(int)(earned-baseline);return true;
+    }
+    int priority(int dex){return dust==0?0:CatchDust.bonus(dex);}
+    String status(long now){
+        String line=dust==0?"":" · "+gained+"/"+dust+" dust";
+        if(minutes>0)line+=" · "+Math.max(0,(minutes*60000L-(now-started)+59999)/60000)+" min left";
+        return line;
+    }
+}

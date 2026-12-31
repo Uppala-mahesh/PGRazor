@@ -53,6 +53,8 @@ final class HuntDialog {
     private String targets=Control.nearbyTargets,excluded;
     private Button exclusions;
     private RadioGroup choices;
+    private EditText radius,minutes,dustStop,formId,costumeId;
+    private final boolean lockedGoal=SmartHunt.automatic();
     private final boolean prefillMode;
     private final int prefillMask;
     private final boolean prefillFocus;
@@ -98,12 +100,25 @@ final class HuntDialog {
         limits.addView(SettingsUi.caption(ui,"Stop this run at the first limit reached. Blank or 0 means unlimited. Applying changes keeps current counts."));
         checkLimit=limit(limits,"Checks",SmartHunt.checkLimit());
         catchLimit=limit(limits,"Confirmed catches",SmartHunt.catchLimit());
+        HuntGoal current=SmartHunt.goal();
+        Button extras=button("Run area, duration, Stardust and variants");
+        limits.addView(extras,-1,-2);
+        LinearLayout advanced=new LinearLayout(ui);advanced.setOrientation(LinearLayout.VERTICAL);
+        limits.addView(advanced,-1,-2);
+        radius=option(advanced,"Radius from start · metres",current.radius,HuntGoal.MAX_RADIUS);
+        minutes=option(advanced,"Stop after minutes",current.minutes,Hunt.MAX_DUST_MINUTES);
+        dustStop=option(advanced,"Stop after measured Stardust",current.dust,Hunt.MAX_DUST_GOAL);
+        formId=option(advanced,"Only form ID",current.form,Integer.MAX_VALUE);
+        costumeId=option(advanced,"Only costume ID",current.costume,Integer.MAX_VALUE);
+        advanced.addView(SettingsUi.caption(ui,"This run only. A Stardust goal prioritizes bonus species and waits for current balance readings. Other rewards count. Spending between samples can hide gains. Unknown variants are skipped when an ID is set. Stop to change these options."));
+        advanced.setVisibility(lockedGoal?View.VISIBLE:View.GONE);
+        extras.setOnClickListener(v->advanced.setVisibility(advanced.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE));
         choices.setVisibility(automatic.isChecked()?View.VISIBLE:View.GONE);
         limits.setVisibility(choices.getVisibility());
         automatic.setOnCheckedChangeListener((v,on)->{
             choices.setVisibility(on?View.VISIBLE:View.GONE);limits.setVisibility(choices.getVisibility());
         });
-        note("Travel searches live reports within 2 km of your start. It skips unreachable spawns, waits for cooldown and continues after each encounter. Shiny status is checked after arrival. Stop ends travel.");
+        note("Travel searches within your run radius, up to 2 km from the start. It skips unreachable spawns, waits for cooldown and continues after each encounter. Shiny status is checked after arrival. Stop ends travel.");
 
         if(!SniperAccess.signedIn(activity)){
             Button login=button("Discord sign-in for automatic catching");
@@ -241,7 +256,8 @@ final class HuntDialog {
     private void refresh(){
         handler.removeCallbacksAndMessages(null);
         if(!sameProfile()){dialog.dismiss();return;}
-        live.setText(SmartHunt.running()?SmartHunt.status():"Stopped · Start to show the overlay");
+        String summary=SmartHunt.summary();
+        live.setText(SmartHunt.running()?SmartHunt.status():summary.isEmpty()?"Stopped · Start to show the overlay":"Last run · "+summary);
         String message=PokemonDumpSettings.scanStatus();
         Hunt.Inventory bag=PokemonDumpSettings.inventory();
         boolean stale=PokemonDumpSettings.snapshotStale();
@@ -401,6 +417,15 @@ final class HuntDialog {
         if(value>0)field.setText(String.valueOf(value));
         group.addView(field,-1,-2);return field;
     }
+    private EditText option(LinearLayout group,String label,int value,int maximum){
+        EditText field=limit(group,label,value);
+        field.setHint(maximum==Integer.MAX_VALUE?"0 = any":"0 – "+maximum);
+        field.setEnabled(!lockedGoal);return field;
+    }
+    private int number(EditText field){
+        String value=field.getText().toString().trim();
+        return value.isEmpty()?0:Integer.parseInt(value);
+    }
     private int readLimit(EditText field){
         String text=field.getText().toString().trim();
         if(text.isEmpty())return 0;
@@ -424,11 +449,17 @@ final class HuntDialog {
         try{String text=dustMinutesInput==null?"":dustMinutesInput.getText().toString().trim();dustMinutes=text.isEmpty()?0:Integer.parseInt(text);}
         catch(NumberFormatException invalid){message("Stardust time limit must be a whole number.");return;}
         if(dustMinutes<0||dustMinutes>Hunt.MAX_DUST_MINUTES){message("Enter 0 to 10080 minutes.");return;}
+        HuntGoal runGoal;
+        try{
+            long now=android.os.SystemClock.elapsedRealtime();
+            runGoal=!automatic.isChecked()?new HuntGoal(now,0,0,0,0,0):lockedGoal?SmartHunt.goal():
+                new HuntGoal(now,number(radius),number(minutes),number(dustStop),number(formId),number(costumeId));
+        }catch(IllegalArgumentException invalid){message("Review run radius, duration, Stardust and variant IDs.");return;}
         feeds.setDustMinutes(dustMinutes);
         feeds.setHuntGoal(goal);feeds.setDustGoal(dustGoal);
         feeds.saveHuntTargets(targets,focus.isChecked(),excluded);
         feeds.hunt(mask);
-        SmartHunt.start(mask,automatic.isChecked(),mode,oneEach.isChecked()&&focus.isChecked()?species().count():0,checks,catches);
+        SmartHunt.start(mask,automatic.isChecked(),mode,oneEach.isChecked()&&focus.isChecked()?species().count():0,checks,catches,runGoal);
         dialog.dismiss();
     }
 

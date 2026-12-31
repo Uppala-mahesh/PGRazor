@@ -182,6 +182,26 @@ public final class SmartHuntTest {
         tick();request();
         SmartHunt.stop();
     }
+    static void goals(String local)throws Exception{
+        HuntGoal bounds=new HuntGoal(0,100,1,100,3,5);
+        check(bounds.contains(100)&&!bounds.contains(101)&&!bounds.contains(Double.NaN),"bounded area");
+        check(bounds.variant(3,5)&&!bounds.variant(null,5)&&!bounds.variant(3,4),"exact variant");
+        check(!bounds.expired(59999)&&bounds.expired(60000),"deadline boundary");
+        check(!bounds.observe(150000,1,200)&&!bounds.observe(2,2,Double.NaN),"stale or missing balance");
+        check(bounds.observe(5,5,500)&&!bounds.reached()&&!bounds.observe(6,6,400),"baseline and rollback");
+        check(bounds.observe(7,7,600)&&bounds.reached()&&bounds.priority(415)>bounds.priority(25),"measured gain");
+        runTravel(SmartHunt.Travel.TELEPORT);
+        SmartHunt.start(Control.nearbyHunt,true,SmartHunt.Travel.TELEPORT,0,0,0,new HuntGoal(SystemClock.now,100,1,0,0,0));
+        int jumps=Control.jumps;depart();check(jumps==Control.jumps,"outside user radius");
+        SystemClock.now+=60000;tick();check(!SmartHunt.running(),"timer stops automatically");
+        start(Hunt.SHINY,true);
+        SmartHunt.start(Control.nearbyHunt,true,SmartHunt.Travel.LOCAL,0,0,0,new HuntGoal(SystemClock.now,0,0,100,0,0));
+        snapshot(local);tick();check(SmartHunt.config()==null,"wait for baseline");
+        SessionStats.earned=400;tick();long req=request();
+        SmartHunt.publish(event(req,"shiny"));SessionStats.earned=500;
+        SmartHunt.publish(event(req,"caught"));tick();
+        check(!SmartHunt.running()&&SmartHunt.summary().contains("100/100 dust"),"goal ends before next catch");
+    }
     static void presets(){
         HuntPreset original=new HuntPreset("25,415","25",true,true,Hunt.ACTIVE|Hunt.SHINY|Hunt.PERFECT|Hunt.SKIP_SHUNDO,40,1);
         HuntPreset loaded=HuntPreset.decode(original.encode());
@@ -246,7 +266,7 @@ public final class SmartHuntTest {
         SmartHunt.publish(event(req,"shiny"));Control.ready=false;tick();Control.ready=true;
         snapshot(local.replace("88","89"));tick();
         check(!SmartHunt.automatic()&&SmartHunt.config()==null,"readiness loss during throw must not authorize another catch");
-        travel();kecleon();limits(local);retries();priority();presets();delayedStorage(local);
+        travel();kecleon();limits(local);retries();priority();presets();delayedStorage(local);goals(local);
         System.out.println("PASS Smart Hunt encounter selection, validation, confirmed catches, stop and recovery");
     }
 }
@@ -302,3 +322,8 @@ class EzDailies extends AutoRaid {}
 class AutoGym extends AutoRaid {}
 class AutoMax extends AutoRaid {}
 class StampRally extends AutoRaid {}
+
+class SessionStats {
+    static double earned=Double.NaN;
+    static boolean updateGoal(HuntGoal goal,long now){return goal.observe(now,now,earned);}
+}
