@@ -182,6 +182,26 @@ public final class SmartHuntTest {
         tick();request();
         SmartHunt.stop();
     }
+    static void traits(String local)throws Exception{
+        Control.engine.position(1,2);Control.nearby.clearProvider();
+        for(int i=0;i<4;i++){
+            start(0,true);
+            HuntGoal filter=new HuntGoal(SystemClock.now,0,0,0,0,0);
+            filter.mighty=filter.background=i<3;filter.adaptiveBerries=true;
+            SmartHunt.start(Control.nearbyHunt,true,SmartHunt.Travel.LOCAL,0,0,0,filter);
+            snapshot(local);tick();
+            String config=SmartHunt.config();
+            check(config.endsWith(i<3?"|0|1|0|1":"|0|1|0|0"),"background gate on initial request");
+            long req=Long.parseLong(config.split("[|]")[1]);
+            JSONObject result=event(req,"keep").put("iv",new org.json.JSONArray("[1,2,3]"));
+            if(i==1)result.put("background","true").put("mighty",true);
+            if(i==2)result.put("background",true).put("mighty",true);
+            SmartHunt.publish(result);
+            if(i<2)check(SmartHunt.config()==null,"missing or malformed evidence skips without spending");
+            else check(SmartHunt.config().endsWith(i==2?"|1|1|0|1|B=706,701":"|1|1|0|0|B=708,705"),"automatic berry priority");
+            SmartHunt.stop();
+        }
+    }
     static void goals(String local)throws Exception{
         HuntGoal medal=new HuntGoal(10,0,0,0,0,0);
         medal.collector(new int[]{30,500,2000,50000});
@@ -274,7 +294,7 @@ public final class SmartHuntTest {
         SmartHunt.publish(event(req,"shiny"));Control.ready=false;tick();Control.ready=true;
         snapshot(local.replace("88","89"));tick();
         check(!SmartHunt.automatic()&&SmartHunt.config()==null,"readiness loss during throw must not authorize another catch");
-        travel();kecleon();limits(local);retries();priority();presets();delayedStorage(local);goals(local);
+        travel();kecleon();limits(local);retries();priority();presets();delayedStorage(local);goals(local);traits(local);
         System.out.println("PASS Smart Hunt encounter selection, validation, confirmed catches, stop and recovery");
     }
 }

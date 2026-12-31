@@ -6,6 +6,14 @@ final class HuntGoal {
     static final long FRESH_MS=120000;
     final int radius,minutes,dust,form,costume;
     final long started;
+    boolean background,mighty,adaptiveBerries;
+    private static final String CANDY="|B=708,705",RARE="|B=706,701";
+    boolean acceptsTraits(Object scene,Object strong){
+        return (!background||Boolean.TRUE.equals(scene))&&(!mighty||Boolean.TRUE.equals(strong));
+    }
+    String berries(boolean rare){
+        return !adaptiveBerries?"":rare?RARE:CANDY;
+    }
     private long sample=-1;
     private double baseline=Double.NaN;
     private int gained;

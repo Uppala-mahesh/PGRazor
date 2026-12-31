@@ -34,7 +34,7 @@ final class HuntDialog {
         feeds.reloadTargets();
         new HuntDialog(activity,MapTheme.wrap(activity),feeds,new java.util.ArrayList<>()).show();
     }
-    private CheckBox automatic,collector;
+    private CheckBox automatic,collector,background,mighty,adaptiveBerries;
     private SmartHunt.Travel mode=SmartHunt.travel();
     private TextView live;
     private final String profile=AccountProfiles.currentId();
@@ -109,6 +109,10 @@ final class HuntDialog {
         collector.setChecked(current.collecting());collector.setEnabled(!lockedGoal);
         collector.setMinHeight(dp(48));advanced.addView(collector,-1,-2);
         advanced.addView(SettingsUi.caption(ui,"Uses the bundled medal thresholds and your lifetime catch counter. Stops at the target count, even if the game has not displayed a medal."));
+        background=runSwitch(advanced,"Only confirmed backgrounds",current.background);
+        mighty=runSwitch(advanced,"Only confirmed Mighty Pokémon",current.mighty);
+        adaptiveBerries=runSwitch(advanced,"Choose berries by encounter",current.adaptiveBerries);
+        advanced.addView(SettingsUi.caption(ui,"Shiny, perfect IV, background or Mighty: Golden Razz then Razz. Other encounters: Silver Pinap then Pinap. If both are empty, throw without a berry. These traits are checked after arrival."));
         radius=option(advanced,"Radius from start · metres",current.radius,HuntGoal.MAX_RADIUS);
         minutes=option(advanced,"Stop after minutes",current.minutes,Hunt.MAX_DUST_MINUTES);
         dustStop=option(advanced,"Stop after measured Stardust",current.dust,Hunt.MAX_DUST_GOAL);
@@ -392,7 +396,7 @@ final class HuntDialog {
             String block=SmartHunt.travelBlock();
             if(!block.isEmpty()){message(block);return;}
             if(mode==SmartHunt.Travel.WALK&&Control.engine.speedKmh<=0){message("Set a walking speed first.");return;}
-            if(!focus.isChecked()&&(mask&~(Hunt.ACTIVE|Hunt.ALERT|Hunt.LOADED|Hunt.SKIP_SHUNDO))==0){
+            if(!focus.isChecked()&&!background.isChecked()&&!mighty.isChecked()&&(mask&~(Hunt.ACTIVE|Hunt.ALERT|Hunt.LOADED|Hunt.SKIP_SHUNDO))==0){
                 message("Choose a species or matching rule before travelling.");return;
             }
         }
@@ -402,7 +406,7 @@ final class HuntDialog {
         int dustGoal=0;
         try{String text=dustInput==null?"":dustInput.getText().toString().trim();dustGoal=text.isEmpty()?0:Integer.parseInt(text);}
         catch(NumberFormatException invalid){message("Stardust goal must be a whole number.");return;}
-        if(automatic.isChecked()&&!focus.isChecked()&&(mask&~(Hunt.ACTIVE|Hunt.ALERT|Hunt.LOADED|Hunt.SKIP_SHUNDO))==0){
+        if(automatic.isChecked()&&!focus.isChecked()&&!background.isChecked()&&!mighty.isChecked()&&(mask&~(Hunt.ACTIVE|Hunt.ALERT|Hunt.LOADED|Hunt.SKIP_SHUNDO))==0){
             final int all=mask,catches=goal,dust=dustGoal;
             AlertDialog confirm=new AlertDialog.Builder(ui).setTitle("Catch all eligible local species?")
                 .setMessage("This can use berries and balls on every nearby Pokémon that passes your exclusions.")
@@ -420,6 +424,10 @@ final class HuntDialog {
         field.setHint("0 – "+HuntRun.MAX_CHECKS);
         if(value>0)field.setText(String.valueOf(value));
         group.addView(field,-1,-2);return field;
+    }
+    private CheckBox runSwitch(LinearLayout group,String label,boolean on){
+        CheckBox box=new CheckBox(ui);box.setText(label);box.setChecked(on);
+        box.setMinHeight(dp(48));box.setEnabled(!lockedGoal);group.addView(box,-1,-2);return box;
     }
     private EditText option(LinearLayout group,String label,int value,int maximum){
         EditText field=limit(group,label,value);
@@ -459,6 +467,10 @@ final class HuntDialog {
             runGoal=!automatic.isChecked()?new HuntGoal(now,0,0,0,0,0):lockedGoal?SmartHunt.goal():
                 new HuntGoal(now,number(radius),number(minutes),number(dustStop),number(formId),number(costumeId));
         }catch(IllegalArgumentException invalid){message("Review run radius, duration, Stardust and variant IDs.");return;}
+        if(automatic.isChecked()&&!lockedGoal){
+            runGoal.background=background.isChecked();runGoal.mighty=mighty.isChecked();
+            runGoal.adaptiveBerries=adaptiveBerries.isChecked();
+        }
         if(automatic.isChecked()&&!lockedGoal&&collector.isChecked()){
             try{
                 for(MedalCatalog.Medal medal:MedalCatalog.load(activity).medals){

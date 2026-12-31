@@ -56,7 +56,7 @@ final class SmartHunt {
     private static String profile,name,id;
     private static int mask;
     private static volatile boolean automatic;
-    private static boolean throwing,refreshStorage,verifiedShundo;
+    private static boolean throwing,refreshStorage,verifiedShundo,rare;
     private static final java.util.BitSet caughtShundos=new java.util.BitSet();
     private static long next,started,session,request=1L<<40;
     private static NearbyData.NativeRow target;
@@ -112,7 +112,7 @@ final class SmartHunt {
         resetTarget();mask=rules;automatic=auto;running=true;
         report(!auto?"Monitoring matches":travel==Travel.LOCAL?"Looking for local targets":"Checking feeds");
     }
-    private static void resetTarget(){target=null;throwing=verifiedShundo=false;next=0;}
+    private static void resetTarget(){target=null;throwing=verifiedShundo=rare=false;next=0;}
     static synchronized void stop(){
         if(running){
             lastProfile=profile;
@@ -360,7 +360,7 @@ final class SmartHunt {
         if(!throwing&&(!within(target)||!storageReady()||Cooldown.remaining()>0)){
             resetTarget();report("Conditions changed · checking again");return null;
         }
-        return "S1|"+request+"|"+id+"|"+(throwing?1:0)+"|1|0|0";
+        return "S1|"+request+"|"+id+"|"+(throwing?1:0)+"|1|0|"+(goal.background?1:0)+(throwing?goal.berries(rare):"");
     }
     static synchronized boolean publish(JSONObject event){
         if(target==null||event.optLong("request")!=request)return false;
@@ -372,11 +372,14 @@ final class SmartHunt {
                 run.checked();
                 JSONArray iv=event.optJSONArray("iv");
                 if(iv==null||iv.length()!=3||event.optBoolean("zorua")||event.optInt("species")!=target.speciesId
+                        ||!goal.acceptsTraits(event.opt("background"),event.opt("mighty"))
                         ||!Hunt.confirmed(mask,target.speciesId,"shiny".equals(phase),iv.optInt(0,-1),iv.optInt(1,-1),iv.optInt(2,-1),PokemonDumpSettings.inventory())
                         ||config()==null||!conflict().isEmpty()){
                     report("Skipped "+name);break;
                 }
-                verifiedShundo="shiny".equals(phase)&&iv.optInt(0)==15&&iv.optInt(1)==15&&iv.optInt(2)==15;
+                boolean perfect=iv.optInt(0)==15&&iv.optInt(1)==15&&iv.optInt(2)==15;
+                verifiedShundo="shiny".equals(phase)&&perfect;
+                rare=perfect||"shiny".equals(phase)||Boolean.TRUE.equals(event.opt("background"))||Boolean.TRUE.equals(event.opt("mighty"));
                 throwing=true;report("Catching "+name);return true;
             case "caught":
                 if(!throwing)return true;
