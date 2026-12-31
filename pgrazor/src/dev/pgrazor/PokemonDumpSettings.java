@@ -102,6 +102,16 @@ public final class PokemonDumpSettings {
         }
     }
 
+    /** Join an existing read for this profile. Never replace an export with a hunt scan. */
+    static boolean ensureScan(Context app){
+        synchronized(LOCK){
+            expireLocked(System.currentTimeMillis());
+            if(token!=0)return reading!=null&&owner.equals(AccountProfiles.currentId());
+            scan(app);
+            return reading!=null;
+        }
+    }
+
     static void scan(Context app){
         if(!Control.nearbyLive()){toast(app,"Return to the game map to read storage.");return;}
         synchronized(LOCK){

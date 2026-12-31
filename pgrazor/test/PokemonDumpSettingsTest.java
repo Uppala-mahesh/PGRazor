@@ -61,6 +61,12 @@ public final class PokemonDumpSettingsTest {
     }
 
     public static void main(String[] args) throws Exception {
+        clear();
+        expect(PokemonDumpSettings.ensureScan(APP), "hunt requests initial read");
+        long huntToken = armedToken();
+        expect(PokemonDumpSettings.ensureScan(APP) && armedToken() == huntToken, "hunt joins active read");
+        AccountProfiles.id = "B";
+        expect(!PokemonDumpSettings.ensureScan(APP), "different profile cannot join the read");
         scanCompletesWithoutFiles();
         scanRejectsOutOfOrderAndLateChunks();
         scanTimeoutClearsToken();
@@ -322,6 +328,8 @@ public final class PokemonDumpSettingsTest {
         PokemonDumpSettings.request(APP);
         drainToasts();
         expect(AndroidStubs.toasts.toString().contains("Exporting owned Pokemon"), "export start is announced");
+        long exportToken = armedToken();
+        expect(!PokemonDumpSettings.ensureScan(APP) && armedToken() == exportToken, "hunt waits for active export");
         long token = armedToken();
         String event = "{\"token\":" + token + ",\"phase\":\"done\",\"index\":0,\"count\":1,\"pokemon\":["
             + row(25, 100) + "],\"tags\":[{\"id\":\"1\",\"name\":\"PvP\",\"color\":\"BLUE\"}]}";

@@ -95,6 +95,9 @@ final class SmartHunt {
             tried.clear();caughtShundos.clear();previous=null;
             profile=AccountProfiles.currentId();
         }
+        if(auto&&Hunt.usesStorage(rules)&&(!running||!automatic||!Hunt.usesStorage(mask)||!storageReady())){
+            previous=PokemonDumpSettings.inventory();refreshStorage=true;
+        }
         resetTarget();mask=rules;automatic=auto;running=true;
         report(!auto?"Monitoring matches":travel==Travel.LOCAL?"Looking for local targets":"Checking feeds");
     }
@@ -270,8 +273,11 @@ final class SmartHunt {
         }
         NearbyController.View view=feeds.huntView(travel()!=Travel.LOCAL||!automatic||(mask&Hunt.ALERT)!=0);
         if(refreshStorage){
+            if((Hunt.usesStorage(mask)||collectionSize>0)&&previous==PokemonDumpSettings.inventory()
+                    &&!PokemonDumpSettings.ensureScan(activity)){
+                cancelLeg();report("Waiting for storage export");return;
+            }
             refreshStorage=false;
-            if((Hunt.usesStorage(mask)||collectionSize>0)&&previous==PokemonDumpSettings.inventory())PokemonDumpSettings.scan(activity);
         }
         if(target==null&&run.finished()){
             String result=run.progress();
@@ -284,7 +290,10 @@ final class SmartHunt {
             if(session!=view.session)interrupted("Map changed");
             return;
         }
-        if(!storageReady()){cancelLeg();report("Read storage to refresh matches");return;}
+        if(!storageReady()){
+            cancelLeg();String state=PokemonDumpSettings.scanStatus();
+            report(state.isEmpty()?"Read storage to refresh matches":state);return;
+        }
         Hunt.Inventory bag=PokemonDumpSettings.inventory();
         boolean stale=PokemonDumpSettings.snapshotStale();
         if(pursuing(feeds,now,System.currentTimeMillis()))return;

@@ -177,7 +177,9 @@ public final class SmartHuntTest {
         SmartHunt.start(Control.nearbyHunt,true);tick();
         check(SmartHunt.config()==null,"apply keeps confirmed Shundos");
         start(Hunt.SHINY|Hunt.PERFECT|Hunt.SKIP_SHUNDO,true);
-        snapshot(local);tick();request();
+        snapshot(local);tick();check(SmartHunt.config()==null,"new session waits for fresh storage");
+        PokemonDumpSettings.bag=new Hunt.Inventory();PokemonDumpSettings.bag.captured=12;
+        tick();request();
         SmartHunt.stop();
     }
     static void presets(){
@@ -222,10 +224,14 @@ public final class SmartHuntTest {
         SmartHunt.publish(event(req,"shiny"));check(SmartHunt.config().endsWith("|88|1|1|0|0"),"confirmed match throws");
         SmartHunt.publish(event(req,"caught"));SmartHunt.publish(event(req,"caught"));
         check(SmartHunt.status().contains("1 caught"),"one confirmed outcome");
-        start(Hunt.MISSING,true);snapshot(local);tick();check(SmartHunt.config()==null,"missing snapshot");
+        PokemonDumpSettings.exporting=true;
+        start(Hunt.MISSING,true);snapshot(local);tick();
+        check(SmartHunt.config()==null&&PokemonDumpSettings.scans==0,"export is not interrupted");
+        PokemonDumpSettings.exporting=false;tick();tick();
+        check(SmartHunt.config()==null&&PokemonDumpSettings.scans==1,"one initial read, no throw until complete");
         PokemonDumpSettings.bag=new Hunt.Inventory();PokemonDumpSettings.bag.captured=1;
         tick();req=request();SmartHunt.publish(event(req,"keep"));SmartHunt.publish(event(req,"caught"));
-        tick();tick();check(PokemonDumpSettings.scans==1&&SmartHunt.config()==null,"refresh once before reusing storage");
+        tick();tick();check(PokemonDumpSettings.scans==2&&SmartHunt.config()==null,"refresh once before reusing storage");
         start(0,true);snapshot(local);Cooldown.wait=5000;tick();check(SmartHunt.config()==null,"cooldown");
         Cooldown.wait=0;tick();req=request();AccountProfiles.id="other";
         check(SmartHunt.config()==null,"profile changed");tick();check(!SmartHunt.running(),"account stop");
@@ -281,7 +287,9 @@ class SniperAccess {static boolean signedIn(Object a){return true;}}
 class PokemonDumpSettings {
     static Hunt.Inventory inventory(){return bag;}
     static Hunt.Inventory bag;static int scans;
-    static void scan(Object a){scans++;}
+    static boolean exporting;
+    static boolean ensureScan(Object a){if(exporting)return false;scans++;return true;}
+    static String scanStatus(){return "Waiting for storage";}
     static boolean snapshotStale(){return false;}
 }
 class ShundoSniper {static boolean active(){return false;}}

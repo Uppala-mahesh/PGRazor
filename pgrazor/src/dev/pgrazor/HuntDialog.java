@@ -150,7 +150,7 @@ final class HuntDialog {
         Button intelligence=button("Collection intelligence");
         body.addView(intelligence,-1,-2);
         intelligence.setOnClickListener(v->{if(sameProfile())CollectionIntelligenceDialog.show(activity);});
-        note("Read storage for a local snapshot. No files are exported. Automatic catches refresh storage rules. Read again after manual changes. Storage rules wait for a current read; a Previous snapshot cannot confirm them.");
+        note("Read storage for a local snapshot. No files are exported. Automatic hunts with storage rules read storage before starting and after catches. Read again after manual changes. Storage rules wait for a current read; a Previous snapshot cannot confirm them.");
         rule(Hunt.MISSING,"Species absent from storage");
         rule(Hunt.MISSING_SHINY,"No shiny of this species in storage");
         rule(Hunt.SKIP_SHUNDO,"Skip species with a Shundo in storage");
@@ -159,7 +159,7 @@ final class HuntDialog {
         missing.setOnClickListener(v->{
             for(int flag:new int[]{Hunt.MISSING,Hunt.MISSING_SHINY,Hunt.UPGRADE,Hunt.ZERO})rules.get(flag).setChecked(false);
             for(int flag:new int[]{Hunt.SKIP_SHUNDO,Hunt.PERFECT,Hunt.SHINY})rules.get(flag).setChecked(true);
-            message("Shiny + perfect IVs selected. Review targets and read storage before starting.");
+            message("Shiny + perfect IVs selected. Review targets before starting.");
         });
         rule(Hunt.UPGRADE,"Better IVs than my best of this species");
         section("Match all selected conditions");
@@ -360,8 +360,8 @@ final class HuntDialog {
         if(focus.isChecked()&&targets.isEmpty()){message("Choose target species first.");return;}
         try{if(species().count()==0){message("All targets are excluded. Edit the species lists.");return;}}
         catch(IllegalArgumentException invalid){message("Review the target and exclusion lists.");return;}
-        if((mask&Hunt.STORAGE)!=0&&PokemonDumpSettings.inventory()==null){message("Read storage first.");return;}
-        if((mask&Hunt.STORAGE)!=0&&PokemonDumpSettings.snapshotStale()){message("Read storage again: the snapshot is previous.");return;}
+        if(!automatic.isChecked()&&(mask&Hunt.STORAGE)!=0&&PokemonDumpSettings.inventory()==null){message("Read storage first.");return;}
+        if(!automatic.isChecked()&&(mask&Hunt.STORAGE)!=0&&PokemonDumpSettings.snapshotStale()){message("Read storage again: the snapshot is previous.");return;}
         if(!Control.nearbyLive()){message("Return to the game map before starting.");return;}
         if(automatic.isChecked()){
             if(!SniperAccess.signedIn(activity)){message("Sign in first or uncheck automatic catching.");return;}
