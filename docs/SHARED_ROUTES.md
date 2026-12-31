@@ -7,8 +7,8 @@ In **PokéStop Tour → Stamp rallies**, search by a stop, city or reward. In Au
 Open **Auto-walk → Route modes** to choose where the walk comes from:
 
 - **In-game Routes** opens **Walk Routes** to start eligible in-game Routes automatically. Routes must load in the game first; the dialog reports when support or nearby Routes are unavailable.
-- **Community GPX routes** offers **Route library**, **Import GPX file** and saved GPX routes in this profile. Imported routes, saved drafts and saved route-library walks stay here; saved routes from before this update also appear here.
-- **My recorded walks** lists only walks saved from the walk recorder in this profile and offers **Record a walk**. Empty lists open the recorder directly, and an unreadable list explains the error while keeping **Record a walk** available. Exporting a recording creates an ordinary GPX file, which appears under Community GPX routes if imported again.
+- **Community GPX routes** offers **Route library** and saved GPX routes in this profile. Import GPX files from Auto-walk. Imported routes, saved drafts and saved route-library walks stay here; saved routes from before this update also appear here.
+- **My recorded walks** lists only walks saved from the walk recorder in this profile and offers **Record a walk**. The recording button remains available when the list is empty. Exporting a recording creates an ordinary GPX file, which appears under Community GPX routes if imported again.
 
 ## Choose part of a route
 

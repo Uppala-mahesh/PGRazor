@@ -2,9 +2,19 @@
 
 ## Unreleased
 
+### Fork phone test
+
+- **Smart Hunt** has its own entry under Automation. Nearby remains available separately. Read storage before using collection rules.
+- **My gym defenders** shows reported placement times and estimated coins on return. Cross-user requests depend on Live service support.
+- **Invert shown** flips the visible species selection. Use it to exclude a short list.
+- **Auto-Raid** can stop after a confirmed 100% IV catch. Latest run shows catch outcomes.
+- **Berries** includes optional Silver Pinap with Pinap fallback for Scatterbug and supported guaranteed encounters.
+- **Research** keeps the catch screen closed for automatic reward catches.
+- See the [phone checklist](docs/releases/phone-test.md) and [medal data sources](docs/MEDAL-RESEARCH.md).
+
 - Collection goals report save failures and keep the previous list when a write fails.
 
-- **Collection intelligence** opens from **Settings → Tools → Collection intelligence** or **Feeds → Nearby → Hunt**. Review the latest verified storage snapshot and search species or entries; save per-profile Kanto shiny, missing shundos, regional/alternate form, XXL species, costume variant or selected-species goals; and review compatible prefilters before Smart Hunt opens, without changing your saved hunt until you confirm there. **Platinum Medal Hunter** shows exact lifetime counters only where a readable session stat exists, labels storage-only counts as partial, and states explicitly when a medal's game field is not exposed; its bundled catalog comes from a community wiki page marked outdated. **Showcase Intelligence** lists current `inContest` entries and XXL/XXS storage candidates without predicting eligibility or inventing scores. **Smart Storage Analysis** reports read-only duplicate cleanup considerations, best IV and best shiny per species, rare combinations, costumes, backgrounds and family Candy balances; evolution candidates remain unavailable because this build has no verified evolution graph or Candy costs. Nothing here transfers, evolves, spends, uploads or exports, and a previous snapshot is labelled as previous.
+- **Collection intelligence** opens from **Settings → Tools → Collection intelligence** or **Automation → Smart Hunt**. Review the latest verified storage snapshot and search species or entries; save per-profile Kanto shiny, missing shundos, regional/alternate form, XXL species, costume variant or selected-species goals; and review compatible prefilters before Smart Hunt opens, without changing your saved hunt until you confirm there. **Platinum Medal Hunter** shows exact lifetime counters only where a readable session stat exists, labels storage-only counts as partial, and states explicitly when a medal's game field is not exposed; its bundled catalog comes from a community wiki page marked outdated. **Showcase Intelligence** lists current `inContest` entries and XXL/XXS storage candidates without predicting eligibility or inventing scores. **Smart Storage Analysis** reports read-only duplicate cleanup considerations, best IV and best shiny per species, rare combinations, costumes, backgrounds and family Candy balances; evolution candidates remain unavailable because this build has no verified evolution graph or Candy costs. Nothing here transfers, evolves, spends, uploads or exports, and a previous snapshot is labelled as previous.
 
 - **Auto-walk → Route modes** separates **In-game Routes**, **Community GPX routes** and **My recorded walks** in the route picker. Recorded walks saved from the recorder stay under My recorded walks; an empty or unreadable recorded list explains the state and still offers the recorder, while community routes keep Route library and Import GPX available.
 
@@ -18,11 +28,11 @@
 
 - **Stamp rallies and Route library** now update shared GPX routes independently of GO Dex. Search for a stop by name, pick a subset across searches and preview the stops in file order. Maintainers can [publish a new library](docs/SHARED_ROUTES.md) without rebuilding the app.
 
-- **Auto-walk → Round trip** plans a single walk through nearby stops within a time estimate, including the walk back. Preview checks the selected speed and starting location before you leave. The return leg can be resumed during the same session.
+- **Auto-walk → Preview a timed round trip** plans a single walk through nearby stops within a time estimate, including the walk back. Preview checks the selected speed and starting location before you leave. The return leg can be resumed during the same session.
 
-- **World Map → Detour** adds one-time visits to an active walk and rejoins the next original stop. **Manage walk** can shorten, reorder or remove visits and stop a loop after the current lap. The route library and draft stay unchanged.
+- **World Map → Walk → Add detour** adds one-time visits to an active walk and rejoins the next original stop. **Manage walk** can shorten, reorder or remove visits and stop a loop after the current lap. The route library and draft stay unchanged.
 
-- **Auto-walk → Preview** compares walking orders for loaded nearby stops and gyms. Planning runs off the UI thread. Start now uses the available stops when fewer than requested are loaded, and checks for changed locations before walking.
+- **World Map → Stops → Compare order** previews alternative walking orders for a draft.
 
 - **Live walk progress** shows the next stop, distance and estimated time left in the movable status overlay and World Map. Loop walks count a lap on returning to the first stop. **Next stop** centers the map without changing your walk.
 
@@ -50,8 +60,8 @@
 - Backups now include both S2 map layers. On Root, exports write a temporary file before replacing the previous backup.
 
 - The World Map route builder saves a draft for each profile. Reopen the builder to review the route and loop setting. Walking begins only when requested.
-- Tap **Nearest next** to compare route previews, distances and estimated walking times. The shortest order found is selected. You can also join a loop closer to you while keeping its sequence. Repeated GPX stops are kept.
-- Use **Stops** to move, remove, reverse or fit stops on the map. Undo restores previous edits, including a cleared draft, while the map stays open.
+- Tap **Stops → Compare order** to compare route previews, distances and estimated walking times. The shortest order found is selected. You can also join a loop closer to you while keeping its sequence. Repeated GPX stops are kept.
+- Use **Stops** to move, remove, reverse the order or show a stop on the map. Undo restores previous edits, including a cleared draft, while the map stays open.
 
 - World Map search now shows nearby Favorites as you type and reads coordinates from map links offline. Tap Search to look up a place online.
 - Return to the previous map view, clear a pin or recenter on your location without copying coordinates.
@@ -65,24 +75,30 @@
 - Open **Running now** in Settings to see active tasks and their progress. The Automation panel also has a **Running only** filter.
 - Going back from a Settings search result keeps the query and your place in the list.
 - Fixed restoring menu backups containing Mini window. The draggable automation status now stays inside the visible screen when its size changes.
+
+### Improvements & fixes
+
+- **Walking speed** now has a slider and manual entry. Adjust your speed mid-walk or set it to zero to pause without losing your route.
+- **Auto-walk** plans nearby loops from the first lap, including the return to the first stop, to reduce backtracking.
+- **Buddy Emotion Engine** counts the second treat heart in each pair while your buddy is excited.
+
+## v0.3.34
+
+[Full release notes](docs/releases/v0.3.34.md)
+
 ### New features
 
-- **Export owned Pokémon** includes the current Candy and Candy XL balances for each Pokémon’s family in `pokemon-dump.json`.
-- **iPlateau** joins Feeds with its World map and Hundo Monitor. Sign in with Discord to use the monitor’s 100% IV sightings in Shiny Sniper.
-- **Acrylic UI** adds optional translucent menus and dialogs in both themes. Quick Access can also show icons only. Thanks to @Archit-barge for [#118](https://github.com/jpitty03/PGRazor/pull/118).
-- **Keep Max Battle Pokémon** protects Max Battle catches and Pokémon with an unknown catch origin from auto-transfer. Turn it on under Pokémon & Transfer → Always keep. Thanks to @luisleineweber for [#140](https://github.com/jpitty03/PGRazor/pull/140).
-- **Auto Rocket** lets you choose which Shadow Pokémon to catch. It skips unwanted leads and checks the reward before using a berry or throwing a ball. Thanks to @yijian0905 for [#120](https://github.com/jpitty03/PGRazor/pull/120).
-- **Map and Nearby** show possible Shadow Pokémon catches at Rocket stops with icons and names. A ✨ marks Pokémon that can be shiny, and the date shows when the lineup was last retrieved. Thanks to @luisleineweber for [#144](https://github.com/jpitty03/PGRazor/pull/144).
-- **Invert shown** in the species pickers swaps ticked and unticked Pokémon in the list, so you can tick the few you don't want and invert. Autopilot's **Catch only** list now holds every species.
+- **Daily Incense** and **EZ Button Dailies** follow nearby Routes by default and finish the last Route after incense expires. Pick a compass heading for gaps or turn off **Walk nearby Routes** to use it the whole time.
+- **Shiny Sniper** lets you choose up to three berries in priority order for matching catches. Put Pinap first for extra Candy.
+- **Session stats** tracks your time and gains since opening the app. Reset the session without changing your hourly, daily or weekly totals.
+- **EZ Button Dailies** lets you choose how many Team Leader battles to run per account. The default is one.
+- **Background battles** are optional for buddy hearts in Dailies and the Buddy Emotion Engine. Dailies also offers fast background training.
+- **Accounts** lets you update each imported PTC password or sign in through your browser.
+- **Export owned Pokémon** lets you choose a folder and keeps earlier exports.
 
-- **Smart Hunt** compares Nearby feed sightings with your Pokémon storage. Tap **Read storage** to snapshot your collection, then **View collection** to review owned species, counts, best IV, known traits and saved targets missing from storage. Hunt goals and storage results stay per profile.
-- **My gym defenders** shows time in each gym, estimated coins on return and time to the next coin. Share battle requests with cancellation codes, and plan visits from pasted gym lists in Auto Gym. **Walk Routes** records completed runs and lets you confirm daily cells.
-- **Nearby** adds private encounter history, route performance summaries, and saved Hunt goals. **PokéStop Tour** can import stops from a Discord GPX attachment.
-- **Quick Menu** switches between Grid and List without changing shortcut order; **Edit** hides or reorders shortcuts directly from the menu. Settings backups let you review changes before restoring.
 ### Improvements & fixes
 
 - **Buddy Emotion Engine** can top up your buddy when two hunger bars are empty and a treat heart is available.
-- **Golden Razzberries** if Discord name is Lost Armadilo, Golden Razzberries will be automatically transferred.
 - Buddy care checks feeding progress after a restart and shows the feeding timer separately from mood maintenance.
 - Autopilot can catch and spin while Shiny Sniper walks. Teleporting still pauses it.
 - Daily Incense requests a Route resume after a Galarian bird encounter.
@@ -92,10 +108,6 @@
 - Skip cutscenes can bring stalled reward screens back for manual dismissal.
 - PTC sign-in submits once per dialog and pauses on recognized errors.
 - Background training shows awarded Stardust and items.
-- **EZ Button Dailies** and the **Buddy Emotion Engine** now display awarded Stardust and items when a background training battle grants the daily reward.
-- **EZ Button Dailies** buddy cycling now reports unconfirmed heart categories separately instead of counting them as done, and **Settings backups** save and restore the new background battle options.
-- **Auto-catch research encounters** keeps the catch screen closed while catching research rewards in the background.
-- **Field research** encounters use Autopilot's standard ball, throw rating and curveball setting again instead of always throwing Excellent curveballs with Poké Balls.
 
 ## v0.3.33
 
@@ -140,13 +152,10 @@
 - **Shiny Sniper** adds **Only spawns with an encounter ID**. Turn it on to skip targets that need a map search.
 - **iPlateau** joins Feeds with its World map and Hundo Monitor. Sign in with Discord to use the monitor’s 100% IV sightings in Shiny Sniper.
 - **Acrylic UI** adds optional translucent menus and dialogs in both themes. Quick Access can also show icons only.
-- **Pinap feeding for guaranteed catches** is off by default under **Settings → Berries**, and works with **Catch berries & overlay**. Legendary, mythical and Ultra Beast rewards from research tasks are fed Silver Pinap first, then Pinap, regardless of your berry priority — they never flee. Shiny legendary, mythical and Ultra Beast raid bosses get the same treatment, since they are caught 100% of the time. If both run out, it throws without a berry. It can be turned on independently of Scatterbug Pinap feeding and Raid premium catch. Thanks to @lostarmadilo.
-- **Scatterbug Pinap feeding** is off by default under **Settings → Berries**, and works with **Catch berries & overlay**. Every Scatterbug is fed Silver Pinap first, then Pinap, regardless of your berry priority. Scatterbug has 12 regional forms and completing all of them takes 2250 candies, so getting as many candies as possible from each catch matters. If both run out, it throws without a berry. Thanks to @lostarmadilo.
 - **Keep Max Battle Pokémon** protects Max Battle catches. Turn it on under Pokémon & Transfer → Always keep.
 - **Keep hatched Pokémon** protects new hatches from Auto Transfer and Evolve Before Transfer. Turn it on under Pokémon & Transfer → Always keep.
 - **Auto Rocket** lets you choose which Shadow Pokémon to catch. It skips unwanted leads and checks the reward before using a berry or throwing a ball.
 - **Map and Nearby** show possible Shadow Pokémon catches at Rocket stops with icons and names.
-- **Auto-Raid** can stop after catching a 100% IV boss. **Latest run** lists the bosses it caught, and those that got away, with their IVs.
 
 ### Improvements & fixes
 
@@ -183,10 +192,6 @@
 - Thanks to [@yijian0905](https://github.com/yijian0905) for the Auto Rocket catch selection ([#120](https://github.com/jpitty03/PGRazor/pull/120)).
 - Thanks to [@7sarus](https://github.com/7sarus) for the Autopilot hold-to-cycle modes ([#44](https://github.com/jpitty03/PGRazor/pull/44)).
 - Thanks to [@HarryHicks](https://github.com/HarryHicks) for the security policy ([#127](https://github.com/jpitty03/PGRazor/pull/127)).
-
-- Smart Hunt goals and storage results stay scoped to the active profile. Collection rules wait for a refreshed snapshot after storage changes.
-- Restore destination actions for map results and release direction lock for walk previews. Handle date-line grid coverage and map links with separate pins and camera centers.
-- Use current location for Favorites, prevent repeated defender observations from counting twice and restrict route counters to in-session measurements.
 
 ## v0.3.30
 
@@ -313,10 +318,6 @@
 
 - Thanks to [@dhanush-c-c](https://github.com/dhanush-c-c) for smoother dialogs ([#50](https://github.com/jpitty03/PGRazor/pull/50)).
 - Thanks to [@Uppala-mahesh](https://github.com/Uppala-mahesh) for the Gym list ([#78](https://github.com/jpitty03/PGRazor/pull/78)).
-- Live map sharing starts off, including after upgrades. Turn it on to share your activity.
-- Nearby keeps the Hunt preset when you close the panel. End hunt clears it. Missing despawn times stay unknown.
-- Completed routes and confirmed encounters save as they arrive. Removing a profile also removes its history, gym data and feed preferences.
-- Auto Max stops if leaving a Power Spot takes too long.
 
 ## v0.3.25
 

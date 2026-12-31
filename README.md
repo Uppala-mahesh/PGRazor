@@ -10,7 +10,7 @@ The settings panel is grouped into Play, Automation and App cards, with an insta
 
 ## Fork phone test
 
-See the [phone test checklist](docs/releases/v0.3.25-phone.1.md). In **Feeds → Nearby → Hunt**, saved goals keep their original start time when Nearby reopens. Use **Read storage** after changing accounts or when the collection is marked stale. Collection filters wait for a current snapshot.
+See the [phone test checklist](docs/releases/phone-test.md). In **Automation → Smart Hunt**, saved goals keep their original start time when Nearby reopens. Use **Read storage** after changing accounts or when the collection is marked stale. Collection filters wait for a current snapshot.
 
 ## Features and guides
 
@@ -62,9 +62,9 @@ In Automation → Auto Gym, enable **Team slots only** to teleport to the neares
 
 Open Automation → My gym defenders for placement timers, estimated coins and shared battle requests. Auto Gym → Gym list accepts pasted coordinates and shows the distance and estimated cooldown before you walk or teleport. Turn off the distance limit to include gyms outside your area. Backups include saved gym coordinates, but leave out the eight-hour reminder.
 
-**Unreleased:** **Smart Hunt** compares Nearby sights with your storage. Open **Feeds → Nearby → Hunt**, tap **Read storage** to snapshot your Pokémon storage, and **View collection** to review owned species, counts, best IV, known traits and saved targets missing from storage. Goals and results stay per profile.
+**Unreleased:** **Smart Hunt** compares Nearby sights with your storage. Open **Automation → Smart Hunt**, tap **Read storage** to snapshot your Pokémon storage, and **View collection** to review owned species, counts, best IV, known traits and saved targets missing from storage. Goals and results stay per profile.
 
-**Unreleased:** **Collection intelligence** is available from **Settings → Tools → Collection intelligence** and **Feeds → Nearby → Hunt**. It adds a compact, read-only collection hub with species search, saved goals, Platinum Medal Hunter, Showcase Intelligence and Smart Storage Analysis. Saved goals can propose Smart Hunt prefilters for review; regional forms and XXL goals stay unsupported by Smart Hunt rather than guessing rules. Medal progress is shown only from readable counters, with storage-only counts labelled partial and missing game fields stated explicitly. Showcase listings never predict eligibility, and evolution candidates stay unavailable until verified evolution costs exist. Nothing on these screens transfers, evolves, spends, uploads or exports; snapshots are labelled previous when stale and goals stay per profile.
+**Unreleased:** **Collection intelligence** is available from **Settings → Tools → Collection intelligence** and **Automation → Smart Hunt**. It adds a compact, read-only collection hub with species search, saved goals, Platinum Medal Hunter, Showcase Intelligence and Smart Storage Analysis. Saved goals can propose Smart Hunt prefilters for review; regional forms and XXL goals stay unsupported by Smart Hunt rather than guessing rules. Medal progress is shown only from readable counters, with storage-only counts labelled partial and missing game fields stated explicitly. Showcase listings never predict eligibility, and evolution candidates stay unavailable until verified evolution costs exist. Nothing on these screens transfers, evolves, spends, uploads or exports; snapshots are labelled previous when stale and goals stay per profile.
 
 **Unreleased:** **My gym defenders** — Open **Automation → My gym defenders** for placement timers, estimated coins on return and battle requests. **PokéStop Tour** can import stops from a Discord GPX attachment.
 
