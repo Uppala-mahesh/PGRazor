@@ -263,6 +263,9 @@ public final class PogoFeedData {
         /** True only when a real future expiry was known and has now passed. */
         public boolean expired(long now) { return expiresAt > 0 && expiresAt <= now; }
 
+        /** Pokémon lacking an authoritative expiry are informational only. */
+        public boolean hasUnknownPokemonExpiry() { return kind == Kind.POKEMON && expiresAt <= 0; }
+
         /** Human-readable one-line detail, folding in the live countdown when an expiry is known. */
         public String subtitle(long now) {
             StringBuilder sb = new StringBuilder();
@@ -272,6 +275,9 @@ public final class PogoFeedData {
                 if (sb.length() > 0) sb.append(" · ");
                 if (remaining <= 0) sb.append(kind == Kind.POKEMON ? "despawned" : "ended");
                 else sb.append(kind == Kind.POKEMON ? "despawns in " : "ends in ").append(duration(remaining));
+            } else if (hasUnknownPokemonExpiry()) {
+                if (sb.length() > 0) sb.append(" · ");
+                sb.append("expiry unknown · refresh required");
             }
             return sb.toString();
         }

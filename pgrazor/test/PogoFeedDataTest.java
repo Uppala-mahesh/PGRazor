@@ -34,7 +34,7 @@ public final class PogoFeedDataTest {
         int stops=0,gyms=0,raids=0,spawns=0;
         for(PogoFeedData.Entry e:snapshot.entries) {
             check(!e.id.contains("expired")&&!e.id.contains("bad-coordinate"),"Drop expired or invalid-coordinate spawns");
-            if(e.kind==PogoFeedData.Kind.STOP)stops++;
+            if(e.kind==PogoFeedData.Kind.STOP){stops++;check(!e.hasUnknownPokemonExpiry(),"Permanent non-Pokémon rows retain their semantics");}
             if(e.kind==PogoFeedData.Kind.GYM){gyms++;check(e.team==1,"Gym retains team id");}
             if(e.kind==PogoFeedData.Kind.RAID){raids++;
                 if(e.id.contains("egg-raid")){check(e.team==3 && e.raidHatchAt==now+30000 && !e.raidBossLive,"Egg keeps hatch timestamp and never confirms predicted boss");}
@@ -42,8 +42,12 @@ public final class PogoFeedDataTest {
             }
             if(e.kind==PogoFeedData.Kind.POKEMON){
                 spawns++;
-                if(e.dexId==6){check(e.id.contains("18446744073709551615"),"Preserve unsigned encounter ID precision");check(e.iv==100&&e.cp==2345&&e.level==30,"Keep known stats");check(!e.expired(now)&&e.expired(now+60001),"Expiry milliseconds");}
-                if(e.dexId==2)check(e.expiresAt==0&&!e.hasStats&&e.iv<0,"Unknown IV must not become a zero-IV claim");
+                if(e.dexId==6){check(e.id.contains("18446744073709551615"),"Preserve unsigned encounter ID precision");check(e.iv==100&&e.cp==2345&&e.level==30,"Keep known stats");check(!e.expired(now)&&e.expired(now+60001),"Expiry milliseconds");check(!e.hasUnknownPokemonExpiry(),"Known expiry remains usable");}
+                if(e.dexId==2){
+                    check(e.expiresAt==0&&!e.hasStats&&e.iv<0,"Unknown IV must not become a zero-IV claim");
+                    check(e.hasUnknownPokemonExpiry() && !e.expired(now),"Unknown expiry remains distinct from elapsed expiry");
+                    check(e.subtitle(now).contains("expiry unknown · refresh required"),"Unknown timer explicitly labelled");
+                }
             }
         }
         check(stops==2,"CHECKPOINT and POKESTOP both render as stops");

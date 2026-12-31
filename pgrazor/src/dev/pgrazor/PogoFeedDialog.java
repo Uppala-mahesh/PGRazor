@@ -180,6 +180,7 @@ public final class PogoFeedDialog {
             refreshSeconds = REFRESH_INTERVALS_SEC[refreshIntervalIndex] > 0 ? REFRESH_INTERVALS_SEC[refreshIntervalIndex] : DEFAULT_REFRESH_SECONDS;
             filters = loadFilters();
             loadStore();
+            discardUnknownPokemonRows();
             entries = listFor(mode);
             // The session constructor must not touch the keystore on the main thread; token use is
             // confined to login()/fetch() which run on the network worker.
@@ -646,6 +647,7 @@ public final class PogoFeedDialog {
             if (next == null || next == mode) return;
             mode = next; prefs.edit().putString("feedMode", next.name()).apply();
             generation++;
+            discardUnknownPokemonRows();
             entries = listFor(mode);
             lastError = null;
             note = mode == PogoFeedModes.Mode.POKEMON ? "" : PogoFeedModes.summary(mode, PogoFeedModes.load(prefs, mode));
@@ -793,7 +795,7 @@ public final class PogoFeedDialog {
             if (km > MAX_RADIUS_KM) km = 0;
             if (km == radiusKm) { highlightAll(); return; }
             radiusKm = km; prefs.edit().putFloat("radiusKm", (float) km).apply();
-            generation++; highlightAll(); updateRows();
+            generation++; discardUnknownPokemonRows(); highlightAll(); updateRows();
             toast(km > 0 ? "Radius: " + formatKm(km) + " km" : "Radius: Global");
             // The radius only changes what the next searches look for; the list is kept.
             rebuildVisible(); adapter.notifyDataSetChanged();
@@ -822,6 +824,7 @@ public final class PogoFeedDialog {
             // New search criteria do NOT clear the list: found Pokémon stay until their despawn hits 0.
             saveFilters(); updateRows();
             generation++;
+            discardUnknownPokemonRows();
             rebuildVisible(); adapter.notifyDataSetChanged();
             requestFetch();
             return true;
@@ -854,6 +857,7 @@ public final class PogoFeedDialog {
                 PogoFeedModes.save(prefs, m, edited);
                 if (mode != m) return;
                 generation++;
+                discardUnknownPokemonRows();
                 note = PogoFeedModes.summary(m, edited); updateRows();
                 updateStatus();
                 requestFetch();
@@ -925,6 +929,9 @@ public final class PogoFeedDialog {
             if (closed || showingLogin || fetchInFlight) return;
             long nowE = SystemClock.elapsedRealtime();
             if (nowE < backoffUntilElapsed) { updateStatus(); return; }
+            if (mode == PogoFeedModes.Mode.POKEMON && discardUnknownPokemonRows()) {
+                rebuildVisible(); adapter.notifyDataSetChanged();
+            }
             fetchInFlight = true;
             lastFetchStartedElapsed = nowE;
             final int g = generation;
@@ -1031,11 +1038,12 @@ public final class PogoFeedDialog {
             final List<PogoFeedData.Entry> store = STORE; // Pokémon rows, even if another mode is showing
             if (snap != null && snap.entries != null) {
                 // Unknown timers belong only to the current search, never to a later session.
-                store.removeIf(e -> e==null || e.expired(now) || (e.expiresAt==0 && first));
+                if (first) discardUnknownPokemonRows();
+                store.removeIf(e -> e==null || e.expired(now));
                 HashMap<String, Integer> index = new HashMap<>();
                 for (int i = 0; i < store.size(); i++) index.put(store.get(i).id, i);
                 for (PogoFeedData.Entry in : snap.entries) {
-                    if (in == null || in.expired(now)) continue;
+                    if (in == null || in.expired(now) || (stale && in.hasUnknownPokemonExpiry())) continue;
                     Integer at = index.get(in.id);
                     if (at == null) { index.put(in.id, store.size()); store.add(in); NEW_IDS.add(in.id); added++; continue; }
                     PogoFeedData.Entry old = store.get(at);
@@ -1059,6 +1067,18 @@ public final class PogoFeedDialog {
             lastUpdated = snap != null && snap.fetchedAt > 0 ? snap.fetchedAt : now;
             lastError = null;
             rebuildVisible(); adapter.notifyDataSetChanged(); updateStatus();
+        }
+
+        /** Unknown-timer Pokémon must never survive a search or dialog boundary. */
+        private boolean discardUnknownPokemonRows() {
+            boolean removed = false;
+            for (java.util.Iterator<PogoFeedData.Entry> it = STORE.iterator(); it.hasNext(); ) {
+                PogoFeedData.Entry e = it.next();
+                if (e != null && e.hasUnknownPokemonExpiry()) {
+                    NEW_IDS.remove(e.id); it.remove(); removed = true;
+                }
+            }
+            return removed;
         }
 
         /** Drops rows whose despawn countdown reached 0. */
@@ -1100,6 +1120,9 @@ public final class PogoFeedDialog {
             fetchInFlight = false;
             if (closed) return;
             if (status == 429) backoffUntilElapsed = SystemClock.elapsedRealtime() + Math.max(retryAfterMs, MIN_BACKOFF_MS);
+            if (discardUnknownPokemonRows() && entries == STORE) {
+                rebuildVisible(); adapter.notifyDataSetChanged();
+            }
             if (g != generation) { requestFetch(); return; }
             if (status == 401) {
                 // The client already cleared the stale JWT; send the user back to sign in.
@@ -1256,7 +1279,7 @@ public final class PogoFeedDialog {
                 StringBuilder line = new StringBuilder();
                 if (sub != null && !sub.isEmpty()) line.append(sub);
                 if (d != null && Double.isFinite(d)) { if (line.length() > 0) line.append("  ·  "); line.append(formatDistance(d)); }
-                else if (!e.hasCoords()) { if (line.length() > 0) line.append("  ·  "); line.append("🔒 tap to get coords"); }
+                else if (!e.hasCoords() && !e.hasUnknownPokemonExpiry()) { if (line.length() > 0) line.append("  ·  "); line.append("🔒 tap to get coords"); }
                 holder.subtitle.setText(line.toString());
                 return holder.view;
             }
@@ -1357,8 +1380,19 @@ public final class PogoFeedDialog {
 
         // ------------------------------------------------------------------ detail + actions
 
+        /** Fail closed for a Pokémon whose lifetime is unknown or whose captured row was replaced. */
+        private boolean canUsePokemonResult(PogoFeedData.Entry e) {
+            if (e.kind != PogoFeedData.Kind.POKEMON) return true;
+            if (closed || showingLogin) return false;
+            if (e.hasUnknownPokemonExpiry() || e.expired(System.currentTimeMillis()) || !entries.contains(e)) {
+                toast("Result is no longer verified. Refresh and select it again.");
+                return false;
+            }
+            return true;
+        }
+
         private void openDetails(PogoFeedData.Entry e) {
-            if (closed) return;
+            if (closed || !canUsePokemonResult(e)) return;
             long now = System.currentTimeMillis();
             if (e.expired(now)) { toast("That result just expired."); rebuildVisible(); adapter.notifyDataSetChanged(); return; }
             LinearLayout body = new LinearLayout(ui);
@@ -1387,10 +1421,11 @@ public final class PogoFeedDialog {
                 map.setOnClickListener(v -> openMap(e, detail));
                 walk.setOnClickListener(v -> applyMove(e, false, detail));
                 teleport.setOnClickListener(v -> {
-                    if(closed)return;
+                    if(closed || !canUsePokemonResult(e))return;
                     if(e.expired(System.currentTimeMillis())){toast("That result just expired.");return;}
                     if(!CooldownState.valid(e.lat,e.lon)){toast("That result has no valid location.");return;}
                     AlertDialog confirmation=TeleportDialog.confirm(activity,e.lat,e.lon,(lat,lon)->{
+                        if (!canUsePokemonResult(e)) return false;
                         applyMove(e,true,detail);return true;
                     });
                     if(confirmation!=null&&!children.contains(confirmation))children.add(confirmation);
@@ -1414,6 +1449,7 @@ public final class PogoFeedDialog {
             detail.setOnShowListener(d -> {
                 Theme.style(body); Theme.buttons(body); Theme.chrome(detail);
                 get.setOnClickListener(v -> {
+                    if (!canUsePokemonResult(e)) return;
                     get.setEnabled(false); get.setText("Getting coords…");
                     final String id = e.id.startsWith("shiny:") ? e.id.substring(6) : e.id.startsWith("pokemon:") ? e.id.substring(8) : e.id;
                     net.execute(() -> {
@@ -1424,6 +1460,7 @@ public final class PogoFeedDialog {
                         final double[] got = ll; final String error = err;
                         main.post(() -> {
                             if (closed) return;
+                            if (!canUsePokemonResult(e)) { detail.dismiss(); return; }
                             if (got == null) {
                                 toast(error);
                                 if (detail.isShowing()) { get.setEnabled(true); get.setText("Get coords"); }
@@ -1444,7 +1481,7 @@ public final class PogoFeedDialog {
 
         /** Walk/Teleport only after a fresh validity, readiness and foreground check. */
         private void applyMove(PogoFeedData.Entry e, boolean teleport, AlertDialog detail) {
-            if (closed) return;
+            if (closed || !canUsePokemonResult(e)) return;
             long now = System.currentTimeMillis();
             if (e.expired(now)) { toast("That result just expired."); detail.dismiss(); rebuildVisible(); adapter.notifyDataSetChanged(); return; }
             if (!Control.canEnable()) { toast("Location adapter is not ready."); return; }
@@ -1459,13 +1496,14 @@ public final class PogoFeedDialog {
         }
 
         private void openMap(PogoFeedData.Entry e, AlertDialog detail) {
+            if (closed || !canUsePokemonResult(e)) return;
             if (!Double.isFinite(e.lat) || !Double.isFinite(e.lon)) { toast("That result has no valid location."); return; }
             try {
                 // Centred on the selected result, with both Teleport and Walk callbacks. We never push
                 // this live data into Control.mapPoiSnapshot; the map loads its own game POIs.
                 AlertDialog map = WorldMapDialog.show(activity, e.lat, e.lon,
-                    (lat, lon) -> { if (!Control.canEnable()) { toast("Location adapter is not ready."); return false; } Control.teleport(lat, lon); return true; },
-                    (lat, lon) -> { if (!Control.canEnable()) { toast("Location adapter is not ready."); return false; } Control.walkTo(lat, lon); return true; });
+                    (lat, lon) -> { if (!canUsePokemonResult(e)) return false; if (!Control.canEnable()) { toast("Location adapter is not ready."); return false; } Control.teleport(lat, lon); return true; },
+                    (lat, lon) -> { if (!canUsePokemonResult(e)) return false; if (!Control.canEnable()) { toast("Location adapter is not ready."); return false; } Control.walkTo(lat, lon); return true; });
                 if (map != null) children.add(map); // dismissed with this dialog on close()
             } catch (RuntimeException ex) {
                 toast("Couldn't open the map for that result.");
@@ -1544,6 +1582,7 @@ public final class PogoFeedDialog {
             if (closed) return;
             closed = true;
             generation++;
+            discardUnknownPokemonRows();
             main.removeCallbacksAndMessages(null);
             for (AlertDialog d : new ArrayList<>(children)) { try { d.dismiss(); } catch (RuntimeException ignored) {} }
             children.clear();
