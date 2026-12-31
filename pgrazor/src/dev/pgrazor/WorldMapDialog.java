@@ -286,6 +286,7 @@ public final class WorldMapDialog {
         dialog.setOnShowListener(d -> {
             Theme.edgeToEdge(dialog, chrome); Theme.chrome(dialog);
             if(routes!=null){
+                routes.ordinary=session!=null&&guide==null&&preview==null;
                 routes.plan=plan;
                 routes.attach(dialog,previous,preview,guide);
                 if(title!=null)map.select(guideLat,guideLon,title);
@@ -308,7 +309,20 @@ public final class WorldMapDialog {
             });
         });
         if (walk != null) chrome.walk.setOnClickListener(v -> {
-            if (walk.onDestination(map.latitude, map.longitude)) dialog.dismiss();
+            if(routes!=null&&Control.engine.routeProgress().userWalk){
+                MotionEngine.Detour pin=new MotionEngine.Detour(map.latitude,map.longitude,map.placeName);
+                AlertDialog options=Theme.builder(ui).setTitle("Walk to this pin?")
+                    .setMessage("A detour rejoins your current route after this stop.")
+                    .setNegativeButton("Cancel",null)
+                    .setNeutralButton("Add detour",(d,w)->{
+                        AlertDialog edit=WalkEditDialog.show(ui,pin,routes::refresh);
+                        if(edit!=null)routes.dialogs.add(edit);
+                    })
+                    .setPositiveButton("Replace walk",(d,w)->{
+                        if(!routes.closed&&walk.onDestination(pin.lat,pin.lon))dialog.dismiss();
+                    }).create();
+                routes.dialogs.add(options);options.show();Theme.chrome(options);
+            }else if (walk.onDestination(map.latitude, map.longitude)) dialog.dismiss();
         });
         dialog.show();
         if(previous!=null){
@@ -378,8 +392,13 @@ public final class WorldMapDialog {
                 editing=true;
                 apply(guide);
                 map.select(draft.get(0).lat,draft.get(0).lon);
-            }else if(pendingRoute!=null){editing=true;maybeLoadPending();}
+            }else if(ordinary&&pendingRoute!=null){editing=true;maybeLoadPending();}
             refresh();
+            if(ordinary){
+                loadDraft();
+                if(!draft.isEmpty())edited();
+                loop.setOnCheckedChangeListener((v,on)->{if(v.isPressed()||editing)edited();});
+            }
             ticker.postDelayed(progress,2000);
             if(previous!=null)return;
             // A route being walked is brought into view when the map opens on it.
@@ -398,7 +417,7 @@ public final class WorldMapDialog {
                 : draft.size()+" of "+LIMIT+" stops. Tap the map, then Add stop.");
             chrome.stops.setText("Stops ("+draft.size()+")");
             MapChrome.enable(chrome.addStop,draft.size()<LIMIT);
-            MapChrome.enable(chrome.undo,!draft.isEmpty());
+            MapChrome.enable(chrome.undo,!history.isEmpty());
             MapChrome.enable(chrome.start,draft.size()>=(imported?1:2) && draft.size()<=MAX);
             if(walked!=null)map.setWalkedRoute(walked);else map.setRoute(draft);
         }
@@ -407,7 +426,7 @@ public final class WorldMapDialog {
             int total=shownTotal(walked),done=walked.visited,first=shownStop(walked,0)-1;
             int doneShown=walked.looping?done:Math.min(total,first+done);
             String next=walked.visited<walked.points.length?" · next stop "+shownStop(walked,walked.visited):"";
-            return doneShown+" of "+total+" stops done"+next+" · "
+            return (walked.name==null||walked.name.isEmpty()?"":walked.name+" · ")+doneShown+" of "+total+" stops done"+next+" · "
                 +RouteStart.distance(Control.engine.routeProgress().remainingMeters)+" left";
         }
         void addStop() {
@@ -416,16 +435,79 @@ public final class WorldMapDialog {
             if(!Double.isFinite(lat) || !Double.isFinite(lon) || Math.abs(lat)>90 || Math.abs(lon)>180) {
                 Toast.makeText(activity,"Select valid coordinates for this stop.",Toast.LENGTH_SHORT).show();return;
             }
-            draft.add(new GpxRoute.Stop(lat,lon,""));refresh();
+            remember();
+            draft.add(new GpxRoute.Stop(lat,lon,map.placeName==null?"":map.placeName));edited();refresh();
         }
-        void undo() {if(!draft.isEmpty())draft.remove(draft.size()-1);refresh();}
+        private static final int UNDO_LIMIT=20;
+        private final java.util.ArrayDeque<Runnable> history=new java.util.ArrayDeque<>();
+        private void remember(){
+            List<GpxRoute.Stop> points=new ArrayList<>(draft);
+            boolean file=imported,repeat=loop.isChecked();
+            String name=routeName;
+            SightingWalk sightings=plan;
+            if(history.size()==UNDO_LIMIT)history.removeFirst();
+            history.addLast(()->{
+                draft.clear();draft.addAll(points);imported=file;routeName=name;
+                plan=sightings;loop.setChecked(repeat);
+            });
+        }
+        void undo(){
+            if(history.isEmpty())return;
+            history.removeLast().run();edited();refresh();
+        }
         private void forgetDraft(){
             if(recordingPreview)Control.recorder.forgetPreview(recordingDraft);
-            else WorldMapDialog.pendingRoute=null;
+            else if(ordinary)WorldMapDialog.pendingRoute=null;
         }
-        void clearDraft() {draft.clear();imported=false;routeName="Route";forgetDraft();refresh();}
+        void clearDraft() {remember();draft.clear();imported=false;routeName="Route";plan=null;forgetDraft();edited();refresh();}
         private static final java.util.concurrent.ExecutorService ORDER=java.util.concurrent.Executors.newSingleThreadExecutor();
         private boolean comparing;
+        private static final java.util.concurrent.ExecutorService FILES=java.util.concurrent.Executors.newSingleThreadExecutor();
+        private RouteDraftStore store;
+        private boolean changed;
+        private final Runnable writeDraft=()->saveDraft(false);
+        private void loadDraft(){
+            Context app=activity.getApplicationContext();
+            String owner=AccountProfiles.currentId();
+            FILES.execute(()->{
+                try{
+                    if(!java.util.Objects.equals(owner,AccountProfiles.currentId()))return;
+                    RouteDraftStore disk=new RouteDraftStore(AccountProfiles.file(app,"pgrazor-gpx-routes-v1"));
+                    RouteDraft saved=disk.load();
+                    store=disk;
+                    ticker.post(()->{
+                        if(closed||changed||!draft.isEmpty()||saved.size()==0)return;
+                        apply(saved.route());imported=saved.imported;
+                        loop.setChecked(saved.loop);refresh();
+                    });
+                }catch(Exception error){warnDraft("Could not open the saved draft. Use Save GPX to keep edits.");}
+            });
+        }
+        private void warnDraft(String text){
+            Context app=activity.getApplicationContext();
+            ticker.post(()->Toast.makeText(app,text,Toast.LENGTH_LONG).show());
+        }
+        private void edited(){
+            if(!ordinary||closed)return;
+            changed=true;
+            WorldMapDialog.pendingRoute=null;
+            ticker.removeCallbacks(writeDraft);
+            ticker.postDelayed(writeDraft,350);
+        }
+        private boolean ordinary;
+        private void saveDraft(boolean clear){
+            ticker.removeCallbacks(writeDraft);
+            if(!ordinary||(!changed&&!clear))return;
+            changed=true;
+            List<GpxRoute.Stop> stops=clear?Collections.emptyList():new ArrayList<>(draft);
+            boolean repeat=loop.isChecked(),fromFile=imported;
+            String name=routeName;
+            FILES.execute(()->{
+                if(store==null)return;
+                try{store.save(stops.isEmpty()?RouteDraft.EMPTY:RouteDraft.from(GpxRoute.fromStops(name,stops),fromFile,repeat));}
+                catch(Exception error){warnDraft("Draft changed or unavailable. Save GPX to keep a separate copy.");}
+            });
+        }
         void compareOrder(){
             if(closed||comparing||draft.size()<2)return;
             double lat=Control.currentLatitude(),lon=Control.currentLongitude();
@@ -444,7 +526,7 @@ public final class WorldMapDialog {
                     RouteOrderDialog picker=new RouteOrderDialog(ui,comparison,Control.engine.speedKmh,Control.engine.walking);
                     AlertDialog window=picker.create((order,startNow)->{
                         if(closed||!editing||!snapshot.equals(draft)||repeat!=loop.isChecked())return;
-                        draft.clear();draft.addAll(order.route().stops());refresh();
+                        remember();draft.clear();draft.addAll(order.route().stops());edited();refresh();
                         if(startNow)start();
                     });
                     dialogs.add(window);
@@ -454,12 +536,35 @@ public final class WorldMapDialog {
                 });
             });
         }
+        private void editStop(int index){
+            if(closed||index<0||index>=draft.size())return;
+            GpxRoute.Stop stop=draft.get(index);
+            List<String> labels=new ArrayList<>();
+            List<Runnable> actions=new ArrayList<>();
+            labels.add("Show on map");actions.add(()->map.select(stop.lat,stop.lon,stop.label));
+            if(index>0){labels.add("Move up");actions.add(()->Collections.swap(draft,index,index-1));}
+            if(index+1<draft.size()){labels.add("Move down");actions.add(()->Collections.swap(draft,index,index+1));}
+            if(draft.size()>1){labels.add("Reverse route");actions.add(()->Collections.reverse(draft));}
+            labels.add("Remove stop");actions.add(()->draft.remove(index));
+            AlertDialog options=ChoiceList.attach(Theme.builder(ui)
+                .setTitle(stop.label.isEmpty()?"Stop "+(index+1):stop.label)
+                .setNegativeButton("Cancel",null).create(),labels.toArray(new String[0]),which->{
+                    if(closed||index>=draft.size()||draft.get(index)!=stop)return;
+                    if(which==0){actions.get(0).run();return;}
+                    remember();actions.get(which).run();
+                    if(draft.isEmpty()){forgetDraft();plan=null;routeName="Route";}
+                    edited();refresh();
+                    if(!draft.isEmpty())showStops();
+                });
+            dialogs.add(options);options.setOnDismissListener(d->dialogs.remove(options));
+            options.show();Theme.chrome(options);
+        }
         void showStops() {
             AlertDialog.Builder builder=Theme.builder(ui).setTitle("Route stops ("+draft.size()+(draft.size()>LIMIT?"":"/"+LIMIT)+")")
                 .setNegativeButton("Close",null).setPositiveButton("Clear route",null);
             if(draft.size()>1)builder.setNeutralButton("Compare order",(d,w)->compareOrder());
             if(draft.isEmpty())builder.setMessage("Select a destination on the map and tap Add stop. Add at least two stops before starting.");
-            AlertDialog dialog=builder.create();dialogs.add(dialog);
+            AlertDialog dialog;
             if(!draft.isEmpty()){
                 String[] rows=new String[draft.size()];
                 for(int i=0;i<rows.length;i++){
@@ -467,8 +572,15 @@ public final class WorldMapDialog {
                     String title=stop.label.isEmpty()?"Stop "+(i+1):(i+1)+". "+stop.label;
                     rows[i]=String.format(Locale.US,"%s\n%.6f, %.6f",title,stop.lat,stop.lon);
                 }
-                stopList.track(dialog,ChoiceList.attachScrollable(dialog,rows,index -> {GpxRoute.Stop stop=draft.get(index);map.select(stop.lat,stop.lon);}));
-            }else stopList.track(dialog,null);
+                if(rows.length>LIMIT){
+                    dialog=builder.setItems(rows,(d,index)->editStop(index)).create();
+                    stopList.track(dialog,null);
+                }else{
+                    dialog=builder.create();
+                    stopList.track(dialog,ChoiceList.attachScrollable(dialog,rows,this::editStop));
+                }
+            }else{dialog=builder.create();stopList.track(dialog,null);}
+            dialogs.add(dialog);
             dialog.setOnDismissListener(d -> dialogs.remove(dialog));
             dialog.setOnShowListener(d -> {
                 Theme.chrome(dialog);
@@ -479,18 +591,18 @@ public final class WorldMapDialog {
         }
         /** Load a chosen GPX route as the current draft; it stays an explicit Start, never auto-walks. */
         void onGpxChosen(GpxRoute route) {
-            recordingPreview=false;
-            WorldMapDialog.pendingRoute=route; // survive the picker round-trip / dialog dismissal
             if(route==null)return;
+            history.clear();plan=null;recordingPreview=false;
+            if(ordinary||closed)WorldMapDialog.pendingRoute=route; // survive the picker round-trip / dialog dismissal
             if(closed){if(reopen!=null)GpxRouteDialog.whenResumed(activity,reopen);return;}
             editing=true;
-            apply(route);
+            apply(route);edited();
             refresh();
             if(!draft.isEmpty())map.select(draft.get(0).lat,draft.get(0).lon); // bring the route into view
         }
         /** Restore an imported/selected route when the builder is reopened, without clobbering a manual draft. */
         void maybeLoadPending() {
-            GpxRoute pending=recordingPreview?null:WorldMapDialog.pendingRoute;
+            GpxRoute pending=!ordinary||recordingPreview?null:WorldMapDialog.pendingRoute;
             if(pending!=null && draft.isEmpty()){apply(pending);if(!draft.isEmpty())map.select(draft.get(0).lat,draft.get(0).lon);}
         }
         private void apply(GpxRoute route) {
@@ -508,7 +620,7 @@ public final class WorldMapDialog {
                     WalkRecorder.Preview kept=Control.recorder.rememberPreview(recordingDraft,current,loop.isChecked());
                     if(kept==null)return null;
                     recordingDraft=kept;
-                }else WorldMapDialog.pendingRoute=current;
+                }else if(ordinary)WorldMapDialog.pendingRoute=current;
                 return current;
             }
             catch(IllegalArgumentException invalid){return null;}
@@ -564,11 +676,11 @@ public final class WorldMapDialog {
             if(closed)return;
             if(listener.onRoute(points,looping)){
                 Control.engine.numberRoute(first,routeName,GpxRoute.fromStops(routeName,draft).pointNames());
-                noteRouteStart(first,total);forgetDraft();parent.dismiss();
+                noteRouteStart(first,total);forgetDraft();saveDraft(true);ordinary=false;parent.dismiss();
             }
         }
         void close() {
-            closed=true;
+            saveDraft(false);closed=true;
             ticker.removeCallbacks(progress);
             gpxMenu.close();
             if(savedRoutes!=null)savedRoutes.close();

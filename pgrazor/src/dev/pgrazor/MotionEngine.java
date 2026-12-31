@@ -239,7 +239,8 @@ public final class MotionEngine {
         public final int visited,first,total;
         public final boolean looping;
         public final long generation;
-        RouteSnapshot(double[][] points, int visited, boolean looping, long generation,int first,int total) {
+        public final String name;
+        RouteSnapshot(double[][] points, int visited, boolean looping, long generation,int first,int total,String name) { this.name=name;
             this.first=first;this.total=total;
             this.points=points; this.visited=visited; this.looping=looping; this.generation=generation;
         }
@@ -248,7 +249,7 @@ public final class MotionEngine {
         if(!walking||!plannedRoute||route.length==0)return null;
         double[][] copy=new double[route.length][];
         for(int i=0;i<route.length;i++)copy[i]=route[i].clone();
-        return new RouteSnapshot(copy,visitedStops,looping,routeGeneration,routeFirst,routeTotal);
+        return new RouteSnapshot(copy,visitedStops,looping,routeGeneration,routeFirst,routeTotal,routeName);
     }
 
     /** One coherent progress snapshot, without exposing the mutable route. */

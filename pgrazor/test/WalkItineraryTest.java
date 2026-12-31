@@ -32,6 +32,7 @@ public final class WalkItineraryTest {
         double[][] points={{0,0},{0,.001},{0,.002}};
         String[] labels={"Skip","Start","Station","Café & Park"};
         e.walkUserRoute(points,false);e.numberRoute(1,"Rally",labels);labels[2]="Mutated";
+        check("Rally".equals(e.routeSnapshot().name),"map shows the active route name");
         WalkItinerary view=verify(e);
         check(view.size()==2&&view.kind(0).equals("Stop 3/4")&&view.title(0).equals("Station"),"partial GPX");
         check(e.routeProgress().nextName.equals("Station"),"next label");

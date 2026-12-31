@@ -144,7 +144,7 @@ final class MapChrome extends ViewGroup {
         placeActions = actions(walk, teleport);
         addStop = new Button(context); start = new Button(context);
         routeActions = actions(addStop, start);
-        label(undo, "Undo", "Undo last route stop");
+        label(undo, "Undo", "Undo last route edit");
         label(stops, "Stops", "View ordered route stops and clear route");
         label(gpx, "GPX", "Save, import, or export a GPX route");
         label(walk, "Walk here", "Walk to selected destination");

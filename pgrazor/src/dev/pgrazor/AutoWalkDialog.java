@@ -126,6 +126,9 @@ public final class AutoWalkDialog {
 
         Controller controller = new Controller(activity, dialog, descr, countLabel, countRow, countField, loop, skipSpun, lureFirst,
             status, gpxInfo, running, importBtn, savedBtn, nearbyBtn, saveGpx);
+        controller.roundTrip=button(ctx,"Preview a timed round trip");
+        controller.roundTrip.setOnClickListener(v->controller.askMinutes());
+        layout.addView(controller.roundTrip,-1,-2);
         recorder.setOnClickListener(v -> { dialog.dismiss(); WalkRecorderDialog.show(activity); });
         MotionEngine.WalkBookmark walk=Control.engine.walkForReview();
         if(walk!=null){
@@ -195,7 +198,7 @@ public final class AutoWalkDialog {
             savedBtn.setOnClickListener(v -> saved.modes());
             nearbyBtn.setOnClickListener(v -> returnToNearby());
             skipSpun.setOnCheckedChangeListener((v, on) -> { skipSpunChoice = on; applyMode(); });
-            lureFirst.setOnCheckedChangeListener((v, on) -> lureFirstChoice = on);
+            lureFirst.setOnCheckedChangeListener((v, on) -> {lureFirstChoice=on;applyMode();});
             loop.setOnCheckedChangeListener((v, on) -> applyMode());
             saveGpx.setOnClickListener(v -> GpxRouteDialog.saveRoute(activity,()->selectedGpx));
             setSelected(pendingGpx); // restore a route picked while the picker (or a prior session) was open
@@ -217,6 +220,7 @@ public final class AutoWalkDialog {
         void pause() {
             if (paused || closed) return;
             paused = true;
+            if(preview!=null)preview.dismiss();
             browser = saved.save();
             saved.close();
             main.removeCallbacks(poll);
@@ -251,7 +255,7 @@ public final class AutoWalkDialog {
         private void applyMode() {
             boolean gpx = selectedGpx != null;
             saveGpx.setVisibility(gpx ? View.VISIBLE : View.GONE);
-            if(gpx)Control.setAutoWalkPlanning(false);
+            roundTrip.setVisibility(gpx||skipSpun.isChecked()||lureFirst.isChecked()||loop.isChecked()?View.GONE:View.VISIBLE);
             descr.setText(gpx ? "Follow the selected GPX route in its saved order."
                 : loop.isChecked() ? "Plan a circuit through nearby PokéStops and Gyms back to the first stop."
                 : "Visit nearby PokéStops and Gyms, nearest first.");
@@ -328,6 +332,57 @@ public final class AutoWalkDialog {
                 ? String.format(Locale.US, "A route is running: %d of %d stops done.", progress.visited, progress.total)
                 : "");
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setEnabled(progress.active || dynamic);
+        }
+
+        private static final java.util.concurrent.ExecutorService PLANNER=java.util.concurrent.Executors.newSingleThreadExecutor();
+        private Button roundTrip;
+        private AlertDialog preview;
+        private void askMinutes(){
+            if(!valid()||paused||!roundTrip.isEnabled())return;
+            Context ui=roundTrip.getContext();
+            EditText time=new EditText(ui);
+            time.setHint("Minutes including return");
+            time.setInputType(InputType.TYPE_CLASS_NUMBER);
+            time.setFilters(new InputFilter[]{new InputFilter.LengthFilter(4)});
+            preview=Theme.builder(ui).setTitle("Round trip").setView(time)
+                .setMessage("Use nearby stops and gyms that fit the walking time, regardless of stop count. Start while stationary.")
+                .setNegativeButton("Cancel",null).setPositiveButton("Preview",null).create();
+            preview.setOnShowListener(d->{
+                Theme.chrome(preview);
+                preview.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+                    int minutes;
+                    try{minutes=Integer.parseInt(time.getText().toString());}
+                    catch(NumberFormatException e){time.setError("Enter minutes");return;}
+                    if(minutes<1||minutes>AutoWalkPlanner.MAX_MINUTES){time.setError("Enter 1–"+AutoWalkPlanner.MAX_MINUTES);return;}
+                    if(!Control.motionAllowed()||Control.engine.walking||AutoWalkDynamic.running()){toast("Wait for the map and stop your current walk first.");return;}
+                    String snapshot=Control.mapPoiSnapshot();
+                    final double lat=Control.engine.latitude,lon=Control.engine.longitude,speed=Control.engine.speedKmh;
+                    preview.dismiss();roundTrip.setEnabled(false);
+                    PLANNER.execute(()->{
+                        try{
+                            AutoWalkDynamic.Stops stops=AutoWalkDynamic.parse(snapshot);
+                            if(stops==null)throw new IllegalArgumentException("Wait for nearby stops to load.");
+                            RouteComparison result=RouteComparison.roundTrip(lat,lon,AutoWalkPlanner.filter(stops.points),minutes,speed);
+                            main.post(()->showTrip(result));
+                        }catch(RuntimeException e){main.post(()->{if(!paused&&valid())toast(e.getMessage());});}
+                        finally{main.post(()->roundTrip.setEnabled(true));}
+                    });
+                });
+            });
+            preview.show();
+        }
+        private void showTrip(RouteComparison result){
+            if(!valid()||paused||roundTrip.getVisibility()!=View.VISIBLE)return;
+            RouteOrderDialog picker=new RouteOrderDialog(roundTrip.getContext(),result,result.tripSpeed,false);
+            preview=picker.create((order,startNow)->{
+                if(!valid()||paused||!startNow)return;
+                try{
+                    if(AutoWalkDynamic.running()||SmartHunt.running())throw new IllegalArgumentException("Stop the active walk or hunt first.");
+                    Control.startRoundTrip(order.route().points(),result.tripSpeed);
+                    dialog.dismiss();
+                }catch(IllegalArgumentException e){toast(e.getMessage());}
+            },false);
+            preview.show();picker.select(result.best);
         }
 
         private void start() {
@@ -465,6 +520,7 @@ public final class AutoWalkDialog {
         void close() {
             if (closed) return;
             closed = true;
+            if(preview!=null)preview.dismiss();
             saved.close();
             browser = null;
             main.removeCallbacksAndMessages(null);

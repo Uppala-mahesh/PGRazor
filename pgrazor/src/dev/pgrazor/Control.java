@@ -1536,6 +1536,19 @@ public final class Control {
         startAutoWalkLeg(waypoints,loop,true);
         event("autowalk-started","stops="+waypoints.length+" loop="+loop+" speed="+engine.speedKmh);
     }
+    static void startRoundTrip(double[][] points,double speed){
+        if(!motionAllowed()||gameRoutes.running()||AutoRaid.running()||AutoRocket.running()||AutoGym.running()||AutoMax.running()
+            ||StampRally.running()||ShundoSniper.active()||EzDailies.running()||OneShotAutomation.incenseRunning())
+            throw new IllegalArgumentException("Wait for the map and stop the current automation first.");
+        synchronized(engine){
+            if(engine.walking||engine.speedKmh!=speed)throw new IllegalArgumentException("Movement changed. Preview the trip again.");
+            engine.walkRoundTrip(points);
+            autoWalkToken=engine.activeRouteToken();
+        }
+        stampGpxLoop(false,points);
+        saveState();
+        event("autowalk-round-trip","stops="+(points.length-1));
+    }
     static void resumeAutoWalk(MotionEngine.WalkBookmark walk){
         if(!motionAllowed())throw new IllegalStateException("Location adapter is not ready.");
         if(gameRoutes.running()||AutoRaid.running()||AutoRocket.running()||AutoGym.running()||AutoMax.running()
