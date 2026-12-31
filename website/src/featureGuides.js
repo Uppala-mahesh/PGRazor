@@ -35,6 +35,7 @@ export const featureGuides = [
     where: 'Quick Menu > Map, or Settings > Location & Map > Location & movement > World map (full screen, in your chosen PGRazor theme).',
     steps: [
       "Unreleased: Paste a map link or coordinates in World Map search, or find a saved place by name.",
+      "Unreleased: Switch level 14 and level 17 grid lines on or off independently on the World Map.",
       'Open the Quick Menu and tap Map.',
       'Pinch to zoom. On MuMu, point at a spot on the map and hold Ctrl while scrolling the mouse wheel. Two notches change the zoom by one level.',
       'Search for a business, park, landmark, or address; results are biased toward the area you are viewing and selecting one centers the red destination pin.',
