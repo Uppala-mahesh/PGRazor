@@ -17,6 +17,8 @@ import android.widget.TextView;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.HashSet;
+import java.util.Set;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -136,6 +138,7 @@ final class PogoFeedModeFilterDialog {
                     put("bosses", out);
                 }
             }, "Search bosses", true));
+            unavailablePokemon(bosses, options, "bosses", true);
             sectionIn(tiers, "Tier");
             List<String[]> tierOptions = new ArrayList<>();
             for (int i = 0; i < PogoFeedModes.RAID_TIERS.length; i++) tierOptions.add(new String[]{PogoFeedModes.RAID_TIERS[i], String.valueOf(i + 1)});
@@ -197,9 +200,10 @@ final class PogoFeedModeFilterDialog {
             if (listKey != null) {
                 sectionIn(box, label + " (none = any)");
                 List<String[]> options = options(catalog == null ? null : catalog.optJSONArray(listKey), idKey, nameKey);
-                if (options.isEmpty()) box.addView(note(catalog == null ? "Couldn't load the options. Any reward is searched." : "No options listed right now."));
+                if (options.isEmpty()) box.addView(note(catalog == null ? "Couldn't load the options." : "No options listed right now."));
                 else if (pokemon) box.addView(pokemonChips(options, multi(specKey, true), search, false));
                 else box.addView(search != null ? searchableChips(options, multi(specKey, true), search) : chips(options, multi(specKey, true)));
+                if (pokemon) unavailablePokemon(box, options, specKey, false);
             }
             JSONObject tasks = catalog == null ? null : catalog.optJSONObject("tasks");
             List<String[]> taskOptions = options(tasks == null ? null : tasks.optJSONArray(type), "value", "label");
@@ -249,8 +253,9 @@ final class PogoFeedModeFilterDialog {
         void spots(JSONObject catalog) {
             section("Pokémon (none = any)");
             List<String[]> options = options(catalog == null ? null : catalog.optJSONArray("pokemon"), "id", "name");
-            if (options.isEmpty()) body.addView(note("Couldn't load the Power Spot bosses. Any boss is searched."));
+            if (options.isEmpty()) body.addView(note("Couldn't load the Power Spot bosses."));
             else body.addView(pokemonChips(options, multi("pokemon_ids", true), "Search Pokémon", false));
+            unavailablePokemon(body, options, "pokemon_ids", false);
             section("Level (none = any)");
             List<String[]> levels = new ArrayList<>();
             for (int i = 0; i < PogoFeedModes.SPOT_LEVELS.length; i++) levels.add(new String[]{PogoFeedModes.SPOT_LEVELS[i], String.valueOf(i + 1)});
@@ -265,6 +270,32 @@ final class PogoFeedModeFilterDialog {
         }
 
         // ------------------------------------------------------------ building blocks
+
+        /**
+         * The catalog may temporarily omit saved picks. Keep them until the user explicitly clears
+         * them; do not offer absent picks for selection or silently broaden an existing filter.
+         */
+        void unavailablePokemon(LinearLayout parent, List<String[]> options, String specKey, boolean raids) {
+            Set<String> available = new HashSet<>();
+            for (String[] o : options) available.add(o[1]);
+            JSONArray saved = PogoFeedModes.arr(spec, specKey);
+            List<String> missing = SavedPokemonSelections.unavailable(saved, available, raids);
+            if (missing.isEmpty()) return;
+            TextView detail = note(missing.size() + " saved selection(s) not in the current list (IDs): "
+                    + PogoFeedModes.join(missing, ", ") + ". Kept until cleared; no selection means any.");
+            Button clear = chip("Clear unavailable");
+            parent.addView(detail);
+            parent.addView(clear, new LinearLayout.LayoutParams(-1, dp(38)));
+            clear.setOnClickListener(v -> {
+                // Read the current working copy, preserving any catalog selections changed since
+                // opening the dialog. This remains provisional until the normal Apply action.
+                JSONArray current = PogoFeedModes.arr(spec, specKey);
+                put(specKey, SavedPokemonSelections.retainAvailable(current, available, raids));
+                detail.setVisibility(View.GONE);
+                clear.setVisibility(View.GONE);
+                refresh();
+            });
+        }
 
         interface Selector { boolean on(String key); void toggle(String key); }
 
@@ -456,8 +487,8 @@ final class PogoFeedModeFilterDialog {
                 }
                 categoryButton.setText("Category: " + PokemonCategories.LABELS[category[0]]);
                 help.setText(categoryHelp(category[0], raids));
-                // Total is selected catalog options; picks the category/search hide stay counted, not dropped.
-                feedback.setText((visible == 0 ? "No matches" : visible + " shown") + " · " + selected + " selected");
+                // Total is selected catalog options; unavailable saved picks are shown separately.
+                feedback.setText((visible == 0 ? "No matches" : visible + " shown") + " · " + selected + " selected from list");
             };
             for (String[] o : options) {
                 Button b = chip(o[0]);
