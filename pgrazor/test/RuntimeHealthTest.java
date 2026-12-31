@@ -19,6 +19,17 @@ public final class RuntimeHealthTest {
         s[1]=1;check(health.sample(170000,true,s).contains("state=stopped"));
         check(health.sample(175000,true,null)==null);
         check(health.sample(180000,true,new long[3])==null);
+        s[1]=0;s[3]=4;
+        check(health.sample(185000,true,s).contains("state=observing"));
+        s[3]++;
+        check(health.sample(190000,true,s).contains("state=progressing"));
+        s[6]=3;s[3]++;
+        check(health.sample(195000,true,s).contains("readyMask=3"));
+        s[6]=0;s[3]++;
+        check(health.sample(200000,true,s).contains("readyMask=0"));
+        s[3]=0;
+        check(health.sample(205000,true,s).contains("state=observing"));
+        check(health.sample(210000,true,s)==null);
         System.out.println("PASS runtime health: startup failure, stall, recovery, resume grace, generation, quiet cadence");
     }
 }

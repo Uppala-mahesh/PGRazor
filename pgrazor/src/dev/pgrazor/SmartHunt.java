@@ -237,6 +237,14 @@ final class SmartHunt {
             report("Teleported to "+name+" · waiting for map");
         }
     }
+    private static void interrupted(String reason){
+        boolean uncertain=throwing;
+        resetTarget();
+        if(uncertain){
+            automatic=false;travel=Travel.LOCAL;
+            report("Catch result unknown · monitoring only");
+        }else report(reason);
+    }
     static synchronized void tick(Activity activity){
         long now=SystemClock.elapsedRealtime();
         if(!running||now<next)return;
@@ -254,7 +262,7 @@ final class SmartHunt {
             if(target!=null&&now-started>TIMEOUT_MS){
                 resetTarget();automatic=false;report("No catch response · monitoring only");return;
             }
-            if(!Control.automationReady()){cancelLeg();resetTarget();report(Control.automationWait());return;}
+            if(!Control.automationReady()){cancelLeg();interrupted(Control.automationWait());return;}
         }
         if(travel()!=Travel.LOCAL&&(movement!=Control.engine.routeGeneration()||!travelBlock().isEmpty())){
             cancelLeg();travel=Travel.LOCAL;report("Movement changed · local only");return;
@@ -272,7 +280,7 @@ final class SmartHunt {
             stop();android.widget.Toast.makeText(activity,"Collection hunt finished",android.widget.Toast.LENGTH_LONG).show();return;
         }
         if(target!=null){
-            if(session!=view.session){resetTarget();report("Map changed");}
+            if(session!=view.session)interrupted("Map changed");
             return;
         }
         if(!storageReady()){cancelLeg();report("Read storage to refresh matches");return;}

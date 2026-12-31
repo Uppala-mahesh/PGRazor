@@ -208,6 +208,10 @@ public final class SmartHuntTest {
         check(SmartHunt.config()==null,"readiness lost");tick();Control.ready=true;
         start(0,true);snapshot(local);SystemClock.now+=NearbyController.NATIVE_FRESH_MS;tick();
         check(SmartHunt.config()==null,"no stale map catch");
+        start(Hunt.SHINY,true);snapshot(local);tick();req=request();
+        SmartHunt.publish(event(req,"shiny"));Control.ready=false;tick();Control.ready=true;
+        snapshot(local.replace("88","89"));tick();
+        check(!SmartHunt.automatic()&&SmartHunt.config()==null,"readiness loss during throw must not authorize another catch");
         travel();kecleon();limits(local);retries();priority();
         System.out.println("PASS Smart Hunt encounter selection, validation, confirmed catches, stop and recovery");
     }
