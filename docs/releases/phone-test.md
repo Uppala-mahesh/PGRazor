@@ -24,4 +24,14 @@ Fork features also include Smart Hunt, collection goals, Showcase filters, gym s
 7. Check My Defenders against the game. A missing placement time should stay unknown. Coin values are estimates. Cross-user discovery requires the [Live operator integration](../../tools/community-gyms/README.md).
 8. Preview settings restoration before applying a single section. Confirm that the other settings remain unchanged.
 
+## Smart Hunt travel checks
+
+Use a fresh build from main after v0.3.34-phone.1. The phone.1 APK predates travel.
+
+1. Choose a target with an exact feed location and a reported expiry. Leave **Loaded on my game map** unchecked to include feed-only sightings. Verify **Stay here** never moves the player.
+2. Select **Walk to matches** and start the hunt. Check the countdown, distance and target on the overlay. Drag the joystick to interrupt travel. Make sure the old walk never resumes on its own.
+3. With **Teleport to matches**, stop during the countdown and check that the player stays put. Start again and let the countdown finish. Check the destination, encounter identity and catch outcome. If no spawn appears, the hunt should move on after waiting for the map.
+4. In mixed mode, compare a short walk with a target farther than 300 m. Watch for cooldown and avoid spending items on mismatches.
+5. Open a compatible saved collection goal. Start with **Stop after one matching catch per target species** enabled. Check that a failed catch does not advance the count and a confirmed catch removes that species from this run. Verify automatic stop after the last target.
+
 The bundled nest catalog currently contains zero reports. See [nest publishing](../NESTS.md). Kecleon notifications are disabled. Cell tracking still requires confirmation. Phone checks are pending.

@@ -293,7 +293,7 @@ final class CollectionGoals {
         }
         b.append("\n\nTap ").append(currentMask != 0 ? "Apply" : "Start hunt")
             .append(" only after checking the dialog. Cancel leaves your saved Smart Hunt unchanged.");
-        b.append("\nSmart Hunt only filters Nearby sightings while Nearby or its overlay is open. It does not catch, walk or teleport for you.");
+        b.append("\nChoose local catching, walking or teleporting in Smart Hunt. Starting a travel run automatically visits reachable matches.");
         return b.toString().trim();
     }
 

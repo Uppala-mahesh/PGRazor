@@ -62,7 +62,7 @@ public final class AutomationPanel {
             ()->EzDailies.running()&&!EzDailies.standaloneIncenseRunning()||MultiAccount.running(MultiAccount.Kind.DAILIES),()->MultiAccount.running(MultiAccount.Kind.DAILIES)?MultiAccount.overlayStatus():EzDailies.overlayStatus(),EzDailiesDialog::show),
         new Task("Daily","auto-incense.png",false,false,"Daily Incense Session","Choose a heading and walk until the incense ends",
             EzDailies::standaloneIncenseRunning,AutomationPanel::incenseStatus,AutomationPanel::showIncense),
-        new Task("Catching","auto-shiny-scan.png",true,false,"Smart Hunt","Check and catch local matches without travelling",
+        new Task("Catching","auto-shiny-scan.png",true,false,"Smart Hunt","Catch local matches or walk or teleport to feed reports",
             SmartHunt::running,SmartHunt::status,HuntDialog::show),
         new Task("Catching","auto-shundo.png",true,true,"Shiny Sniper","Walks or teleports to spawns and catches the shiny ones",
             ShundoSniper::active,ShundoSniper::overlayStep,ShundoSniper::show,Display.DEDICATED),

@@ -303,7 +303,7 @@ public final class CollectionIntelligenceTest {
             "Kanto proposal targets only missing shiny species: " + kp.targets);
         String ktext = CollectionGoals.proposalText(g1, kp, d, Hunt.DUST);
         expect(ktext.contains("Kanto shiny") && ktext.contains("Apply") && ktext.contains("Cancel leaves"), "proposal text");
-        expect(ktext.contains("does not catch"), "proposal text honest about Smart Hunt");
+        expect(ktext.contains("walking or teleporting"), "proposal text honest about Smart Hunt");
         expect(!CollectionGoals.proposal(g1, d, 0).notes.toString().contains("null"), "notes no null");
 
         CollectionGoals.Goal shundos = CollectionGoals.fromSnapshot(CollectionGoals.Type.MISSING_SHUNDOS, d, 100L, "s");

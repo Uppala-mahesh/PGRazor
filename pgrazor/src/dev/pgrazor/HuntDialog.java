@@ -12,6 +12,8 @@ import android.widget.CheckBox;
 import android.widget.EditText;
 import android.text.InputType;
 import android.widget.LinearLayout;
+import android.widget.RadioGroup;
+import android.widget.RadioButton;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -32,12 +34,13 @@ final class HuntDialog {
         new HuntDialog(activity,MapTheme.wrap(activity),feeds,new java.util.ArrayList<>()).show();
     }
     private CheckBox automatic;
+    private SmartHunt.Travel mode=SmartHunt.travel();
     private TextView live;
     private final String profile=AccountProfiles.currentId();
     private final Handler handler=new Handler(Looper.getMainLooper());
     private final Map<Integer,CheckBox> rules=new LinkedHashMap<>();
     private final LinearLayout body;
-    private CheckBox focus;
+    private CheckBox focus,oneEach;
     private EditText goalInput;
     private EditText dustInput;
     private EditText dustMinutesInput;
@@ -70,7 +73,23 @@ final class HuntDialog {
         boolean active=Control.nearbyHunt!=0;
         live=SettingsUi.caption(ui,"");body.addView(live);
         automatic=check("Catch matches automatically",!SmartHunt.running()||SmartHunt.automatic());
-        note("Uses the existing catch routine within "+Hunt.RANGE+" m. May spend Golden Razz Berries and Ultra Balls. No travel. Uncheck to monitor only.");
+        note("May spend Golden Razz Berries and Ultra Balls. Uncheck to monitor without moving or catching.");
+        section("Travel for this run");
+        RadioGroup choices=new RadioGroup(ui);
+        body.addView(choices,-1,-2);
+        String[] labels={"Stay here · "+Hunt.RANGE+" m","Walk to matches","Teleport to matches",
+            "Walk up to "+(int)NearbyController.TELEPORT_METERS+" m, otherwise teleport"};
+        for(SmartHunt.Travel option:SmartHunt.Travel.values()){
+            RadioButton row=new RadioButton(ui);row.setId(View.generateViewId());
+            row.setText(labels[option.ordinal()]);row.setMinHeight(dp(48));
+            choices.addView(row,-1,-2);
+            if(mode==option)choices.check(row.getId());
+            row.setOnClickListener(v->mode=option);
+        }
+        choices.setVisibility(automatic.isChecked()?View.VISIBLE:View.GONE);
+        automatic.setOnCheckedChangeListener((v,on)->choices.setVisibility(on?View.VISIBLE:View.GONE));
+        note("Travel searches live reports within 2 km of your start. It skips unreachable spawns, waits for cooldown and continues after each encounter. Shiny status is checked after arrival. Stop ends travel.");
+
         if(!SniperAccess.signedIn(activity)){
             Button login=button("Discord sign-in for automatic catching");
             login.setOnClickListener(v->SniperAccess.signIn(activity));body.addView(login,-1,-2);
@@ -78,12 +97,14 @@ final class HuntDialog {
         }
         section("Targets");
         focus=check("Only saved targets",prefillMode?prefillFocus:feeds.huntFocused());
+        oneEach=check("Stop after one matching catch per target species",prefillMode||SmartHunt.collecting());
         Button edit=button("Choose species");
         body.addView(edit,-1,-2);
         edit.setOnClickListener(v->PokemonSpeciesDialog.show(activity,"Hunt targets","species",Control.NEARBY_TARGET_LIMIT,
             ()->targets,value->targets=value,()->{focus.setChecked(!targets.isEmpty());targetLabel();},
             "All species",d->NearbyDetails.track(children,d)));
         targetLabel();
+        if(SmartHunt.collecting())note("Applying changes starts a new species count.");
         if(active){
             section("Goal window");
             windowStatus=SettingsUi.caption(ui,"");body.addView(windowStatus);
@@ -233,6 +254,7 @@ final class HuntDialog {
         if(!sameProfile()){dialog.dismiss();return;}
         int mask=Hunt.ACTIVE;
         for(Map.Entry<Integer,CheckBox> entry:rules.entrySet())if(entry.getValue().isChecked())mask|=entry.getKey();
+        if(automatic.isChecked()&&oneEach.isChecked()&&!focus.isChecked()){message("Enable Only saved targets for one catch per species.");return;}
         if(focus.isChecked()&&targets.isEmpty()){message("Choose target species first.");return;}
         if((mask&Hunt.STORAGE)!=0&&PokemonDumpSettings.inventory()==null){message("Read storage first.");return;}
         if((mask&Hunt.STORAGE)!=0&&PokemonDumpSettings.snapshotStale()){message("Read storage again: the snapshot is previous.");return;}
@@ -241,6 +263,14 @@ final class HuntDialog {
             if(!SniperAccess.signedIn(activity)){message("Sign in first or uncheck automatic catching.");return;}
             String busy=SmartHunt.conflict();
             if(!busy.isEmpty()){message("Stop "+busy+" first.");return;}
+        }
+        if(automatic.isChecked()&&mode!=SmartHunt.Travel.LOCAL){
+            String block=SmartHunt.travelBlock();
+            if(!block.isEmpty()){message(block);return;}
+            if(mode==SmartHunt.Travel.WALK&&Control.engine.speedKmh<=0){message("Set a walking speed first.");return;}
+            if(!focus.isChecked()&&(mask&~(Hunt.ACTIVE|Hunt.ALERT|Hunt.LOADED))==0){
+                message("Choose a species or matching rule before travelling.");return;
+            }
         }
         int goal=0;
         try{String text=goalInput==null?"":goalInput.getText().toString().trim();goal=text.isEmpty()?0:Integer.parseInt(text);}
@@ -271,7 +301,7 @@ final class HuntDialog {
         feeds.setHuntGoal(goal);feeds.setDustGoal(dustGoal);
         feeds.saveHuntTargets(targets,focus.isChecked());
         feeds.hunt(mask);
-        SmartHunt.start(mask,automatic.isChecked());
+        SmartHunt.start(mask,automatic.isChecked(),mode,oneEach.isChecked()&&focus.isChecked()?targets.split(",").length:0);
         dialog.dismiss();
     }
 

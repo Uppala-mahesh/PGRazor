@@ -244,7 +244,7 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Feeding priority", "Choose the berry order used by the buddy engine.");
         put(DESCRIPTIONS, "Reserve per berry", "Keep this many of each berry before feeding.");
         put(DESCRIPTIONS, "Nearby", "Browse local Pokémon, gyms, raids and stops without starting a hunt.");
-        put(DESCRIPTIONS, "Smart Hunt", "Choose local catch rules, check your collection and track goals.");
+        put(DESCRIPTIONS, "Smart Hunt", "Catch matches locally or walk or teleport to feed sightings. Track collection goals.");
         put(DESCRIPTIONS, "Shiny Sniper", "Walk or teleport to spawns and catch the shiny ones.");
         put(DESCRIPTIONS, "Shiny Scanner (Experimental)", "Check nearby wild Pokémon for shinies without catching.");
         put(DESCRIPTIONS, "Research", "Auto-claim, delete and catch field research.");
