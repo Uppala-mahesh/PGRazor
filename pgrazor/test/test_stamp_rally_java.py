@@ -6,7 +6,7 @@ import subprocess
 import tempfile
 import unittest
 from test_control_java import java_tools
-from test_gpx_java import CONTEXT_STUB
+from test_gpx_java import CONTEXT_STUB, PREFERENCES_STUB
 ROOT = Path(__file__).resolve().parents[1]
 class StampRallyDataJavaTests(unittest.TestCase):
     def test_rally_model(self):
@@ -40,6 +40,7 @@ class StampRallyDataJavaTests(unittest.TestCase):
                             ROOT / 'src/dev/pgrazor/TourStops.java', ROOT / 'src/dev/pgrazor/StampRallyStore.java'])
             for name, body in {
                 'Context': CONTEXT_STUB,
+                'SharedPreferences': PREFERENCES_STUB,
                 'AccountProfiles': 'package dev.pgrazor; class AccountProfiles { static java.io.File file(android.content.Context c,String name){return new java.io.File(c.getFilesDir(),name);} }',
                 'Control': 'package dev.pgrazor; class Control { static void event(String tag,String message){} }'
             }.items():

@@ -38,7 +38,7 @@ final class Hunt {
     static final int STORAGE=MISSING|UPGRADE|MISSING_SHINY;
     static final int ALL=ACTIVE|LOADED|SHINY|COSTUME|PERFECT|ZERO|DUST|MISSING|UPGRADE|ALERT|MISSING_SHINY;
     static final int MAX_GOAL=9999;
-    static final int MAX_DUST_GOAL=9999999;
+    static final int MAX_DUST_GOAL=9999999, MAX_DUST_MINUTES=10080;
     private static final int MAX_SPECIES=10000, MAX_STOCK=50000, MAX_ALERTS=4096;
     private static final long QUIET_MS=10000;
     static final class Owned {
@@ -252,6 +252,23 @@ final class Hunt {
         if(goal<=0)return partial+counts+" since this hunt began.";
         String goalText=earned>=goal?"Dust goal reached: "+goal+" earned. ":"Dust goal: "+goal+" earned. ";
         return goalText+partial+counts+" since this hunt began.";
+    }
+
+    static int sanitizeDustMinutes(int minutes){return Math.max(0,Math.min(MAX_DUST_MINUTES,minutes));}
+
+    /**
+     * Optional time limit for the Stardust goal, counted from the saved goal-window start. Empty
+     * unless both a goal and a positive limit are set. Reaching the goal is judged only from the
+     * game's measured earned Stardust; after the limit, a window with shorter measurement history
+     * stays labelled as the measured part only instead of claiming the goal was missed.
+     */
+    static String dustDeadlineLine(double earned,int goal,int minutes,long elapsedMs,long coveredMs,long windowMs){
+        if(goal<=0||minutes<=0)return "";
+        long limitMs=minutes*60000L, gained=Math.round(earned);
+        if(earned>=goal)return "Timed Stardust goal reached: "+goal+" earned.";
+        if(elapsedMs>=limitMs)return (coveredMs<windowMs?"Measured part only: ":"")+
+            "Stardust time limit passed: "+gained+" of "+goal+" earned in "+minutes+"m.";
+        return "Time left: "+elapsedLabel(limitMs-elapsedMs)+" · Stardust goal "+goal+" in "+minutes+"m.";
     }
 
     /** Short local age label for a completed storage snapshot. */

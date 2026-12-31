@@ -161,6 +161,13 @@ public final class HuntTest {
         check(Hunt.dustLine(1200,300,1000,60000,60000).startsWith("Dust goal reached: 1000 earned."),"dust line goal met on earned");
         check(Hunt.dustLine(900,300,1000,60000,60000).startsWith("Dust goal: 1000 earned."),"dust line goal unmet");
         check(Hunt.dustLine(1200,300,0,10000,60000).startsWith("Measured part only: "),"dust line partial coverage labelled");
+        check(Hunt.sanitizeDustMinutes(-1)==0&&Hunt.sanitizeDustMinutes(30)==30&&Hunt.sanitizeDustMinutes(99999)==Hunt.MAX_DUST_MINUTES,"dust time limit sanitize bounds");
+        check(Hunt.dustDeadlineLine(900,0,30,600000,600000,600000).isEmpty(),"dust deadline hidden without a goal");
+        check(Hunt.dustDeadlineLine(900,1000,0,600000,600000,600000).isEmpty(),"dust deadline hidden without a limit");
+        check(Hunt.dustDeadlineLine(1000,1000,30,600000,600000,600000).startsWith("Timed Stardust goal reached: 1000 earned."),"dust deadline reached by measured earned");
+        check(Hunt.dustDeadlineLine(900,1000,30,60000,60000,60000).equals("Time left: 29m · Stardust goal 1000 in 30m."),"dust deadline shows remaining time");
+        check(Hunt.dustDeadlineLine(900,1000,30,1800000,1800000,1800000).equals("Stardust time limit passed: 900 of 1000 earned in 30m."),"dust deadline passed with full coverage");
+        check(Hunt.dustDeadlineLine(900,1000,30,1800000,600000,1800000).startsWith("Measured part only: Stardust time limit passed"),"dust deadline passed with partial coverage stays lower bound");
         SavedWindow store=new SavedWindow(0,0);
         Hunt.Window begun=Hunt.Window.apply(store,MISSING,false,0,1000);
         check(begun.rules==MISSING&&begun.startedAt==1000&&store.rules==MISSING&&store.started==1000&&store.saves==1,"start hunt window");

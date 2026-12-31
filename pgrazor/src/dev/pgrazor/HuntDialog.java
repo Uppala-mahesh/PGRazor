@@ -40,6 +40,7 @@ final class HuntDialog {
     private CheckBox focus;
     private EditText goalInput;
     private EditText dustInput;
+    private EditText dustMinutesInput;
     private TextView windowStatus;
     private TextView status;
     private Button browse;
@@ -143,6 +144,14 @@ final class HuntDialog {
         dustInput.setSingleLine(true);
         dustInput.setTextSize(15);
         body.addView(dustInput,-1,-2);
+        dustMinutesInput=new EditText(ui);
+        int dustMinutes=feeds.dustMinutes();
+        if(dustMinutes>0)dustMinutesInput.setText(String.valueOf(dustMinutes));
+        dustMinutesInput.setHint("Minutes to reach it (0 = no time limit)");
+        dustMinutesInput.setInputType(InputType.TYPE_CLASS_NUMBER);
+        dustMinutesInput.setSingleLine(true);
+        dustMinutesInput.setTextSize(15);
+        body.addView(dustMinutesInput,-1,-2);
         note("Measured Stardust only. Restart window resets both goals’ progress and keeps the rules.");
         ScrollView scroll=new ScrollView(ui);scroll.addView(body);
         AlertDialog.Builder builder=new AlertDialog.Builder(ui).setTitle("Smart Hunt").setView(scroll)
@@ -202,11 +211,17 @@ final class HuntDialog {
                 String startLine=Hunt.windowStartLine(started,now,DateFormat.is24HourFormat(ui));
                 if(!startLine.isEmpty())window=startLine;
                 SessionStatsHistory.Change change=SessionStats.change(now-started);
-                String goal=change==null?"Catch and Stardust not measured yet (no session readings).":
-                    Hunt.goalLine(change.get(SessionStatsHistory.CAUGHT),change.get(SessionStatsHistory.SEEN),
+                String goal;
+                if(change==null)goal="Catch and Stardust not measured yet (no session readings).";
+                else{
+                    goal=Hunt.goalLine(change.get(SessionStatsHistory.CAUGHT),change.get(SessionStatsHistory.SEEN),
                         feeds.huntGoal(),change.coveredMs,now-started)
-                    +"\n"+Hunt.dustLine(change.get(SessionStatsHistory.DUST),change.get(SessionStatsHistory.DUST_SPENT),
-                        feeds.dustGoal(),change.coveredMs,now-started);
+                        +"\n"+Hunt.dustLine(change.get(SessionStatsHistory.DUST),change.get(SessionStatsHistory.DUST_SPENT),
+                            feeds.dustGoal(),change.coveredMs,now-started);
+                    String deadline=Hunt.dustDeadlineLine(change.get(SessionStatsHistory.DUST),feeds.dustGoal(),
+                        feeds.dustMinutes(),now-started,change.coveredMs,now-started);
+                    if(!deadline.isEmpty())goal+="\n"+deadline;
+                }
                 window=(window.isEmpty()?"":window+"\n")+goal;
             }
             windowStatus.setText(window.isEmpty()?"No goal window is running.":window);
@@ -248,6 +263,11 @@ final class HuntDialog {
         if(automatic.isChecked()&&(!SniperAccess.signedIn(activity)||!SmartHunt.conflict().isEmpty())){
             message("Check sign-in and stop conflicting automations first.");return;
         }
+        int dustMinutes=0;
+        try{String text=dustMinutesInput==null?"":dustMinutesInput.getText().toString().trim();dustMinutes=text.isEmpty()?0:Integer.parseInt(text);}
+        catch(NumberFormatException invalid){message("Stardust time limit must be a whole number.");return;}
+        if(dustMinutes<0||dustMinutes>Hunt.MAX_DUST_MINUTES){message("Enter 0 to 10080 minutes.");return;}
+        feeds.setDustMinutes(dustMinutes);
         feeds.setHuntGoal(goal);feeds.setDustGoal(dustGoal);
         feeds.saveHuntTargets(targets,focus.isChecked());
         feeds.hunt(mask);

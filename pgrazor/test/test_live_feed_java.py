@@ -158,6 +158,31 @@ class LiveFeedJavaTests(unittest.TestCase):
         expect('stale snapshot confirms no storage rule', hunt_test)
         expect('stale snapshot does not block non-storage rules', hunt_test)
 
+    def test_smart_hunt_timed_stardust_goal(self):
+        """An optional time limit for the Stardust goal counts from the saved goal window and uses measured Stardust."""
+        source = lambda name: (ROOT / 'src/dev/pgrazor' / name).read_text(encoding='utf-8')
+        hunt = source('Hunt.java')
+        self.assertIn('MAX_DUST_GOAL=9999999, MAX_DUST_MINUTES=10080', hunt)
+        self.assertIn('static String dustDeadlineLine(double earned,int goal,int minutes,long elapsedMs,long coveredMs,long windowMs)', hunt)
+        feeds = source('NearbyFeeds.java')
+        self.assertIn('KEY_DUST_MINUTES = "nearbyDustMinutes"', feeds)
+        self.assertIn('int dustMinutes(){return Hunt.sanitizeDustMinutes(readInt(KEY_DUST_MINUTES,0));}', feeds)
+        self.assertIn('void setDustMinutes(int minutes)', feeds)
+        dialog = source('HuntDialog.java')
+        self.assertIn('setHint("Minutes to reach it (0 = no time limit)")', dialog)
+        self.assertIn('if(dustMinutes>0)dustMinutesInput.setText(String.valueOf(dustMinutes));', dialog)
+        self.assertNotIn('dustMinutesInput.setText(String.valueOf(feeds.dustMinutes()));', dialog)
+        self.assertIn('feeds.setDustMinutes(dustMinutes);', dialog)
+        self.assertIn('Hunt.dustDeadlineLine(change.get(SessionStatsHistory.DUST),feeds.dustGoal(),', dialog)
+        self.assertIn('feeds.dustMinutes(),now-started,change.coveredMs,now-started)', dialog)
+        self.assertIn('nearbyDustMinutes', source('BackupReview.java'))
+        self.assertIn('else if(key.equals("nearbyDustMinutes"))integer(value,10080,key);', source('SettingsBackupRules.java'))
+        hunt_test = (ROOT / 'test/HuntTest.java').read_text(encoding='utf-8')
+        self.assertIn('dust deadline shows remaining time', hunt_test)
+        self.assertIn('dust deadline passed with partial coverage stays lower bound', hunt_test)
+        guide = (ROOT.parent / 'website/src/featureGuides.js').read_text(encoding='utf-8')
+        self.assertIn('An optional time limit in minutes for the Stardust goal counts from the same saved window start', guide)
+
     def test_nearby(self):
         """Nearby model, merger, fixture and iFlowGo parsers, controller; offline, fake clock, no network."""
         sdk = Path(os.environ.get('ANDROID_HOME', str(Path(os.environ.get('LOCALAPPDATA', str(Path.home()))) / 'Android/Sdk')))
