@@ -50,7 +50,8 @@ final class SmartHunt {
     private static String profile,name,id;
     private static int mask;
     private static volatile boolean automatic;
-    private static boolean throwing,refreshStorage;
+    private static boolean throwing,refreshStorage,verifiedShundo;
+    private static final java.util.BitSet caughtShundos=new java.util.BitSet();
     private static long next,started,session,request=1L<<40;
     private static NearbyData.NativeRow target;
     private static Hunt.Inventory previous;
@@ -91,13 +92,13 @@ final class SmartHunt {
         travel=auto?mode:Travel.LOCAL;
         originLat=Control.currentLatitude();originLon=Control.currentLongitude();
         if(!running){
-            tried.clear();previous=null;
+            tried.clear();caughtShundos.clear();previous=null;
             profile=AccountProfiles.currentId();
         }
         resetTarget();mask=rules;automatic=auto;running=true;
         report(!auto?"Monitoring matches":travel==Travel.LOCAL?"Looking for local targets":"Checking feeds");
     }
-    private static void resetTarget(){target=null;throwing=false;next=0;}
+    private static void resetTarget(){target=null;throwing=verifiedShundo=false;next=0;}
     static synchronized void stop(){
         cancelLeg();run=new HuntRun(0,0);running=false;stops=false;refreshStorage=false;resetTarget();previous=null;tried.clear();status="";
     }
@@ -124,7 +125,7 @@ final class SmartHunt {
         walkToken=arrived=0;destination=null;
     }
     private static boolean wanted(NearbyFeeds feeds,int dex){
-        return stops?dex==KECLEON:feeds.huntSpecies(dex);
+        return stops?dex==KECLEON:feeds.huntSpecies(dex)&&((mask&Hunt.SKIP_SHUNDO)==0||!caughtShundos.get(dex));
     }
     private static String encounter(NearbyItem item){
         if(item.fort!=null)return null;
@@ -335,9 +336,11 @@ final class SmartHunt {
                         ||config()==null||!conflict().isEmpty()){
                     report("Skipped "+name);break;
                 }
+                verifiedShundo="shiny".equals(phase)&&iv.optInt(0)==15&&iv.optInt(1)==15&&iv.optInt(2)==15;
                 throwing=true;report("Catching "+name);return true;
             case "caught":
                 if(!throwing)return true;
+                if(verifiedShundo)caughtShundos.set(target.speciesId);
                 if(collectionSize>0)completed.set(target.speciesId);
                 run.caught();report("Caught "+name);
                 if(Hunt.usesStorage(mask)||collectionSize>0){previous=PokemonDumpSettings.inventory();refreshStorage=true;}

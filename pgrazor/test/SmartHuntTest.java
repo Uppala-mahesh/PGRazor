@@ -165,6 +165,21 @@ public final class SmartHuntTest {
         depart();check(Control.currentLatitude()==1.004,"prefer a fresh reachable target over an empty pin");
         SmartHunt.stop();
     }
+    static void delayedStorage(String local)throws Exception{
+        Control.engine.position(1,2);Control.nearby.clearProvider();
+        start(Hunt.SHINY|Hunt.PERFECT|Hunt.SKIP_SHUNDO,true);
+        PokemonDumpSettings.bag=new Hunt.Inventory();PokemonDumpSettings.bag.captured=10;
+        snapshot(local);tick();long req=request();
+        SmartHunt.publish(event(req,"shiny"));SmartHunt.publish(event(req,"caught"));
+        PokemonDumpSettings.bag=new Hunt.Inventory();PokemonDumpSettings.bag.captured=11;
+        snapshot(local.replace("88","89"));tick();
+        check(SmartHunt.config()==null,"confirmed Shundo excluded while the refreshed inventory lags");
+        SmartHunt.start(Control.nearbyHunt,true);tick();
+        check(SmartHunt.config()==null,"apply keeps confirmed Shundos");
+        start(Hunt.SHINY|Hunt.PERFECT|Hunt.SKIP_SHUNDO,true);
+        snapshot(local);tick();request();
+        SmartHunt.stop();
+    }
     static void presets(){
         HuntPreset original=new HuntPreset("25,415","25",true,true,Hunt.ACTIVE|Hunt.SHINY|Hunt.PERFECT|Hunt.SKIP_SHUNDO,40,1);
         HuntPreset loaded=HuntPreset.decode(original.encode());
@@ -225,7 +240,7 @@ public final class SmartHuntTest {
         SmartHunt.publish(event(req,"shiny"));Control.ready=false;tick();Control.ready=true;
         snapshot(local.replace("88","89"));tick();
         check(!SmartHunt.automatic()&&SmartHunt.config()==null,"readiness loss during throw must not authorize another catch");
-        travel();kecleon();limits(local);retries();priority();presets();
+        travel();kecleon();limits(local);retries();priority();presets();delayedStorage(local);
         System.out.println("PASS Smart Hunt encounter selection, validation, confirmed catches, stop and recovery");
     }
 }
