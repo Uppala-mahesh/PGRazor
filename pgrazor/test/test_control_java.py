@@ -329,6 +329,7 @@ class ControlJavaTests(unittest.TestCase):
                 'Control.java', 'RocketLineups.java', 'RaidLineup.java', 'AutoRaidPreferences.java',
                 'MapCatchStatus.java', 'MotionEngine.java', 'MotionLoop.java', 'LocationState.java', 'GameRoutesController.java',
                 'AutoWalkDynamic.java', 'AutoWalkPlanner.java', 'WalkingSpeed.java',
+                'WalkRecorder.java', 'GpxRoute.java', 'GpxCodec.java', 'RouteStart.java',
                 'CameraHeadingState.java', 'CameraSteering.java', 'JoystickVisibilityState.java',
                 'BerryPriority.java', 'MapTapSequence.java', 'CooldownState.java',
                 'VgpController.java', 'CatchOutcomeController.java', 'OverlayLayerState.java', 'SettingsWriter.java', 'SmartCatchPreferences.java', 'VgpTriggerPreferences.java', 'SessionStatsHistory.java', 'GymAutomationPreferences.java', 'BuddyEmotionPreferences.java', 'ResearchPreferences.java',

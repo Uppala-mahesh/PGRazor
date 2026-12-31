@@ -21,6 +21,15 @@
 - **Background battles** are optional for buddy hearts in Dailies and the Buddy Emotion Engine. Dailies also offers fast background training.
 - **Accounts** lets you update each imported PTC password or sign in through your browser.
 - **Export owned Pokémon** lets you choose a folder and keeps earlier exports.
+- **Record a walk** in Auto-walk captures your path and numbered stops. Preview, reverse, save or export the walk as GPX.
+
+- **Auto Gym** and **Gym Slotter** now place favorites with your defender tag. Untagged favorites stay out of the lowest-CP fallback.
+- **Daily Incense Session** and **EZ Button Dailies** now share a saved walking heading. Drag the compass arrow over a zoomable map, type 0–359°, or choose Auto to use your direction when the walk starts.
+- **Session stats** now shows a timer and your gains since opening the app. **Reset session** restarts just that timer and its counters, leaving the hourly, daily and weekly totals intact.
+- **Accounts** lets you update the saved password for each imported PTC account or choose to sign in through your browser. Open **⋯** beside the account to choose either option.
+- **Buddy Emotion Engine** adds an optional **Background buddy battles** switch (off by default).
+- **EZ Button Dailies** adds **Battle hearts (background)** under **Buddy hearts** and **Fast background training** under **Team Leader training** (both off by default).
+- **Export owned Pokémon** now asks where to save, like the settings and log exports. Use Downloads/PGRazor or choose a folder for all export files. In a chosen folder, the file names include the date and time, so earlier exports stay.
 
 ### Improvements & fixes
 
