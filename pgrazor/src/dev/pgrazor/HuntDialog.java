@@ -28,6 +28,7 @@ final class HuntDialog {
     private final NearbyFeeds feeds;
     private final List<AlertDialog> children;
     static void show(Activity activity){
+        if(SmartHunt.huntingStops()){KecleonDialog.show(activity);return;}
         if(activity.isFinishing()||activity.isDestroyed())return;
         NearbyFeeds feeds=NearbyFeeds.get(activity);
         feeds.reloadTargets();
@@ -251,6 +252,7 @@ final class HuntDialog {
     }
 
     private void start(){
+        if(SmartHunt.huntingStops()){message("Stop Kecleon first.");return;}
         if(!sameProfile()){dialog.dismiss();return;}
         int mask=Hunt.ACTIVE;
         for(Map.Entry<Integer,CheckBox> entry:rules.entrySet())if(entry.getValue().isChecked())mask|=entry.getKey();

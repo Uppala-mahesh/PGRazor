@@ -300,6 +300,11 @@ final class NearbyFeeds {
         }
     }
 
+    boolean kecleonReady(){
+        for(Feed f:feeds)if(f.provider instanceof LivePokeMapFeed)return f.provider.ready();
+        return false;
+    }
+
     NearbyController.View huntView(boolean reports){
         if(reports)tick();
         else{Control.nearby.touch();observe();}

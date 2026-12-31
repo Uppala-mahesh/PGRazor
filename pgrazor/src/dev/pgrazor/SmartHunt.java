@@ -14,6 +14,21 @@ final class SmartHunt {
     enum Travel { LOCAL, WALK, TELEPORT, MIXED }
     private static final long ARRIVAL_MS=15000, MAP_LOAD_MS=8000, PREVIEW_MS=2000;
     private static final double PIN_METERS=20;
+    private static final int KECLEON=352;
+    private static final long STOP_WAIT_MS=45000;
+    private static volatile boolean stops;
+    static boolean huntingStops(){return running&&stops;}
+    static synchronized boolean startStops(Travel mode){
+        if(running)return false;
+        start(Hunt.ACTIVE,true,mode);
+        stops=true;
+        report(mode==Travel.LOCAL?"Looking for loaded Kecleon":"Searching for Kecleon stops");
+        return true;
+    }
+    static synchronized boolean atStop(){return huntingStops()&&destination!=null&&destination.fort!=null;}
+    static synchronized void skipStop(){
+        if(atStop()){cancelLeg();report("Stop skipped");}
+    }
     private static volatile Travel travel=Travel.LOCAL;
     private static final HashSet<String> visited=new HashSet<>();
     private static NearbyItem destination;
@@ -62,7 +77,7 @@ final class SmartHunt {
         start(rules,auto,mode,0);
     }
     static synchronized void start(int rules,boolean auto,Travel mode,int speciesGoal){
-        cancelLeg();visited.clear();
+        stops=false;cancelLeg();visited.clear();
         completed.clear();
         collectionSize=auto?speciesGoal:0;
         movement=Control.engine.routeGeneration();
@@ -77,10 +92,10 @@ final class SmartHunt {
     }
     private static void resetTarget(){target=null;throwing=false;next=0;}
     static synchronized void stop(){
-        cancelLeg();visited.clear();running=false;refreshStorage=false;resetTarget();previous=null;tried.clear();status="";
+        cancelLeg();visited.clear();running=false;stops=false;refreshStorage=false;resetTarget();previous=null;tried.clear();status="";
     }
     private static boolean current(){
-        return running&&mask==Control.nearbyHunt&&Objects.equals(profile,AccountProfiles.currentId());
+        return running&&(stops||mask==Control.nearbyHunt)&&Objects.equals(profile,AccountProfiles.currentId());
     }
     private static boolean within(NearbyData.NativeRow row){
         return Hunt.inRange(row,Control.currentLatitude(),Control.currentLongitude(),System.currentTimeMillis());
@@ -101,14 +116,23 @@ final class SmartHunt {
         pending=null;
         walkToken=arrived=0;destination=null;
     }
+    private static boolean wanted(NearbyFeeds feeds,int dex){
+        return stops?dex==KECLEON:feeds.huntSpecies(dex);
+    }
     private static String encounter(NearbyItem item){
+        if(item.fort!=null)return null;
         return item.row!=null?item.row.base.encounterId:item.feed.encounterId;
     }
     private static String pin(NearbyItem item){
+        if(item.fort!=null){
+            String id=item.fort.stopId();
+            return "stop:"+(id.isEmpty()?item.key():id)+"@"+item.fort.kecleonUntil;
+        }
         return item.dexId()+"@"+Math.round(item.lat*100000)+","+Math.round(item.lon*100000);
     }
     private static boolean sameSpawn(NearbyItem item){
         if(destination==null)return true;
+        if(atStop())return item.dexId()==KECLEON&&NearbyData.distanceMeters(item.lat,item.lon,destination.lat,destination.lon)<=Hunt.RANGE;
         String expected=encounter(destination);
         return item.dexId()==destination.dexId()&&(expected==null||expected.equals(encounter(item)))
             &&NearbyData.distanceMeters(item.lat,item.lon,destination.lat,destination.lon)<=PIN_METERS;
@@ -123,8 +147,9 @@ final class SmartHunt {
     private static boolean pursuing(NearbyFeeds feeds,long now,long wall){
         if(destination==null)return false;
         double left=NearbyData.distanceMeters(Control.currentLatitude(),Control.currentLongitude(),destination.lat,destination.lon);
-        long remaining=destination.endsAt(wall)-wall;
-        if(remaining<=0||!feeds.huntSpecies(destination.dexId())){
+        boolean stop=atStop();
+        long remaining=(stop?destination.fort.kecleonUntil:destination.endsAt(wall))-wall;
+        if(remaining<=0||!stop&&!wanted(feeds,destination.dexId())){
             cancelLeg();report("Target expired or changed");return true;
         }
         if(left>Hunt.RANGE||left>PIN_METERS&&walkToken!=0&&Control.engine.walking){
@@ -135,6 +160,12 @@ final class SmartHunt {
             report("Walking to "+name+" · "+Math.round(left)+" m");return true;
         }
         if(arrived==0)arrived=now;
+        if(stop){
+            long wait=Math.min(remaining,STOP_WAIT_MS-(now-arrived));
+            if(wait<=0){cancelLeg();report("No Kecleon loaded · searching");return true;}
+            report("Tap Kecleon off "+name+" · "+((wait+999)/1000)+"s");
+            return false;
+        }
         if(now-arrived>=ARRIVAL_MS){cancelLeg();report("Spawn unavailable · searching");return true;}
         report("Waiting for "+name+" on the game map");
         return false;
@@ -148,15 +179,19 @@ final class SmartHunt {
         NearbyItem pick=null;
         long wait=Long.MAX_VALUE;
         for(NearbyItem item:view.items){
-            if(!item.isPokemon()||item.dexId()<=0||!feeds.huntSpecies(item.dexId())||completed.get(item.dexId()))continue;
-            if(item.row!=null&&(item.row.base.accuracy!=NearbyData.Accuracy.EXACT||!Hunt.candidate(mask,item,bag)))continue;
-            if(!Hunt.matches(mask&~Hunt.SHINY,item,bag,false))continue;
+            boolean stop=stops&&item.fort!=null&&item.fort.type==NearbyItem.Fort.Type.STOP&&item.fort.kecleonActive(now);
+            if(!stop){
+                if(!item.isPokemon()||item.dexId()<=0||!wanted(feeds,item.dexId())||completed.get(item.dexId()))continue;
+                if(item.row!=null&&(item.row.base.accuracy!=NearbyData.Accuracy.EXACT||!Hunt.candidate(mask,item,bag)))continue;
+                if(!Hunt.matches(mask&~Hunt.SHINY,item,bag,false))continue;
+            }
+            if(!NearbyData.validPosition(item.lat,item.lon))continue;
             double meters=NearbyData.distanceMeters(lat,lon,item.lat,item.lon);
-            if(meters<=Hunt.RANGE||meters>=best||!Double.isFinite(meters)
+            if((!stop&&meters<=Hunt.RANGE)||meters>=best||!Double.isFinite(meters)
                 ||NearbyData.distanceMeters(originLat,originLon,item.lat,item.lon)>NearbyController.RADIUS_KM*1000)continue;
-            long budget=item.endsAt(now)-now-MAP_LOAD_MS;
+            long budget=(stop?item.fort.kecleonUntil:item.endsAt(now))-now-MAP_LOAD_MS;
             if(budget<=0||tried.contains(encounter(item))||visited.contains(pin(item)))continue;
-            long eta=walk(meters)?duration(meters):0;
+            long eta=meters>Hunt.RANGE&&walk(meters)?duration(meters):0;
             if(eta>=budget)continue;
             long cooldown=Cooldown.remainingAt(item.lat,item.lon);
             if(cooldown>=budget)continue;
@@ -165,11 +200,15 @@ final class SmartHunt {
         }
         if(pick==null){
             pending=null;
-            report(wait!=Long.MAX_VALUE?"Travel cooldown · "+((wait+999)/1000)+"s":"Searching for reachable matches · "+view.providerRecords+" feed reports");
+            report(wait!=Long.MAX_VALUE?"Travel cooldown · "+((wait+999)/1000)+"s":stops?"Searching for Kecleon stops nearby":"Searching for reachable matches · "+view.providerRecords+" feed reports");
             return;
         }
         if(!current()||!Control.nearby.current(view.session)||!storageReady()||!travelBlock().isEmpty()||Control.catchScreenVisible()){pending=null;report("Waiting for the map");return;}
-        name=feeds.speciesName(pick.dexId());
+        name=pick.fort==null?feeds.speciesName(pick.dexId()):pick.fort.name.isEmpty()?"the PokéStop":pick.fort.name;
+        if(pick.fort!=null&&best<=Hunt.RANGE){
+            pending=null;destination=pick;visited.add(pin(pick));arrived=SystemClock.elapsedRealtime();
+            report("Tap Kecleon off "+name);return;
+        }
         String key=pin(pick)+"/"+encounter(pick);
         long clock=SystemClock.elapsedRealtime();
         if(!key.equals(pending)||clock>departAt+POLL_MS*2){pending=key;departAt=clock+PREVIEW_MS;}
@@ -195,6 +234,9 @@ final class SmartHunt {
         next=now+POLL_MS;
         if(!current()||!Control.nearbyLive()){stop();return;}
         NearbyFeeds feeds=NearbyFeeds.get(activity);
+        if(stops&&travel!=Travel.LOCAL&&!feeds.kecleonReady()){
+            cancelLeg();travel=Travel.LOCAL;report("LivePokeMap signed out · local only");return;
+        }
         if(automatic){
             String busy=conflict();
             if(!busy.isEmpty()||!SniperAccess.signedIn(activity)){
@@ -228,7 +270,7 @@ final class SmartHunt {
         NearbyData.NativeRow nearest=null;
         double best=Double.POSITIVE_INFINITY;
         for(NearbyItem item:view.items){
-            if(!item.isPokemon()||item.dexId()<=0||!feeds.huntSpecies(item.dexId())||completed.get(item.dexId()))continue;
+            if(!item.isPokemon()||item.dexId()<=0||!wanted(feeds,item.dexId())||completed.get(item.dexId()))continue;
             if(Hunt.matches(mask,item,bag,stale))matches.add(item);
             if(!automatic||view.state!=NearbyController.NativeState.READY||item.row==null)continue;
             NearbyData.NativeRow row=item.row.base;
@@ -236,9 +278,10 @@ final class SmartHunt {
             double distance=NearbyData.distanceMeters(Control.currentLatitude(),Control.currentLongitude(),row.lat,row.lon);
             if(distance<best){best=distance;nearest=row;}
         }
-        feeds.notifyMatches(view,matches);
+        if(!stops)feeds.notifyMatches(view,matches);
         if(!automatic){report("Monitoring · "+matches.size()+" matches");return;}
         if(Cooldown.remaining()>0){pending=null;report("Cooldown · "+((Cooldown.remaining()+999)/1000)+"s");return;}
+        if(nearest==null&&stops&&travel==Travel.LOCAL){report("Looking for loaded Kecleon");return;}
         if(nearest==null&&travel!=Travel.LOCAL){
             if(destination==null)travelNext(feeds,view,bag,System.currentTimeMillis());
             return;

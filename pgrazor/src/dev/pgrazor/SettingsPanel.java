@@ -1077,6 +1077,7 @@ final class SettingsPanel {
         launch(tasks, "EZ Button Dailies", () -> EzDailiesDialog.show(activity));
         travel(tasks, "Daily Incense Session", () -> AutomationPanel.showIncense(activity));
         travel(tasks, "Shiny Sniper", () -> ShundoSniper.show(activity));
+        launch(tasks, "Kecleon", () -> {hide();KecleonDialog.show(activity);});
         launch(tasks, "Smart Hunt", () -> {hide();HuntDialog.show(activity);});
         launch(tasks, "Shiny Scanner (Experimental)", () -> ShinyScanner.show(activity));
         travel(tasks, "Auto-Raid", () -> AutoRaidDialog.show(activity));

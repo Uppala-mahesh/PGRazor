@@ -84,6 +84,40 @@ public final class SmartHuntTest {
         check(Control.jumps==4,"stop during countdown cancels departure");
         SmartHunt.stop();
     }
+    static void kecleon()throws Exception{
+        SmartHunt.stop();Control.engine.stop();Control.engine.position(1,2);Control.nearby.clearProvider();
+        Control.nearbyHunt=Hunt.MISSING;int before=Control.jumps;
+        check(SmartHunt.startStops(SmartHunt.Travel.TELEPORT),"start stop hunt");
+        snapshot("{species:25,id:'12',lat:1,lon:2}");
+        NearbyItem.Fort stop=new NearbyItem.Fort(NearbyItem.Fort.Type.STOP,1.002,2,"LivePokeMap");
+        stop.id="stop:1";stop.name="Park";stop.kecleonUntil=System.currentTimeMillis()+90000;
+        Control.nearby.acceptProvider(new NearbyData.ProviderSnapshot("LivePokeMap",Control.nearby.session(),
+            SystemClock.now,1,2,2,null,java.util.Collections.emptyList(),java.util.Collections.singletonList(stop)));
+        depart();
+        check(Control.jumps==before+1&&SmartHunt.atStop()&&SmartHunt.config()==null,"travel without throwing at a stop");
+        snapshot("{species:25,id:'88',lat:1.002,lon:2}");tick();
+        check(SmartHunt.config()==null&&SmartHunt.status().contains("Tap Kecleon"),"ignore unrelated encounters");
+        snapshot("{species:352,id:'88',lat:1.002,lon:2}");tick();
+        long req=request();
+        SmartHunt.publish(event(req,"keep").put("species",352));
+        check(SmartHunt.config().endsWith("|88|1|1|0|0"),"verified Kecleon throw");
+        SmartHunt.publish(event(req,"caught"));tick();
+        check(SmartHunt.status().contains("1 caught")&&!SmartHunt.atStop(),"no repeat stop");
+        SmartHunt.stop();check(Control.nearbyHunt==Hunt.MISSING,"preserve hunt filters");
+        SmartHunt.startStops(SmartHunt.Travel.WALK);
+        snapshot("");tick();check(SmartHunt.atStop()&&!Control.engine.walking,"stop already within reach");
+        SmartHunt.skipStop();tick();check(!SmartHunt.atStop(),"skip suppresses repeat");
+        SmartHunt.stop();SmartHunt.startStops(SmartHunt.Travel.WALK);
+        snapshot("");tick();check(SmartHunt.atStop(),"new session");
+        SystemClock.now+=46000;snapshot("");tick();
+        check(!SmartHunt.atStop()&&SmartHunt.config()==null,"empty stop times out without a throw");
+        SmartHunt.stop();SmartHunt.startStops(SmartHunt.Travel.TELEPORT);
+        stop.kecleonUntil=System.currentTimeMillis()-1;
+        snapshot("");Control.nearby.acceptProvider(new NearbyData.ProviderSnapshot("LivePokeMap",Control.nearby.session(),
+            SystemClock.now,1,2,2,null,java.util.Collections.emptyList(),java.util.Collections.singletonList(stop)));
+        depart();check(!SmartHunt.atStop()&&Control.jumps==before+1,"expired report ignored");
+        SmartHunt.stop();
+    }
     public static void main(String[] args)throws Exception{
         String local="{species:25,id:'88',lat:1.0001,lon:2}";
         start(Hunt.PERFECT,true);
@@ -114,7 +148,7 @@ public final class SmartHuntTest {
         check(SmartHunt.config()==null,"readiness lost");tick();Control.ready=true;
         start(0,true);snapshot(local);SystemClock.now+=NearbyController.NATIVE_FRESH_MS;tick();
         check(SmartHunt.config()==null,"no stale map catch");
-        travel();
+        travel();kecleon();
         System.out.println("PASS Smart Hunt encounter selection, validation, confirmed catches, stop and recovery");
     }
 }
@@ -144,6 +178,7 @@ class Control {
     static String automationWait(){return "Waiting";}
 }
 class NearbyFeeds {
+    boolean kecleonReady(){return true;}
     static NearbyFeeds get(Object a){return new NearbyFeeds();}
     NearbyController.View huntView(boolean reports){Control.nearby.touch();return Control.nearby.view(Control.currentLatitude(),Control.currentLongitude());}
     boolean huntSpecies(int dex){return dex==25;}
