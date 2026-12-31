@@ -52,6 +52,7 @@ final class HuntDialog {
     private AlertDialog dialog;
     private String targets=Control.nearbyTargets,excluded;
     private Button exclusions;
+    private RadioGroup choices;
     private final boolean prefillMode;
     private final int prefillMask;
     private final boolean prefillFocus;
@@ -75,10 +76,12 @@ final class HuntDialog {
     void show(){
         boolean active=Control.nearbyHunt!=0;
         live=SettingsUi.caption(ui,"");body.addView(live);
+        Button presets=button("Hunt presets");body.addView(presets,-1,-2);
+        presets.setOnClickListener(v->presets());
         automatic=check("Catch matches automatically",!SmartHunt.running()||SmartHunt.automatic());
         note("May spend Golden Razz Berries and Ultra Balls. Uncheck to monitor without moving or catching.");
         section("Travel for this run");
-        RadioGroup choices=new RadioGroup(ui);
+        choices=new RadioGroup(ui);
         body.addView(choices,-1,-2);
         String[] labels={"Stay here · "+Hunt.RANGE+" m","Walk to matches","Teleport to matches",
             "Walk up to "+(int)NearbyController.TELEPORT_METERS+" m, otherwise teleport"};
@@ -274,11 +277,85 @@ final class HuntDialog {
         handler.postDelayed(this::refresh,1000);
     }
 
+    private int selectedRules(){
+        int mask=Hunt.ACTIVE;
+        for(Map.Entry<Integer,CheckBox> entry:rules.entrySet())if(entry.getValue().isChecked())mask|=entry.getKey();
+        return mask;
+    }
+    private void showChild(AlertDialog child){
+        if(!sameProfile()||!dialog.isShowing())return;
+        NearbyDetails.track(children,child);child.show();MapTheme.styleButtons(child);
+    }
+    private boolean canEdit(){
+        return sameProfile()&&dialog.isShowing()&&profile!=null&&!profile.isEmpty();
+    }
+    private void presets(){
+        if(!canEdit()){message("Wait for the active profile.");return;}
+        android.content.SharedPreferences store=AccountProfiles.preferences(activity,"pgrazor-hunt-presets");
+        java.util.ArrayList<String> names=new java.util.ArrayList<>(store.getAll().keySet());
+        java.util.Collections.sort(names,String.CASE_INSENSITIVE_ORDER);
+        if(names.isEmpty()){savePreset(store);return;}
+        showChild(new AlertDialog.Builder(ui).setTitle("Hunt presets")
+            .setItems(names.toArray(new String[0]),(d,i)->choosePreset(store,names.get(i)))
+            .setPositiveButton("Save current",(d,w)->savePreset(store)).setNegativeButton("Cancel",null).create());
+    }
+    private void savePreset(android.content.SharedPreferences store){
+        if(!canEdit())return;
+        final HuntPreset draft;
+        try{draft=new HuntPreset(targets,excluded,focus.isChecked(),oneEach.isChecked(),selectedRules(),
+            readLimit(checkLimit),readLimit(catchLimit));}
+        catch(IllegalArgumentException invalid){message("Review species, one-per-species mode and run limits first.");return;}
+        EditText name=new EditText(ui);name.setHint("Preset name");name.setSingleLine(true);
+        name.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(HuntPreset.MAX_NAME)});
+        showChild(new AlertDialog.Builder(ui).setTitle("Save targeting rules")
+            .setMessage("Saves species, exclusions, conditions and run limits for this profile. Travel, automatic catching and goal windows stay separate.")
+            .setView(name).setNegativeButton("Cancel",null).setPositiveButton("Save",(d,w)->{
+                if(!canEdit())return;
+                String key=name.getText().toString().trim();
+                if(!HuntPreset.validName(key)){message("Enter a preset name.");return;}
+                Map<String,?> saved=store.getAll();
+                for(String existing:saved.keySet())if(existing.equalsIgnoreCase(key)){
+                    showChild(new AlertDialog.Builder(ui).setTitle("Replace "+existing+"?")
+                        .setNegativeButton("Cancel",null).setPositiveButton("Replace",(c,b)->{
+                            if(canEdit())store.edit().putString(existing,draft.encode()).apply();
+                        }).create());return;
+                }
+                if(saved.size()>=HuntPreset.MAX_COUNT){message("Delete a preset first. Limit "+HuntPreset.MAX_COUNT+".");return;}
+                store.edit().putString(key,draft.encode()).apply();message("Preset saved");
+            }).create());
+    }
+    private void choosePreset(android.content.SharedPreferences store,String key){
+        if(!canEdit())return;
+        AlertDialog.Builder choice=new AlertDialog.Builder(ui).setTitle(key).setNegativeButton("Cancel",null)
+            .setNeutralButton("Delete",(d,w)->showChild(new AlertDialog.Builder(ui).setTitle("Delete "+key+"?")
+                .setNegativeButton("Cancel",null).setPositiveButton("Delete",(c,b)->{
+                    if(canEdit())store.edit().remove(key).apply();
+                }).create()));
+        try{
+            HuntPreset saved=HuntPreset.decode(store.getString(key,null));
+            Hunt.Species list=new Hunt.Species(saved.targets,saved.focus,saved.excluded);
+            choice.setMessage((saved.focus?list.count()+" eligible targets":"All species")+" · "+list.excluded+" excluded\n"
+                +"Loads for review with catching off and travel set to Stay here. Your current run continues until you apply changes.")
+                .setPositiveButton("Load",(d,w)->{
+                    if(!canEdit())return;
+                    targets=saved.targets;excluded=saved.excluded;focus.setChecked(saved.focus);targetLabel();
+                    oneEach.setChecked(saved.each);
+                    for(CheckBox box:rules.values())box.setChecked(false);
+                    for(Map.Entry<Integer,CheckBox> rule:rules.entrySet())if((saved.mask&rule.getKey())!=0)rule.getValue().setChecked(true);
+                    checkLimit.setText(saved.checks==0?"":String.valueOf(saved.checks));
+                    catchLimit.setText(saved.catches==0?"":String.valueOf(saved.catches));
+                    automatic.setChecked(false);mode=SmartHunt.Travel.LOCAL;
+                    choices.check(choices.getChildAt(mode.ordinal()).getId());
+                    message("Loaded for review. Enable automatic catching to use run limits.");
+                });
+        }catch(IllegalArgumentException|ClassCastException invalid){choice.setMessage("This preset is damaged or unsupported.");}
+        showChild(choice.create());
+    }
+
     private void start(){
         if(SmartHunt.huntingStops()){message("Stop Kecleon first.");return;}
         if(!sameProfile()){dialog.dismiss();return;}
-        int mask=Hunt.ACTIVE;
-        for(Map.Entry<Integer,CheckBox> entry:rules.entrySet())if(entry.getValue().isChecked())mask|=entry.getKey();
+        int mask=selectedRules();
         if(automatic.isChecked()&&oneEach.isChecked()&&!focus.isChecked()){message("Enable Only saved targets for one catch per species.");return;}
         if(focus.isChecked()&&targets.isEmpty()){message("Choose target species first.");return;}
         try{if(species().count()==0){message("All targets are excluded. Edit the species lists.");return;}}
@@ -325,7 +402,6 @@ final class HuntDialog {
         group.addView(field,-1,-2);return field;
     }
     private int readLimit(EditText field){
-        if(!automatic.isChecked())return 0;
         String text=field.getText().toString().trim();
         if(text.isEmpty())return 0;
         int value=Integer.parseInt(text);
@@ -341,7 +417,7 @@ final class HuntDialog {
         if(editing!=SmartHunt.running()||SmartHunt.huntingStops()){message("Hunt changed. Reopen Smart Hunt.");dialog.dismiss();return;}
         if(SmartHunt.busy()){message("Wait for this encounter to finish.");return;}
         int checks,catches;
-        try{checks=readLimit(checkLimit);catches=readLimit(catchLimit);}
+        try{checks=automatic.isChecked()?readLimit(checkLimit):0;catches=automatic.isChecked()?readLimit(catchLimit):0;}
         catch(NumberFormatException invalid){message("Enter run limits from 0 to "+HuntRun.MAX_CHECKS+".");return;}
         if(checks>0&&catches>checks){message("Catch limit cannot exceed the check limit.");return;}
         int dustMinutes=0;

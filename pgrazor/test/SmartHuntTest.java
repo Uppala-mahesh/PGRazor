@@ -165,6 +165,19 @@ public final class SmartHuntTest {
         depart();check(Control.currentLatitude()==1.004,"prefer a fresh reachable target over an empty pin");
         SmartHunt.stop();
     }
+    static void presets(){
+        HuntPreset original=new HuntPreset("25,415","25",true,true,Hunt.ACTIVE|Hunt.SHINY|Hunt.PERFECT|Hunt.SKIP_SHUNDO,40,1);
+        HuntPreset loaded=HuntPreset.decode(original.encode());
+        check(loaded.mask==original.mask&&loaded.each&&loaded.focus&&loaded.checks==40&&loaded.catches==1
+            &&loaded.targets.equals("25,415")&&loaded.excluded.equals("25"),"preset round trip");
+        check(HuntPreset.decode("1|1|0|0|0|0||").excluded.isEmpty(),"unrestricted preset");
+        check(HuntPreset.validName("Weekend ✨")&&!HuntPreset.validName(" ")&&!HuntPreset.validName("two\nlines"),"preset names");
+        for(String bad:new String[]{"","2|1|0|0|0|0||","1|1|2|0|0|0||","1|1|0|1|0|0||","1|1|1|0|0|0|25|25",
+                "1|1|0|0|1|2||","1|1|0|0|0|4097||","1|4097|0|0|0|0||","1|49|0|0|0|0||","1|1|0|0|0|0||25,25"}){
+            try{HuntPreset.decode(bad);throw new AssertionError("invalid preset "+bad);}
+            catch(IllegalArgumentException expected){}
+        }
+    }
     static void retries(){
         HuntRun run=new HuntRun(0,0);
         check(HuntRun.RETRY_MS>NearbyController.PROVIDER_FRESH_MS,"requires refreshed provider");
@@ -212,7 +225,7 @@ public final class SmartHuntTest {
         SmartHunt.publish(event(req,"shiny"));Control.ready=false;tick();Control.ready=true;
         snapshot(local.replace("88","89"));tick();
         check(!SmartHunt.automatic()&&SmartHunt.config()==null,"readiness loss during throw must not authorize another catch");
-        travel();kecleon();limits(local);retries();priority();
+        travel();kecleon();limits(local);retries();priority();presets();
         System.out.println("PASS Smart Hunt encounter selection, validation, confirmed catches, stop and recovery");
     }
 }
