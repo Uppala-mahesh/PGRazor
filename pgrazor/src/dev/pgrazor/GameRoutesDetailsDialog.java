@@ -50,7 +50,7 @@ public final class GameRoutesDetailsDialog {
 
         AlertDialog dialog = Theme.builder(ctx)
             .setTitle("Route run")
-            .setView(layout)
+            .setView(Theme.scrollable(layout))
             .setNegativeButton("Close", null)
             .setNeutralButton("Stop", null)
             .create();
@@ -115,8 +115,9 @@ public final class GameRoutesDetailsDialog {
                     double meters = o.optDouble("distanceMeters", 0);
                     if (meters > 0) sb.append(String.format(Locale.US, "  •  %.0f m", meters));
                 }
-                sb.append("\nCompleted ").append(o.optInt("completions"))
-                  .append(" of ").append(o.optInt("maxCompletions"));
+                sb.append("\nCompleted ").append(o.optInt("completions"));
+                if (o.has("maxCompletions")) sb.append(" of ").append(o.optInt("maxCompletions"));
+                else sb.append(" during Daily Incense");
                 sb.append('\n').append(o.optString("status", ""));
                 String reward=o.optString("lastReward", "");
                 if(!reward.isEmpty())sb.append("\nLast rewards received: ").append(reward);
@@ -144,6 +145,7 @@ public final class GameRoutesDetailsDialog {
     private static String phaseText(String phase) {
         switch (phase) {
             case "WALK_TO_START":  return "Walking to the start";
+            case "AWAIT_LIST":     return "Refreshing nearby Routes";
             case "AWAIT_START":    return "Starting the Route";
             case "TRAVERSE":       return "Walking the Route";
             case "AWAIT_ELIGIBLE": return "Reaching the end";

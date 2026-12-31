@@ -1449,7 +1449,7 @@ public final class PogoFeedDialog {
                 if (maxCp > 0) sb.append("Max CP: ").append(maxCp).append('\n');
                 String[] knownMoves = PogoApiStats.cachedMovesFor(e.dexId, form);
                 if (knownMoves != null && knownMoves.length > 0)
-                    sb.append("Current moves: ").append(String.join(", ", knownMoves)).append("\n");
+                    sb.append("Known moves: ").append(String.join(", ", knownMoves)).append('\n');
             }
             return sb.toString().trim();
         }

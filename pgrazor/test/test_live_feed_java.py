@@ -35,6 +35,7 @@ class LiveFeedJavaTests(unittest.TestCase):
                 target.write_text(text, encoding='utf-8')
                 sources.append(target)
             sources.append(ROOT / 'src/dev/pgrazor/MotionEngine.java')
+            sources.append(ROOT / 'src/dev/pgrazor/SavedPlaces.java')
             sources += [ROOT / 'src/dev/pgrazor/IPlateauData.java', ROOT / 'src/dev/pgrazor/IPlateauSession.java',
                         ROOT / 'test/IPlateauDataTest.java']
             sources += [ROOT / 'src/dev/pgrazor/LiveFeedClient.java', ROOT / 'test/LiveFeedClientTest.java']
@@ -63,7 +64,8 @@ class LiveFeedJavaTests(unittest.TestCase):
         sniper = (ROOT / 'src/dev/pgrazor/ShundoSniper.java').read_text(encoding='utf-8')
         native = (ROOT / 'native/shundo.cpp').read_text(encoding='utf-8')
         timeout = int(re.search(r'RESULT_TIMEOUT_MS\s*=\s*([\d_]+)', sniper).group(1).replace('_', ''))
-        find = int(re.search(r'kFindMs\s*=\s*(\d+)', native).group(1))
+        search = (ROOT / 'native/shundo_search.h').read_text(encoding='utf-8')
+        find = int(re.search(r'find_ms\s*=\s*(\d+)', search).group(1))
         response = int(re.search(r'kResponseMs\s*=\s*(\d+)', native).group(1))
         berry = int(re.search(r'kBerryMs\s*=\s*(\d+)', native).group(1))
         throws = int(re.search(r'kMaxThrows\s*=\s*(\d+)', native).group(1))
@@ -176,7 +178,7 @@ class LiveFeedJavaTests(unittest.TestCase):
             sources += [ROOT / 'src/dev/pgrazor' / (name + '.java') for name in
                         ('NearbyData', 'NearbyMerger', 'NearbyProvider', 'NearbyController', 'IflowNearbyClient',
                          'CatchDust', 'Hunt', 'SightingWalk', 'GpxRoute', 'GpxCodec',
-                         'NearbyItem', 'NearbyResults', 'NearbyCombiner', 'PokemonTypes', 'NearbyLivePokeMap', 'LiveFeedData')]
+                         'NearbyItem', 'NearbyResults', 'NearbyCombiner', 'PokemonTypes', 'NearbyLivePokeMap', 'LiveFeedData', 'PogoMapClient')]
             sources.append(ROOT / 'test/NearbyFixtureProvider.java')  # test-only provider
             sources.append(ROOT / 'test/NearbyTest.java')
             sources.append(ROOT / 'test/FieldGuideTest.java')

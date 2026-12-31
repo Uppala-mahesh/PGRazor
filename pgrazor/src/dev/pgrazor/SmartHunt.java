@@ -10,7 +10,7 @@ import org.json.JSONObject;
 
 /** One foreground hunt. Only a fresh, local encounter ID may own the catch channel. */
 final class SmartHunt {
-    private static final long POLL_MS=1000, TIMEOUT_MS=45000;
+    private static final long POLL_MS=1000, TIMEOUT_MS=360000;
     private static final int LIMIT=4096;
     private static final HashSet<String> tried=new HashSet<>();
     private static volatile boolean running;

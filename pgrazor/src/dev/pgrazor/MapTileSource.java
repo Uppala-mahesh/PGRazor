@@ -4,8 +4,6 @@ import android.graphics.Bitmap;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
-import android.view.View;
-import android.widget.TextView;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
@@ -46,11 +44,11 @@ final class MapTileSource {
 
     interface Host {
         void onTilesChanged();
+        void onProblem(String message);
     }
 
     private static final int WORKERS = 2;
     private final Host host;
-    private final TextView status;
     private final MapTileCache cache;
     private final String base;
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -72,19 +70,35 @@ final class MapTileSource {
     private volatile Set<String> wanted = Collections.emptySet();
     private volatile boolean closed;
 
-    MapTileSource(Host host, TextView status, File directory, boolean dark) {
-        this(host, status, directory, dark, url -> (HttpURLConnection)url.openConnection());
+    MapTileSource(Host host, File directory) {
+        this(host, directory, url -> (HttpURLConnection)url.openConnection());
     }
 
-    MapTileSource(Host host, TextView status, File directory, boolean dark, Connection connection) {
+    MapTileSource(Host host, File directory, Connection connection) {
         this.host = host;
-        this.status = status;
         this.connection = connection;
         base = "https://tile.openstreetmap.org/";
-        cache = new MapTileCache(new File(directory, dark ? "osm-dark" : "osm"));
+        cache = new MapTileCache(new File(directory, "osm"));
     }
 
-    void setViewport(List<Tile> tiles) {
+    /** Place only visible tiles around a normalized map center. Wrap longitude, clip at the poles. */
+    void setViewport(double centerX, double centerY, int zoom, double pixels, int width, int height) {
+        if (closed || width <= 0 || height <= 0) return;
+        int count = 1 << zoom;
+        double originX = centerX * (pixels * count) - width / 2.0;
+        double originY = centerY * (pixels * count) - height / 2.0;
+        int left = zoom == 0 ? 0 : (int)Math.floor(originX / pixels), top = (int)Math.floor(originY / pixels);
+        int right = zoom == 0 ? 0 : (int)Math.floor((originX + width - 1) / pixels), bottom = (int)Math.floor((originY + height - 1) / pixels);
+        List<Tile> tiles = new ArrayList<>();
+        for (int y = Math.max(0, top); y <= Math.min(count - 1, bottom); y++) {
+            for (int x = left; x <= right && tiles.size() < 60; x++) {
+                tiles.add(new Tile(zoom, Math.floorMod(x, count), y, (float)(x * pixels - originX), (float)(y * pixels - originY)));
+            }
+        }
+        setViewport(tiles);
+    }
+
+    private void setViewport(List<Tile> tiles) {
         if (closed) return;
         visible = tiles;
         Set<String> keys = new HashSet<>();
@@ -163,12 +177,10 @@ final class MapTileSource {
             disk.execute(() -> readDisk(reads));
         }
         if (next != Long.MAX_VALUE) schedule(next - now);
-        status.setVisibility(loading || blocked ? View.VISIBLE : View.INVISIBLE);
-        status.setEnabled(blocked && !paused);
         String message = paused ? "Map service busy · retries paused"
             : blocked ? (cached ? "Showing cached tiles" : "Some tiles unavailable") + " · Tap to retry"
             : cached ? "Refreshing cached map…" : "Loading map…";
-        if (!message.contentEquals(status.getText())) status.setText(message);
+        host.onProblem(blocked || paused ? message : null);
     }
 
     private MapTileCache.DiskTile cachedTile(String key) {

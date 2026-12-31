@@ -33,16 +33,17 @@ import org.json.JSONObject;
  * <p>Conservative MVP: skips routes already completed this session, stops after a bounded number of
  * confirmed completions, never claims endpoint arrival is success (completion is requested only when
  * native reports eligibility and is counted only when native reports {@code acquiredReward}), never
- * blind-retries a timed-out async request, and never auto-resumes after a cancellation, pause, lost
- * host lease or manual takeover.</p>
+ * blind-retries a timed-out async request, and never auto-resumes after a cancellation, lost host lease or manual takeover.
+ * Only a Daily Incense bird encounter can request a resume of its own paused Route.</p>
  */
 final class GameRoutesController {
     static final int DEFAULT_MAX_COMPLETIONS = 5;
     static final int MAX_COMPLETIONS_CAP = 50;
     /** Async native requests get a bounded wait, then stop (no blind retry). */
     static final long REQUEST_TIMEOUT_MS = 30_000L;
-    /** A snapshot older than this is treated as unknown; we never act on stale current state. */
+    /** Discovery and the active Route have separate freshness clocks. */
     static final long SNAPSHOT_STALE_MS = 20_000L;
+    static final long RECOVERY_MS = 15_000L;
     /** A Route whose start is farther than this is never picked. Right after a teleport the game still lists the
      *  previous place's Routes until its nearby request answers; this keeps Start from walking back to them. */
     static final double MAX_START_M = 3_000;
@@ -53,7 +54,7 @@ final class GameRoutesController {
     /** Upper bound for an active Mateo gift exchange + postcard pin/unpin (180 s encounter + 2x20 s postcard). */
     static final long MATEO_EXCHANGE_LIMIT_MS = 225_000L;
 
-    private enum Phase { IDLE, WALK_TO_START, AWAIT_START, TRAVERSE, AWAIT_ELIGIBLE, AWAIT_MATEO, AWAIT_COMPLETE }
+    private enum Phase { IDLE, INCENSE_SEARCH, AWAIT_LIST, WALK_TO_START, AWAIT_START, TRAVERSE, AWAIT_ELIGIBLE, AWAIT_MATEO, AWAIT_COMPLETE }
     private enum Move { WALKING, ARRIVED, LOST }
 
     private static final class RouteInfo {
@@ -65,11 +66,12 @@ final class GameRoutesController {
         }
     }
     private static final class CurrentRoute {
-        final String id; final boolean started, paused, completedWalk, acquiredReward, inRangeOfEnd, isCompleting, reversed;
+        final String id; final boolean started, paused, completedWalk, acquiredReward, inRangeOfEnd, inRangeToResume, isCompleting, reversed;
         CurrentRoute(String id, boolean started, boolean paused, boolean completedWalk, boolean acquiredReward,
-                     boolean inRangeOfEnd, boolean isCompleting, boolean reversed) {
+                     boolean inRangeOfEnd, boolean inRangeToResume, boolean isCompleting, boolean reversed) {
             this.id = id; this.started = started; this.paused = paused; this.completedWalk = completedWalk;
-            this.acquiredReward = acquiredReward; this.inRangeOfEnd = inRangeOfEnd; this.isCompleting = isCompleting; this.reversed=reversed;
+            this.acquiredReward = acquiredReward; this.inRangeOfEnd = inRangeOfEnd; this.inRangeToResume = inRangeToResume;
+            this.isCompleting = isCompleting; this.reversed=reversed;
         }
     }
 
@@ -92,8 +94,8 @@ final class GameRoutesController {
     private CurrentRoute current;
     private boolean hasCurrent;
     private String rewardedId=""; private int rewardedSeq=-1;
-    private long snapshotAt;
-    private boolean snapshotReceived;
+    private long currentAt = -1, listAt = -1, recoveryUntil;
+    private String priorStatus, snapshotProblem = "";
 
     private int maxCompletions = DEFAULT_MAX_COMPLETIONS;
     private int completions;
@@ -105,6 +107,90 @@ final class GameRoutesController {
     private long mateoDeadline;
     private String mateoEncounterId = "", retiredMateoEncounterId = "";
 
+    /** A session handle stays bound to this walk even after another Route takes over. */
+    final class IncenseWalk {
+        private final long deadline;
+        private final double heading, previousSpeed;
+        private String result;
+        private boolean completed;
+        private long birdAt = -1, mapAt = -1, resumeAt = -1;
+        private boolean resumeRejected;
+
+        private IncenseWalk(long deadline, double heading) {
+            this.deadline = deadline;
+            this.heading = heading;
+            previousSpeed = engine.speedKmh;
+        }
+        boolean running() { synchronized (lock) { return incense == this; } }
+        boolean completed() { synchronized (lock) { return completed; } }
+        String status() { synchronized (lock) { return result == null ? status : result; } }
+        void stop() { synchronized (lock) { if (incense == this) halt("Session stopped"); } }
+
+        // Arm only for a bird that interrupted our own unpaused Route. Hold the same movement
+        // token across the catch and the later map refresh, including the gap between UI ticks.
+        void pauseForBird() {
+            synchronized (lock) {
+                if (incense != this || birdAt >= 0 || (phase != Phase.TRAVERSE && phase != Phase.AWAIT_ELIGIBLE
+                        && phase != Phase.AWAIT_MATEO && phase != Phase.AWAIT_START)) return;
+                if (phase != Phase.AWAIT_START && (current == null || current.paused || !current.started
+                        || !selectedId.equals(current.id) || selectedReversed != current.reversed)) return;
+                birdAt = monotonic.getAsLong();
+                engine.holdRoute(ownedToken, true);
+                status = "Route on hold for a Galarian bird";
+            }
+        }
+
+        // A submitted request is not proof of a resumed Route. Require a new snapshot on the map.
+        private boolean waitingAfterBird(long now, boolean mapReady) {
+            if (birdAt < 0) return false;
+            if (mapAt < 0) {
+                mapAt = now;
+                status = "Checking the Route after the bird encounter…";
+            }
+            if (now - mapAt >= 2 * REQUEST_TIMEOUT_MS) {
+                halt("Stopped: the game did not confirm the Route resumed.");
+                return true;
+            }
+            if (!mapReady || currentAt < mapAt || !fresh(currentAt)) return true;
+            CurrentRoute c = current;
+            if (c == null && phase == Phase.AWAIT_START && !timedOut()) return true;
+            if (c == null || !selectedId.equals(c.id) || c.reversed != selectedReversed || !c.started) {
+                halt("Stopped: active Route changed during the bird encounter.");
+                return true;
+            }
+            if (!c.paused) {
+                if (resumeAt >= 0 && currentAt <= resumeAt) return true;
+                if ("resume".equals(outstandingAction)) {
+                    pending.clear();
+                    outstandingSeq = -1;
+                }
+                if (phase == Phase.AWAIT_ELIGIBLE) requestDeadline += now - birdAt;
+                if (phase == Phase.AWAIT_MATEO) mateoDeadline += now - birdAt;
+                recoveryUntil = 0;
+                birdAt = mapAt = resumeAt = -1;
+                resumeRejected = false;
+                engine.holdRoute(ownedToken, false);
+                status = "Continuing the Route after the bird encounter";
+                return false;
+            }
+            if (c.acquiredReward || c.isCompleting) return true;
+            if (resumeRejected || (resumeAt >= 0 && now - resumeAt >= REQUEST_TIMEOUT_MS)) {
+                status = "Route still paused. Tap Resume in the game to continue.";
+            } else if (!c.inRangeToResume) {
+                status = "Waiting to be in range to resume this Route…";
+            } else if (resumeAt < 0) {
+                // A started snapshot supersedes an outstanding start acknowledgement.
+                pending.clear();
+                queue("resume", selectedId, selectedReversed);
+                resumeAt = now;
+                status = "Resuming the Route after the bird encounter…";
+            }
+            return true;
+        }
+    }
+    private IncenseWalk incense;
+    private long checkedListAt;
+
     GameRoutesController(MotionEngine engine, LongSupplier monotonic, LongSupplier wallClock) {
         this(engine, monotonic, wallClock, () -> false);
     }
@@ -114,7 +200,15 @@ final class GameRoutesController {
         this.engine = engine; this.monotonic = monotonic; this.wallClock = wallClock; this.waitForMateo = waitForMateo;
     }
 
-    void setReady(boolean value) { synchronized(lock) { ready=value; if(!value) { halt("Waiting for Route support."); snapshotReceived=false; } } }
+    void setReady(boolean value) {
+        synchronized(lock) {
+            ready=value;
+            if(!value) {
+                if (phase != Phase.INCENSE_SEARCH) halt("Waiting for Route support.");
+                currentAt=listAt=-1;
+            }
+        }
+    }
     boolean ready() { return ready; }
     boolean running() { synchronized (lock) { return running; } }
     /** Routes confirmed completed in the current/last run. */
@@ -142,7 +236,7 @@ final class GameRoutesController {
                 o.put("status", status);
                 o.put("phase", phase.name());
                 o.put("completions", completions);
-                o.put("maxCompletions", maxCompletions);
+                if (incense == null) o.put("maxCompletions", maxCompletions);
                 JSONArray pos = new JSONArray();
                 pos.put(engine.latitude); pos.put(engine.longitude);
                 o.put("currentPosition", pos);
@@ -177,16 +271,38 @@ final class GameRoutesController {
         }
     }
 
-    /** Latest native snapshot. A malformed payload is ignored and the previous snapshot is kept. */
+    private boolean rejected(String reason) { snapshotProblem=reason; return false; }
+    String snapshotProblem() { synchronized (lock) { return snapshotProblem; } }
+
+    /** A small heartbeat carries current state even when no nearby list could be built. */
     boolean acceptSnapshot(String json) {
         synchronized (lock) {
             try {
-                if(json==null||json.length()>700000)return false;
+                if(json==null||json.length()>700000)return rejected("missing or oversized payload");
                 JSONObject root = new JSONObject(json);
-                if(!root.has("current")||root.optJSONArray("routes")==null)return false;
-                RouteInfo[] parsed = parseRoutes(root.optJSONArray("routes"));
+                boolean stateOnly = Boolean.TRUE.equals(root.opt("stateOnly"));
+                JSONArray list = root.optJSONArray("routes");
+                if(!root.has("current") || (stateOnly ? root.has("routes") : list==null))
+                    return rejected("invalid snapshot fields");
+                // Native ts and Android elapsedRealtime both use CLOCK_BOOTTIME. Queued old
+                // updates must not release a held walk or overwrite a newer pause.
+                long now = monotonic.getAsLong();
+                long at = root.has("ts") || stateOnly ? root.optLong("ts", -1L) : now;
+                if(at<0 || at>now || now-at>SNAPSHOT_STALE_MS || at<currentAt
+                        || (recoveryUntil!=0 && at<recoveryUntil-RECOVERY_MS))
+                    return rejected("outdated timestamp, ageMs="+(now-at));
                 JSONObject cur = root.optJSONObject("current");
-                routes = parsed;
+                if(!root.isNull("current") && (cur==null || cur.optString("id","").isEmpty()))
+                    return rejected("invalid current Route");
+                if ((stateOnly || recoveryUntil!=0 || (incense!=null && incense.birdAt>=0)) && cur!=null
+                        && (!(cur.opt("started") instanceof Boolean)
+                        || !(cur.opt("paused") instanceof Boolean) || !(cur.opt("reversed") instanceof Boolean)))
+                    return rejected("incomplete current Route");
+                if (!stateOnly) {
+                    routes = parseRoutes(list);
+                    rawSnapshot = json;
+                    listAt = at;
+                }
                 JSONObject reward=root.optJSONObject("completion");
                 rewardedId=reward==null?"":reward.optString("id","");
                 rewardedSeq=reward==null?-1:reward.optInt("seq",-1);
@@ -194,13 +310,13 @@ final class GameRoutesController {
                 else {
                     current = new CurrentRoute(cur.optString("id", ""), cur.optBoolean("started"),
                         cur.optBoolean("paused"), cur.optBoolean("completedWalk"), cur.optBoolean("acquiredReward"),
-                        cur.optBoolean("inRangeOfEnd"), cur.optBoolean("isCompleting"), cur.optBoolean("reversed"));
+                        cur.optBoolean("inRangeOfEnd"), Boolean.TRUE.equals(cur.opt("inRangeToResume")),
+                        cur.optBoolean("isCompleting"), cur.optBoolean("reversed"));
                     hasCurrent = true;
                 }
-                rawSnapshot = json == null ? "" : json;
-                snapshotAt = monotonic.getAsLong(); snapshotReceived=true;
+                currentAt = at;
                 return true;
-            } catch (JSONException malformed) { return false; }
+            } catch (JSONException malformed) { return rejected("invalid JSON"); }
         }
     }
 
@@ -214,8 +330,13 @@ final class GameRoutesController {
                 if(!"submitted".equals(st)&&!"error".equals(st))return;
                 String head=pending.peek();
                 if(head!=null&&new JSONObject(head).optInt("seq",-2)==ackSeq)pending.poll();
-                if (running && ackSeq == outstandingSeq && "error".equals(st))
-                    halt("Game rejected " + outstandingAction + ": " + o.optString("reason","unknown error"));
+                // Discovery is advisory. Native still polls current state and the list on its own.
+                if (running && ackSeq == outstandingSeq && "error".equals(st) && !"discover".equals(outstandingAction)) {
+                    if (incense != null && "resume".equals(outstandingAction)) {
+                        incense.resumeRejected = true;
+                        status = "Route still paused. Tap Resume in the game to continue.";
+                    } else halt("Game rejected " + outstandingAction + ": " + o.optString("reason","unknown error"));
+                }
             } catch (JSONException ignored) { /* ignore unparsable acks */ }
         }
     }
@@ -258,12 +379,73 @@ final class GameRoutesController {
         }
     }
 
+    /** Use the incense clock as the limit. Only a confirmed reward can end a started Route. */
+    IncenseWalk startIncense(long deadline, double heading) {
+        synchronized (lock) {
+            if (running || engine.walking || planning) throw new IllegalStateException("Stop your current walk or Route first.");
+            if (fresh(currentAt) && hasCurrent && !current.acquiredReward)
+                throw new IllegalStateException("Finish or cancel your current game Route first.");
+            incense = new IncenseWalk(deadline, heading);
+            engine.speed(10.5);
+            running = true;
+            completions = 0;
+            visited.clear();
+            beginIncenseSearch();
+            return incense;
+        }
+    }
+
+    private void beginIncenseSearch() {
+        selectedId = null;
+        selectedPoints = null;
+        ownedToken = engine.routeGeneration();
+        ownedTotal = 0;
+        phase = Phase.INCENSE_SEARCH;
+        checkedListAt = -1;
+        pending.clear();
+        queue("discover", null, null);
+        discoverAt = monotonic.getAsLong();
+        status = "Looking for a nearby Route…";
+    }
+
+    private void searchForIncenseRoute(long now, boolean mapReady) {
+        if (fresh(currentAt) && hasCurrent && !current.acquiredReward) {
+            halt("A game Route is already active. Finish or cancel it first.");
+            return;
+        }
+        if (!mapReady) { status = "Waiting for the map…"; return; }
+        if (ready && fresh(currentAt) && fresh(listAt) && listAt != checkedListAt) {
+            checkedListAt = listAt;
+            pending.clear();
+            selectNext();
+            if (phase != Phase.INCENSE_SEARCH) return;
+        }
+        if (now - discoverAt >= REDISCOVER_MS && pending.isEmpty()) {
+            queue("discover", null, null);
+            discoverAt = now;
+        }
+        // Cover ground during discovery, including when every nearby Route is on cooldown.
+        if (!engine.walking) {
+            double meters = engine.speedKmh * (incense.deadline - now) / 3600.0;
+            if (!issueWalk(new double[][]{engine.headingTarget(incense.heading, meters)})) {
+                halt("Could not start the heading walk.");
+                return;
+            }
+        }
+        status = "Following your heading while looking for a Route…";
+    }
+
+    private void completeIncense() {
+        incense.completed = true;
+        finish("Session complete");
+    }
+
     /** Begin automation; refuses if support is not ready or a game Route is already active. */
     void start(int max) {
         synchronized (lock) {
             if (running) return;
             if (!ready) { status = "Route support is not ready yet."; return; }
-            if(!freshSnapshot()) { status="Waiting for a fresh Route list."; return; }
+            if(!fresh(currentAt)||!fresh(listAt)) { status="Waiting for a fresh Route list."; return; }
             if(engine.walking) { status="Stop the current walk first."; return; }
             if(engine.speedKmh<=0) { status="Choose a walking speed first."; return; }
             if (hasCurrent && !current.acquiredReward) {
@@ -294,15 +476,37 @@ final class GameRoutesController {
 
     void stop(String reason) { synchronized (lock) { halt(reason == null ? "Automation stopped." : reason); } }
 
-    void tick(boolean hostAllowed) {
+    void tick(boolean hostAllowed) { tick(hostAllowed, true, false); }
+
+    void tick(boolean hostAllowed, boolean mapReady, boolean birdPaused) {
         synchronized (lock) {
             if (!running) return;
-            if (!ready) { halt("Route support became unavailable."); return; }
             if (!hostAllowed) { halt("Automation stopped: host or hooks unavailable."); return; }
             // A different planned route taking over MotionEngine means a manual/other-route takeover.
-            if(!freshSnapshot()){halt("Stopped: Route state is stale.");return;}
-            if (phase != Phase.IDLE && ownedToken != 0 && engine.routeGeneration() != ownedToken) { halt("Stopped: movement was taken over."); return; }
+            if (phase != Phase.IDLE && (ownedToken != 0 || incense != null) && engine.routeGeneration() != ownedToken) { halt("Stopped: movement was taken over."); return; }
+            if (incense != null) {
+                if (engine.speedKmh != 10.5) { halt("Stopped: speed changed."); return; }
+                if (birdPaused) return;
+                long now = monotonic.getAsLong();
+                if (incense.waitingAfterBird(now, mapReady)) return;
+                // Once a start has been requested it may already be accepted by the game.
+                // Finish that Route, but never submit a new start after the incense expires.
+                if (phase == Phase.INCENSE_SEARCH || phase == Phase.WALK_TO_START) {
+                    if (now >= incense.deadline) { completeIncense(); return; }
+                    if (phase == Phase.INCENSE_SEARCH) { searchForIncenseRoute(now, mapReady); return; }
+                }
+            }
+            if (!ready) { halt("Route support became unavailable."); return; }
+            if (!stateReady()) return;
             switch (phase) {
+                case AWAIT_LIST:
+                    if (timedOut()) halt("Stopped waiting for nearby Routes to refresh.");
+                    else if (hasCurrent && !current.acquiredReward) halt("Stopped: a game Route is already active.");
+                    else if (fresh(listAt)) {
+                        pending.clear();
+                        selectNext();
+                    }
+                    break;
                 case WALK_TO_START: pumpWalkToStart(); break;
                 case AWAIT_START: pumpAwaitStart(); break;
                 case TRAVERSE: pumpTraverse(); break;
@@ -317,7 +521,15 @@ final class GameRoutesController {
     // --- phases -------------------------------------------------------------
 
     private void selectNext() {
-        if (completions >= maxCompletions) { finish("Done: " + completions + " route(s) completed."); return; }
+        if (incense == null && completions >= maxCompletions) { finish("Done: " + completions + " route(s) completed."); return; }
+        if (!fresh(listAt)) {
+            ownedToken = engine.routeGeneration();
+            phase = Phase.AWAIT_LIST;
+            status = "Waiting for nearby Routes to refresh…";
+            requestDeadline = monotonic.getAsLong() + RECOVERY_MS;
+            queue("discover", null, null);
+            return;
+        }
         long now = wallClock.getAsLong();
         RouteInfo best = null; boolean bestReversed = false, tooFar = false; double bestDistance = Double.MAX_VALUE, bestWalk = 0, nearest = Double.MAX_VALUE;
         for (RouteInfo r : routes) {
@@ -335,6 +547,7 @@ final class GameRoutesController {
                 else if (walk + routeLength < bestDistance) { best = r; bestReversed = true; bestDistance = walk + routeLength; bestWalk = walk; }
             }
         }
+        if (best == null && incense != null) return;
         if (best == null) { finish(tooFar ? String.format(java.util.Locale.US, "No Route within %d km (nearest %.0f km).", Math.round(MAX_START_M / 1000), nearest / 1000) : "No eligible routes available."); return; }
         resetMateoState();
         selectedId = best.id; selectedReversed = bestReversed;
@@ -345,6 +558,7 @@ final class GameRoutesController {
     }
 
     private void pumpWalkToStart() {
+        if (hasCurrent && !current.acquiredReward) { halt("Stopped: a game Route is already active."); return; }
         switch (observeMovement()) {
             case WALKING: return;
             case LOST: halt("Stopped before reaching the route start."); return;
@@ -360,6 +574,8 @@ final class GameRoutesController {
         CurrentRoute c = freshCurrent();
         if (c != null && selectedId.equals(c.id) && c.started) {
             if(c.paused){halt("Route is paused in game.");return;}
+            pending.clear(); // The game confirmed start even if the command acknowledgement was lost.
+            outstandingSeq=-1;
             if (!issueWalk(selectedPoints)) { halt("Could not begin the route walk."); return; }
             status = "Walking the route…";
             phase = Phase.TRAVERSE;
@@ -451,11 +667,18 @@ final class GameRoutesController {
     }
 
     private void completeConfirmedRoute() {
+        pending.clear();
+        outstandingSeq=-1;
         completions++; visited.add(selectedId);
         RouteInfo rewardedRoute = routeById(selectedId);
         lastReward = rewardedRoute == null ? "Route" : label(rewardedRoute);
         pendingReward = "Route rewards received: " + lastReward;
         engine.stop(); ownedToken = 0; ownedTotal = 0;
+        if (incense != null) {
+            if (monotonic.getAsLong() >= incense.deadline) completeIncense();
+            else beginIncenseSearch();
+            return;
+        }
         status = "Completed " + completions + " route(s). Selecting the next…";
         phase = Phase.IDLE;
         selectNext();
@@ -489,11 +712,57 @@ final class GameRoutesController {
         return Move.LOST;
     }
 
-    private boolean freshSnapshot(){long age=monotonic.getAsLong()-snapshotAt;return snapshotReceived&&age>=0&&age<=SNAPSHOT_STALE_MS;}
+    private boolean fresh(long at) {
+        long age = monotonic.getAsLong()-at;
+        return at>=0 && age>=0 && age<=SNAPSHOT_STALE_MS;
+    }
+
+    // Keep the lease alive so native keeps polling once a second. Only movement phases
+    // may request discovery: never replace or replay a start/completion command.
+    private boolean stateReady() {
+        long now = monotonic.getAsLong();
+        if (recoveryUntil!=0 && now>=recoveryUntil) {
+            halt("Stopped: Route state did not refresh in time.");
+            return false;
+        }
+        if (!fresh(currentAt)) {
+            if (phase!=Phase.TRAVERSE && phase!=Phase.WALK_TO_START) {
+                halt("Stopped: Route state is stale.");
+                return false;
+            }
+            if (recoveryUntil==0) {
+                engine.holdRoute(ownedToken,true);
+                priorStatus=status;
+                status="Waiting for Route state to refresh (last update "+((now-currentAt)/1000)+"s ago)…";
+                recoveryUntil=now+RECOVERY_MS;
+                if(pending.isEmpty()) queue("discover",null,null);
+            }
+            return false;
+        }
+        if (recoveryUntil!=0) {
+            if (phase==Phase.TRAVERSE && (!hasCurrent || !selectedId.equals(current.id)
+                    || !current.started || current.paused || current.acquiredReward || current.isCompleting
+                    || current.reversed!=selectedReversed)) {
+                halt("Stopped: the active Route changed or paused during refresh.");
+                return false;
+            }
+            if (phase==Phase.WALK_TO_START && hasCurrent && !current.acquiredReward) {
+                halt("Stopped: a game Route is already active.");
+                return false;
+            }
+            if ("discover".equals(outstandingAction)) {
+                pending.clear(); outstandingSeq=-1; outstandingAction="";
+            }
+            engine.holdRoute(ownedToken,false);
+            recoveryUntil=0;
+            status=priorStatus;
+        }
+        return true;
+    }
 
     private CurrentRoute freshCurrent() {
         if (!hasCurrent || current == null) return null;
-        if (monotonic.getAsLong() - snapshotAt > SNAPSHOT_STALE_MS) return null; // never act on stale state
+        if (!fresh(currentAt)) return null;
         return current;
     }
 
@@ -507,8 +776,15 @@ final class GameRoutesController {
     }
 
     private void halt(String message) {
+        recoveryUntil=0;
+        if (incense != null) {
+            incense.result = message;
+            if (engine.speedKmh == 10.5 && (engine.routeGeneration() == ownedToken || incense.completed))
+                engine.speed(incense.previousSpeed);
+            incense = null;
+        }
         // Release movement only if we still own it, so we never cancel a manual takeover.
-        if (ownedToken != 0 && engine.activeRouteToken() == ownedToken) engine.stop();
+        engine.stopRoute(ownedToken);
         ownedToken = 0; ownedTotal = 0; pending.clear(); outstandingSeq=-1; running = false; phase = Phase.IDLE; status = message;
         resetMateoState();
     }

@@ -5,7 +5,9 @@ import java.util.List;
 
 /** One explicit recording, scoped to this process and profile. Only integrated movement is sampled. */
 final class WalkRecorder {
-    private static final double SPACING_M=20, MIN_LEG_M=1, MAX_FRAME_M=3;
+    private static final double SPACING_M=20, MIN_LEG_M=1;
+    // MotionEngine integrates at most a quarter second, even after a delayed tick.
+    private static final double MAX_FRAME_M=Math.ceil(MotionEngine.MAX_SPEED_KMH/3.6*.25);
     private static final double TURN_COSINE=Math.cos(Math.toRadians(25));
     private static final class Point {
         final double lat,lon;
@@ -18,6 +20,24 @@ final class WalkRecorder {
     private String reason="";
     private boolean recording;
     private long session;
+    static final class Preview {
+        final long session;
+        final GpxRoute route;
+        final boolean loop;
+        Preview(long session,GpxRoute route,boolean loop){
+            this.session=session;this.route=route;this.loop=loop;
+        }
+    }
+    private Preview savedPreview;
+    synchronized Preview savedPreview(){return savedPreview;}
+    synchronized Preview rememberPreview(Preview source,GpxRoute route,boolean loop){
+        if(source.session!=session||recording||!present())return null;
+        savedPreview=new Preview(session,route,loop);
+        return savedPreview;
+    }
+    synchronized void forgetPreview(Preview source){
+        if(savedPreview==source)savedPreview=null;
+    }
 
     synchronized boolean active(){return recording;}
     synchronized boolean present(){return !points.isEmpty();}
@@ -33,7 +53,7 @@ final class WalkRecorder {
         session++;recording=true;lat=x;lon=y;append(x,y);
     }
     synchronized void clear(){
-        points.clear();markers=0;recording=false;meters=0;anchorLength=0;reason="";session++;
+        savedPreview=null;points.clear();markers=0;recording=false;meters=0;anchorLength=0;reason="";session++;
     }
     synchronized void clearSaved(long expected){
         if(session==expected&&!recording)clear();

@@ -11,8 +11,11 @@ public final class ControlSettingsReloadTest {
             public java.io.File getFilesDir(){return new java.io.File(args[0]);}
         };
         Method load=Control.class.getDeclaredMethod("loadSettings",android.app.Application.class);
+        if(Control.settingsScalePercent()!=100)throw new AssertionError("Settings must default to 100%");
         if(Control.gymRepeatEnabled())throw new AssertionError("Gym repeat should default off");
         if(Control.raidPremiumCatch())throw new AssertionError("Raid premium catch should default off");
+        if(Control.pinapGuaranteedCatches())throw new AssertionError("Pinap feeding for guaranteed catches should default off");
+        if(Control.scatterbugPinap())throw new AssertionError("Scatterbug Pinap feeding should default off");
         if(Control.incenseBirdAuto())throw new AssertionError("Galarian bird auto-catch should default off");
         if(Control.localTimeOverlay())throw new AssertionError("Local clock should default off");
         if(!Control.vgpStatusOverlay())throw new AssertionError("VGP status overlay should default on");
@@ -22,6 +25,8 @@ public final class ControlSettingsReloadTest {
         if(!Control.incenseBirdAuto())throw new AssertionError("Saved bird auto-catch opt-in lost on reload");
         Control.setGymRepeatEnabled(true);
         Control.setRaidPremiumCatch(true);
+        Control.setPinapGuaranteedCatches(true);
+        Control.setScatterbugPinap(true);
         Control.setLocalTimeOverlay(true);
         if(!"true".equals(Control.exportSettings().getProperty("localTimeOverlay")))
             throw new AssertionError("Export missed local clock toggle");
@@ -29,6 +34,10 @@ public final class ControlSettingsReloadTest {
             throw new AssertionError("Export missed gym repeat toggle");
         if(!"true".equals(Control.exportSettings().getProperty("raidPremiumCatch")))
             throw new AssertionError("Export missed raid premium catch toggle");
+        if(!"true".equals(Control.exportSettings().getProperty("pinapGuaranteedCatches")))
+            throw new AssertionError("Export missed pinap feeding toggle");
+        if(!"true".equals(Control.exportSettings().getProperty("scatterbugPinap")))
+            throw new AssertionError("Export missed scatterbug pinap toggle");
         Control.setBattleOptions(111); Control.setBattleOptions(981);
         if(!"981".equals(Control.exportSettings().getProperty("battleOptions")))
             throw new AssertionError("Export missed latest queued choice");
@@ -36,7 +45,7 @@ public final class ControlSettingsReloadTest {
         java.util.Properties incoming=new java.util.Properties();
         incoming.setProperty("localTimeOverlay","false");
         incoming.setProperty("vgpStatusOverlay","false");
-        incoming.setProperty("idleWalking","false"); incoming.setProperty("battleOptions","5"); incoming.setProperty("autoBerry","701"); incoming.setProperty("gymRepeatEnabled","false"); incoming.setProperty("raidPremiumCatch","false");
+        incoming.setProperty("idleWalking","false"); incoming.setProperty("battleOptions","5"); incoming.setProperty("autoBerry","701");        incoming.setProperty("gymRepeatEnabled","false"); incoming.setProperty("raidPremiumCatch","false");        incoming.setProperty("pinapGuaranteedCatches","false"); incoming.setProperty("scatterbugPinap","false");
         Control.importSettings(app,incoming,9.3); Control.flushSettings(5000);
         if(!Control.incenseBirdAuto())throw new AssertionError("Partial import overwrote an existing opt-in");
         // Reload a complete profile saved before the bird option was introduced.
@@ -49,6 +58,8 @@ public final class ControlSettingsReloadTest {
         if(Control.idleWalking())throw new AssertionError("Idle walking import did not apply false");
         if(Control.gymRepeatEnabled())throw new AssertionError("Gym repeat import did not apply false");
         if(Control.raidPremiumCatch())throw new AssertionError("Raid premium catch import did not apply false");
+        if(Control.pinapGuaranteedCatches())throw new AssertionError("Pinap feeding import did not apply false");
+        if(Control.scatterbugPinap())throw new AssertionError("Scatterbug pinap import did not apply false");
         if(Control.localTimeOverlay())throw new AssertionError("Local clock import did not apply false");
         if(Control.vgpStatusOverlay())throw new AssertionError("VGP status overlay import did not apply false");
         if(Control.battleOptions()!=5 || Control.autoBerry()!=701 || Control.vgpEnabled())
@@ -60,6 +71,9 @@ public final class ControlSettingsReloadTest {
         Control.setEvolveTransferEnabled(true); Control.setEvolveTransferMode(1); Control.setEvolveTransferStages(2); Control.setEvolveTransferSpecies("1,4,25");
         if(!Control.evolveTransferEnabled()||Control.evolveTransferMode()!=1||Control.evolveTransferStages()!=2||!Control.evolveTransferSpecies().equals("1,4,25"))
             throw new AssertionError("Evolve-before-transfer choices not applied before import");
+        Control.setEvolveTransferMode(2); Control.flushSettings(5000);
+        Control.importSettings(app,new java.util.Properties(),9.3); Control.flushSettings(5000);
+        if(!Control.evolveTransferEnabled()||Control.evolveTransferMode()!=2)throw new AssertionError("New Pokedex entries mode lost on reload");
         java.util.Properties corruptEvolve=new java.util.Properties(); corruptEvolve.setProperty("evolveTransferMode","9");
         Control.importSettings(app,corruptEvolve,9.3); Control.flushSettings(5000);
         if(Control.autoTransferEnabled()||Control.evolveTransferEnabled()||Control.evolveTransferMode()!=0||Control.evolveTransferStages()!=2||!Control.evolveTransferSpecies().equals("1,4,25"))
@@ -83,6 +97,25 @@ public final class ControlSettingsReloadTest {
         Control.importSettings(app,oldProtect,9.3); Control.flushSettings(5000);
         load.invoke(null,app);
         if(Control.transferProtect()!=4)throw new AssertionError("Event-only protection was not preserved");
+        Control.setTransferProtect(4|16384);
+        Control.flushSettings(5000);
+        load.invoke(null,app);
+        if(Control.transferProtect()!=(4|16384))throw new AssertionError("Hatch protection lost on reload");
+        Control.importSettings(app,oldProtect,9.3); Control.flushSettings(5000);
+        if(Control.transferProtect()!=4)throw new AssertionError("Old backup enabled hatch protection");
+        // Shiny minimum IV: saved values survive a reload; a corrupt value falls back to keeping every shiny.
+        for(String[] shiny:new String[][]{{"80","80"},{"100","100"},{"0","0"},{"101","0"},{"-1","0"},{"abc","0"}}){
+            java.util.Properties shinyProps=new java.util.Properties(); shinyProps.setProperty("transferShinyMinIv",shiny[0]);
+            Control.setTransferShinyMinIv(55);
+            Control.importSettings(app,shinyProps,9.3); Control.flushSettings(5000);
+            load.invoke(null,app);
+            if(Control.transferShinyMinIv()!=Integer.parseInt(shiny[1]))throw new AssertionError("Shiny minimum IV did not reload: "+shiny[0]);
+        }
+        Control.setTransferShinyMinIv(90);
+        java.util.Properties beforeShinyMin=new java.util.Properties(); beforeShinyMin.setProperty("transferProtect","1");
+        Control.importSettings(app,beforeShinyMin,9.3); Control.flushSettings(5000);
+        load.invoke(null,app);
+        if(Control.transferShinyMinIv()!=0)throw new AssertionError("A backup without a shiny minimum IV must keep every shiny");
         // Importing an old single-trigger backup on top of current settings must convert the old limit and activate it.
         java.util.Properties oldTrigger=new java.util.Properties();
         oldTrigger.setProperty("vgpTriggerEnabled","true");
@@ -100,7 +133,25 @@ public final class ControlSettingsReloadTest {
             || !"false".equals(afterTrigger.getProperty("vgpTriggerEncountersDayEnabled"))
             || afterTrigger.containsKey("vgpTriggerMetric"))
             throw new AssertionError("Old VGP+ trigger backup did not migrate on import: "+afterTrigger);
-        // Joystick radius: min/max/auto persist, and out-of-range or corrupt persisted values fall back to default (0 / UI scale).
+        Control.setUiScalePercent(50);
+        Control.setSettingsScalePercent(80);
+        Control.setSettingsScalePercent(25);
+        Control.flushSettings(5000);
+        load.invoke(null,app);
+        if(Control.uiScalePercent()!=50||Control.settingsScalePercent()!=80||
+            !"80".equals(Control.exportSettings().getProperty("settingsScalePercent")))
+            throw new AssertionError("Overlay and settings scales must persist separately");
+        for(String value:new String[]{null,"25","75","121","bad"}){
+            java.util.Properties prefs=new java.util.Properties();
+            prefs.setProperty("uiScalePercent","75");
+            if(value!=null)prefs.setProperty("settingsScalePercent",value);
+            Control.setSettingsScalePercent(120);
+            Control.importSettings(app,prefs,9.3);
+            // Imports merge only keys in the backup. Old backups preserve the current choice.
+            if(Control.settingsScalePercent()!=(value==null?120:100)||Control.uiScalePercent()!=75)
+                throw new AssertionError("Old or invalid settings scale: "+value);
+        }
+        // Joystick radius: min/max/auto persist, and out-of-range or corrupt persisted values fall back to default (0 / overlay scale).
         for(int validRadius:new int[]{32,96,0}){
             java.util.Properties radiusProps=new java.util.Properties();
             radiusProps.setProperty("joystickRadius",String.valueOf(validRadius));

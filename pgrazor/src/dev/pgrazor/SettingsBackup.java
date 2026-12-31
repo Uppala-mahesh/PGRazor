@@ -19,6 +19,8 @@ import org.json.*;
 /** User-selected, bounded backups. Never enumerates account or game storage. */
 final class SettingsBackup {
     private static final int EXPORT=71, IMPORT=72, LIMIT=512*1024+SettingsBackupRules.ROUTE_CHARS;
+    private static final String[] SCOPES={"pgrazor-map","pgrazor-overlays","pgrazor-saved-places-v1","pgrazor-livefeed","gym-itinerary-v1"};
+    private static final String[][] KEYS={{"Stops","Gyms","Raids","S2 L14","S2 L17"},{"cooldown.fx","cooldown.fy","vgp.fx","vgp.fy","transfer.fx","transfer.fy","gym-feed.fx","gym-feed.fy","local-time.fx","local-time.fy","nearby.fx","nearby.fy","automation.fx","automation.fy","buddy-emotion.fx","buddy-emotion.fy","catch-chance.fx","catch-chance.fy","encounters.fx","encounters.fy","game-routes.fx","game-routes.fy","shiny.fx","shiny.fy","shundo.fx","shundo.fy"},{"places"},{"category","radius","minIv","myShinies","filters_v1","filter_presets_v1","nearbyShow","nearbyMinIv","nearbyOverlay","nearbyOverlayAlpha","nearbyOverlayTap","nearbyOverlayW2","nearbyOverlayH2"},{"entries"}};
     private final Activity activity;
     private TextView status;
     private Button export,restore,back;
@@ -28,17 +30,20 @@ final class SettingsBackup {
     void show(){
         Context ui=Theme.wrap(activity);
         LinearLayout root=new LinearLayout(ui);root.setOrientation(LinearLayout.VERTICAL);
-        int p=Theme.dp(ui,20);root.setPadding(p,p,p,p);
+        int p=Theme.dp(ui,20);root.setPadding(p,p*3,p,p*2);
         root.addView(SettingsUi.title(ui,"Settings backup"));
-        TextView detail=SettingsUi.caption(ui,"Save a backup outside the app to keep settings through reinstalls. Includes Favorites, saved GPX routes and gym list coordinates. Login tokens, current location, cooldown history and active routes are excluded.\n\nReview changes before restoring. Keep your Favorites, add new places or replace the list. Saved GPX routes are added and replace ones with the same name. Autopilot stays off. Keep the file private.");
+        TextView detail=SettingsUi.caption(ui,"Save a copy outside the app before reinstalling. Backups include Favorites, saved GPX routes and gym list coordinates. Keep the file private.");
         detail.setPadding(0,p,0,p);root.addView(detail);
         export=SettingsUi.button(ui,"Export settings");root.addView(export);
+        TextView explain=SettingsUi.caption(ui,"Review changes before restoring. Keep your Favorites, add new places or replace the list.");
+        explain.setPadding(0,p,0,p);root.addView(explain);
         restore=SettingsUi.button(ui,"Import settings");root.addView(restore);
-        status=SettingsUi.caption(ui,"");status.setPadding(0,p,0,p);status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);root.addView(status);
+        status=SettingsUi.caption(ui,"Login details, current location, cooldown history and routes are excluded.");
+        status.setPadding(0,p,0,p);status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);root.addView(status);
         back=SettingsUi.button(ui,"Back to game");
         back.setOnClickListener(v->{if(dialog!=null)dialog.dismiss();else activity.finish();});root.addView(back);
         export.setOnClickListener(v->pick(EXPORT));restore.setOnClickListener(v->pick(IMPORT));
-        ScrollView scroll=new ScrollView(ui);scroll.addView(root);Theme.style(scroll);
+        ScrollView scroll=new ScrollView(activity);scroll.addView(root);Theme.style(scroll);
         // The standalone activity can have a light window behind the dark PGRazor theme.
         scroll.setBackgroundColor(Theme.surface());
         if(PgAssets.rooted()){
@@ -57,9 +62,9 @@ final class SettingsBackup {
         if(PgAssets.rooted()){
             File file=rootedFile();
             if(file==null){status.setText("External storage is unavailable.");return;}
-            Theme.show(Theme.builder(Theme.wrap(activity))
+            new android.app.AlertDialog.Builder(Theme.wrap(activity))
                 .setMessage(code==EXPORT?"Replace the settings backup at "+file+"?":"Review the backup at "+file+"?")
-                .setNegativeButton("Cancel",null).setPositiveButton("Continue",(d,w)->result(code,Activity.RESULT_OK,new Intent().setData(Uri.fromFile(file)))));
+                .setNegativeButton("Cancel",null).setPositiveButton("Continue",(d,w)->result(code,Activity.RESULT_OK,new Intent().setData(Uri.fromFile(file)))).show();
             return;
         }
         if(code==EXPORT){
@@ -88,64 +93,63 @@ final class SettingsBackup {
         if(busy||(request!=EXPORT&&request!=IMPORT)||result!=Activity.RESULT_OK||data==null||data.getData()==null)return;
         run(request,data.getData());
     }
-    private void run(int request, Uri uri){
+    private void run(int request,Uri uri){
         if(busy)return;
         working(true,request==EXPORT?"Saving backup…":"Checking backup…");
         new Thread(()->{
             try{
-                if(request==EXPORT){
-                    String name="PGRazor-settings-"+new java.text.SimpleDateFormat("yyyyMMdd-HHmmss",Locale.US).format(new Date())+".json";
-                    VerifiedExport.Destination dest;
-                    if(PgAssets.rooted()) dest=VerifiedExport.local(new File(uri.getPath()));
-                    else if(uri==null) dest=DocumentExport.downloads(activity,name,"application/json");
-                    else dest=DocumentExport.picked(activity,uri);
-                    List<String> skipped=new ArrayList<>(),routes=new ArrayList<>(),unreadable=new ArrayList<>();
-                    long bytes=VerifiedExport.save(dest, out->{
-                        try {
-                            JSONObject backup=snapshot(activity,true);
-                            routes.addAll(SettingsBackupRules.putRoutes(backup,new GpxStore(activity).all(unreadable)));
-                            writeBackup(backup,out,skipped);
-                        }
-                        catch(IOException e){throw e;}
-                        catch(Exception e){throw new IOException("Could not prepare settings.",e);}
-                    });
-                    String message=uri==null?"Saved to Downloads/PGRazor/"+name:"Settings exported and verified.";
-                    if(!skipped.isEmpty())message+="\nSkipped settings: "+String.join(", ",skipped);
-                    if(!routes.isEmpty())message+="\nSkipped GPX routes: "+String.join(", ",routes);
-                    if(!unreadable.isEmpty())message+="\nSkipped damaged GPX route files: "+unreadable.size();
-                    Control.event("settings-backup","verifiedBytes="+bytes+" skipped="+String.join(",",skipped)
-                        +" skippedRoutes="+routes.size()+" damagedRoutes="+unreadable.size()); // Counts only: a route name can describe a place.
-                    finish(message);
-                    return;
-                }
+                if(request==EXPORT){finish(exportFile(uri));return;}
                 JSONObject document;
-                try(InputStream in=activity.getContentResolver().openInputStream(uri)){
-                    document=BackupReview.read(in);
-                }
+                try(InputStream in=activity.getContentResolver().openInputStream(uri)){document=BackupReview.read(in);}
                 BackupReview preview=new BackupReview(snapshot(activity,false),document);
                 activity.runOnUiThread(()->{if(alive())review(preview);});
-            }catch(Exception error){
-                if(request==EXPORT&&error instanceof IOException){
-                    finish(DocumentExport.failure((IOException)error,uri!=null&&!PgAssets.rooted()));
-                }else failed(error);
-            }
+            }catch(Exception error){if(request==EXPORT&&error instanceof IOException)finish(DocumentExport.failure((IOException)error,uri!=null&&!PgAssets.rooted()));else failed(error);}
         },"pgrazor-settings-backup").start();
+    }
+    private String exportFile(Uri uri)throws Exception{
+        String message;
+
+        String name="PGRazor-settings-"+new java.text.SimpleDateFormat("yyyyMMdd-HHmmss",Locale.US).format(new Date())+".json";
+        VerifiedExport.Destination dest;
+        if(PgAssets.rooted()){
+            File target=rootedFile();
+            if(target==null||!Uri.fromFile(target).equals(uri))throw new IOException("External storage is unavailable.");
+            dest=VerifiedExport.local(target);
+        }else if(uri==null) dest=DocumentExport.downloads(activity,name,"application/json");
+        else dest=DocumentExport.picked(activity,uri);
+        List<String> skipped=new ArrayList<>(),routes=new ArrayList<>(),unreadable=new ArrayList<>();
+        long bytes=VerifiedExport.save(dest, out->{
+            try {
+                JSONObject backup=snapshot(activity,true);
+                routes.addAll(SettingsBackupRules.putRoutes(backup,new GpxStore(activity).all(unreadable)));
+                writeBackup(backup,out,skipped);
+            }
+            catch(IOException e){throw e;}
+            catch(Exception e){throw new IOException("Could not prepare settings.",e);}
+        });
+        message=uri==null?"Saved to Downloads/PGRazor/"+name:"Settings exported and verified.";
+        if(!skipped.isEmpty())message+="\nSkipped settings: "+String.join(", ",skipped);
+        if(!routes.isEmpty())message+="\nSkipped GPX routes: "+String.join(", ",routes);
+        if(!unreadable.isEmpty())message+="\nSkipped damaged GPX route files: "+unreadable.size();
+        Control.event("settings-backup","verifiedBytes="+bytes+" skipped="+String.join(",",skipped)
+            +" skippedRoutes="+routes.size()+" damagedRoutes="+unreadable.size()); // Counts only: a route name can describe a place.
+        return message;
     }
     static void writeBackup(JSONObject backup,OutputStream out,List<String> skipped)throws IOException,JSONException {
         skipped.addAll(SettingsBackupRules.removeInvalid(backup));
         SettingsBackupRules.validate(backup);
         byte[] bytes=backup.toString(2).getBytes(StandardCharsets.UTF_8);
-        if(bytes.length>LIMIT)throw new IOException("Backup is too large.");
+        if(bytes.length>BackupReview.LIMIT)throw new IOException("Backup is too large.");
         out.write(bytes);
     }
     private static String section(String key){
         switch(key){
+            case SettingsBackupRules.ROUTES:return "Saved GPX routes (replace matching names)";
             case BackupReview.SETTINGS:return "Feature settings";
             case BackupReview.SPEED:return "Walking speed";
-            case BackupReview.ROUTES:return "Saved GPX routes";
-            case "gym-itinerary-v1":return "Gym list";
             case "pgrazor-map":return "Map layers";
             case "pgrazor-overlays":return "Overlay positions";
+            case "gym-itinerary-v1":return "Gym list";
             default:return "Feed preferences";
         }
     }
@@ -176,14 +180,13 @@ final class SettingsBackup {
         BackupReview.Places[] choice={BackupReview.Places.KEEP};
         Runnable update=()->{
             boolean core=sections.contains(BackupReview.SETTINGS)||sections.contains(BackupReview.SPEED);
-            note.setText(core?"Restoring settings or speed stops the current walk and turns Autopilot off.":"Your current walk and Autopilot stay as they are.");
+            note.setText(core?"Restoring settings or speed stops the current walk and turns VGP off.":"Your current walk and VGP stay as they are.");
             apply.setEnabled(!sections.isEmpty()||choice[0]!=BackupReview.Places.KEEP);
         };
         for(String key:preview.changes.keySet()){
             int count=preview.changes.get(key);
             CheckBox item=new CheckBox(ui);
             String detail=key.equals(BackupReview.SPEED)?String.format(Locale.US,"%.1f → %.1f km/h",preview.oldSpeed,preview.newSpeed)
-                :key.equals(BackupReview.ROUTES)?count+(count==1?" saved route":" saved routes")
                 :count+(count==1?" change":" changes");
             item.setText(section(key)+"  ·  "+detail);
             item.setMinHeight(Theme.dp(ui,48));item.setChecked(true);
@@ -224,7 +227,7 @@ final class SettingsBackup {
             }
         }
 
-        AlertDialog review=Theme.builder(ui).setView(panel).create();
+        AlertDialog review=new AlertDialog.Builder(ui).setView(panel).create();
         boolean[] confirmed={false};
         Runnable commit=()->{
             if(!alive()||confirmed[0]||!review.isShowing())return;
@@ -234,14 +237,14 @@ final class SettingsBackup {
             new Thread(()->{
                 try{
                     boolean core=restore(activity,preview,selection,mode);
-                    finish(core?"Settings restored. Autopilot is off.":"Selected items restored.");
+                    finish(core?"Settings restored. VGP is off.":"Selected items restored.");
                 }catch(Exception error){failed(error);}
             },"pgrazor-settings-restore").start();
         };
         cancel.setOnClickListener(v->review.dismiss());
         apply.setOnClickListener(v->{
             if(choice[0]!=BackupReview.Places.REPLACE){commit.run();return;}
-            Theme.builder(ui).setTitle("Replace all Favorites?")
+            new AlertDialog.Builder(ui).setTitle("Replace all Favorites?")
                 .setMessage(preview.offered==0?"This backup is empty. Restoring it removes every saved place.":
                     "Only the "+preview.offered+" places in the backup will remain.")
                 .setNegativeButton("Cancel",null).setPositiveButton("Replace",(d,i)->commit.run()).show();
@@ -280,11 +283,10 @@ final class SettingsBackup {
             Properties props=new Properties();
             for(String key:SettingsBackupRules.SETTINGS)if(settings.has(key))props.setProperty(key,settings.getString(key));
             boolean core=!props.isEmpty()||sections.contains(BackupReview.SPEED);
-            List<GpxRoute> routes=SettingsBackupRules.routes(document);
-            GpxStore.Restore restored=null;
             List<Integer> touched=new ArrayList<>();
+            List<GpxRoute> routes=SettingsBackupRules.routes(document);
+            GpxStore.Restore restored=routes.isEmpty()?null:new GpxStore(context).restore(routes);
             try{
-                if(!routes.isEmpty())restored=new GpxStore(context).restore(routes);
                 for(int i=0;i<SCOPES.length;i++)if(prefs.has(SCOPES[i])){
                     JSONObject group=prefs.getJSONObject(SCOPES[i]);
                     touched.add(i);
@@ -293,14 +295,14 @@ final class SettingsBackup {
                 if(core)Control.importSettings((android.app.Application)context.getApplicationContext(),props,document.getDouble("speedKmh"));
                 if(prefs.has("gym-itinerary-v1"))AccountProfiles.preferences(context,"gym-itinerary-v1").edit().remove("next").remove("due").remove("shown").apply();
             }catch(Exception error){
+                if(restored!=null)try{restored.rollback();}catch(Exception rollback){error.addSuppressed(rollback);}
                 JSONObject old=previous.getJSONObject("preferences");
                 for(int i:touched)try{
                     writeGroup(context,SCOPES[i],old.getJSONObject(SCOPES[i]),prefs.getJSONObject(SCOPES[i]),KEYS[i]);
                 }catch(Exception rollback){error.addSuppressed(rollback);}
-                if(restored!=null)try{restored.rollback();}catch(Exception rollback){error.addSuppressed(rollback);}
                 throw error;
             }
-            if(restored!=null)restored.commit(); // Last, so a failed restore still has the old routes.
+            if(restored!=null)restored.commit();
             return core;
         }
     }

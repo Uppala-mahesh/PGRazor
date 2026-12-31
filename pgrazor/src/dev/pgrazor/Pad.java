@@ -5,7 +5,6 @@ import android.content.*;
 import android.graphics.*;
 import android.graphics.drawable.GradientDrawable;
 import android.os.*;
-import android.text.InputType;
 import android.view.*;
 import android.widget.*;
 import java.util.Locale;
@@ -25,7 +24,8 @@ public final class Pad {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Stick stick;
     // The full-screen settings body (switches, captions, sections) owns its own construction/refresh.
-    private final SettingsPanel settings;
+    private SettingsPanel settings;
+    private final SettingsPanel.Host settingsHost;
     private final Dialog settingsWindow;
     private final WorldMapDialog.Session worldMap=new WorldMapDialog.Session();
     final DialogNavigation navigation=new DialogNavigation();
@@ -133,8 +133,7 @@ public final class Pad {
             c.restore();}
     }
 
-    private long lastTick = SystemClock.elapsedRealtime(), lastLog, lastPositionCheck;
-    private String lastPosition = "";
+    private final MotionLoop motion = new MotionLoop();
     private boolean closed, lastEnabled, launcherSpoofing;
     private final java.util.function.Consumer<Boolean> blurListener = enabled -> {
         if (!closed && Theme.setBlurEnabled(enabled) && Theme.lightAcrylic()) applyTheme();
@@ -152,13 +151,12 @@ public final class Pad {
         parent = (FrameLayout)host.getWindow().getDecorView();
         // Build the settings body first (not yet attached); it calls back through the narrow host
         // interface for the few overlay/joystick/engine actions Pad still owns.
-        settings = new SettingsPanel(host, new SettingsPanel.Host(){
+        settingsHost = new SettingsPanel.Host(){
             public void refresh(){ Pad.this.refresh(); }
             public void applyTheme(){ Pad.this.applyTheme(); }
             public void releaseJoystick(boolean preserveWalk){ stick.release(preserveWalk); }
             public void setJoystickVisible(boolean visible){ stick.release(true); Control.setJoystickVisible(visible); refreshJoystickVisibility(); }
             public void openMap(){ openWorldMap(); }
-            public void editLocation(){ edit(); }
             public void onSettingsVisibilityChanged(boolean visible){
                 if(launcher!=null)launcher.setVisibility(visible?View.INVISIBLE:View.VISIBLE);
                 if(visible){if(!settingsWindow.isShowing())settingsWindow.show();Theme.configureAcrylicWindow(settingsWindow.getWindow(),activity,true);}
@@ -170,11 +168,11 @@ public final class Pad {
                 else SettingsUi.systemBars(activity,darkIcons);
             }
             public void overlayPositions(){if(!closed)OverlayPositions.show(activity,handles);}
-        });
-
+        };
+        settings = new SettingsPanel(host, settingsHost);
         settingsWindow=new Dialog(host,android.R.style.Theme_Translucent_NoTitleBar_Fullscreen);
         settingsWindow.setCancelable(false);settingsWindow.setCanceledOnTouchOutside(false);
-        settingsWindow.setContentView(settings.view(),new ViewGroup.LayoutParams(-1,-1));
+        attachSettings();
         settingsWindow.setOnShowListener(d->{
             Window window=settingsWindow.getWindow();
             if(window!=null){
@@ -221,11 +219,6 @@ public final class Pad {
         // Small local-time overlay: the wall-clock time at the spoofed coordinates, formatted offline by the view.
         localTime=new LocalTimeOverlay(host);FrameLayout.LayoutParams localTimeLayout=new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT,dp(32),Gravity.TOP|Gravity.RIGHT);localTimeLayout.rightMargin=dp(12);localTimeLayout.topMargin=dp(94);overlays.addView(localTime,localTimeLayout);localTime.setVisibility(View.GONE);localTimeDrag=OverlayDrag.attach(overlays,localTime,"local-time");
 
-        // Window attachment: the panel pads itself inside the system bars/IME as insets arrive.
-        View panelView=settings.view();
-        panelView.setOnApplyWindowInsetsListener((view,insets) -> {settings.applyInsets(insets);return insets;});
-        panelView.requestApplyInsets();
-
         vgpToggle=new VgpToggle(host);FrameLayout.LayoutParams vgpButtonLayout=new FrameLayout.LayoutParams(dp(54),dp(54),Gravity.TOP|Gravity.LEFT);vgpButtonLayout.leftMargin=dp(12);vgpButtonLayout.topMargin=dp(156);overlays.addView(vgpToggle,vgpButtonLayout);vgpToggle.setOnClickListener(v->{Control.setVgpEnabled(!Control.vgpEnabled());refresh();});vgpToggle.setOnLongClickListener(v->{cycleVgpMode();return true;});
         vgpActivity=text("Autopilot",12,ink());vgpActivity.setPadding(dp(10),dp(6),dp(10),dp(6));vgpActivity.setMaxLines(2);vgpActivity.setEllipsize(android.text.TextUtils.TruncateAt.END);
         FrameLayout.LayoutParams vgpLayout=new FrameLayout.LayoutParams(dp(220),-2,Gravity.TOP|Gravity.LEFT);overlays.addView(vgpActivity,vgpLayout);vgpActivity.setVisibility(View.GONE);
@@ -237,7 +230,7 @@ public final class Pad {
         overlays.addView(gymAutomationStatus,new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.LEFT));
         gymFeedDrag=OverlayDrag.attach(overlays,gymFeedOverlay,gymAutomationStatus,"gym-feed");
         automationStatus=text("",11,ink());automationStatus.setPadding(dp(8),dp(5),dp(8),dp(5));automationStatus.setMaxLines(3);
-        FrameLayout.LayoutParams automationLayout=new FrameLayout.LayoutParams(dp(220),-2,Gravity.TOP|Gravity.LEFT);automationLayout.leftMargin=dp(12);automationLayout.topMargin=dp(440);
+        FrameLayout.LayoutParams automationLayout=new FrameLayout.LayoutParams(dp(220),-2,Gravity.TOP|Gravity.LEFT);automationLayout.leftMargin=dp(12);
         overlays.addView(automationStatus,automationLayout);automationStatus.setVisibility(View.GONE);
         automationStatus.setEllipsize(android.text.TextUtils.TruncateAt.END);
         automationStatus.setOnClickListener(v->{if(displayedTask!=null)displayedTask.open(activity);});
@@ -318,6 +311,7 @@ public final class Pad {
             } catch (RuntimeException unsupportedListener) { /* Keep the initial palette. */ }
         }
         refresh();parent.post(this::applyMapScale); handler.post(tick);
+        motion.start();
     }
     /** Decode a bundled map-icon once; returns null (never throws, never hits the network) if unavailable. */
     private Bitmap decodeMapIcon(String name){
@@ -423,9 +417,12 @@ public final class Pad {
     }
     private void placeLauncher(Rect safe){
         if(launcherMoved||launcher==null||launcher.getWidth()==0||safe.isEmpty())return;
-        int w=OverlayDrag.visualWidth(launcher),h=OverlayDrag.visualHeight(launcher),gap=dp(8);
-        float x=UiViewportPolicy.clamp(launcher.getLeft(),safe.left,safe.right,w);
-        float y=UiViewportPolicy.clamp(launcher.getTop(),safe.top,safe.bottom,h);
+        placeBesideJoystick(launcher,safe,0);
+    }
+    private void placeBesideJoystick(View target,Rect safe,int offset){
+        int w=OverlayDrag.visualWidth(target),h=OverlayDrag.visualHeight(target),gap=dp(8);
+        float x=UiViewportPolicy.clamp(target.getLeft(),safe.left,safe.right,w);
+        float y=UiViewportPolicy.clamp(target.getTop()+offset,safe.top,safe.bottom,h);
         if(joystickOverlay.getVisibility()==View.VISIBLE){
             float left=joystickOverlay.getX(),top=joystickOverlay.getY();
             float right=left+OverlayDrag.visualWidth(joystickOverlay),bottom=top+OverlayDrag.visualHeight(joystickOverlay);
@@ -435,7 +432,7 @@ public final class Pad {
                 else if(bottom+gap+h<=safe.bottom)y=bottom+gap;
             }
         }
-        launcher.setX(x);launcher.setY(y);
+        target.setX(x);target.setY(y);
     }
     private void fitAndClampJoystick(Rect safe){
         if(joystickOverlay.getWidth()==0||joystickOverlay.getHeight()==0||safe.width()<=0||safe.height()<=0)return;
@@ -461,7 +458,7 @@ public final class Pad {
     }
     private void refreshTaskStatus(){
         if(automationStatus==null)return;
-        if(settings.isVisible()||quickMenu!=null&&quickMenu.isShowing()||!layer.shown()){
+        if(settings.isVisible()||quickMenu!=null&&quickMenu.isShowing()||layer.hidden()||layer.pip()){
             automationStatus.setVisibility(View.GONE);
             nextStatus=0;
             return;
@@ -471,9 +468,10 @@ public final class Pad {
         nextStatus=now+STATUS_REFRESH_MS;
         displayedTask=AutomationPanel.overlay();
         automationStatus.setVisibility(displayedTask==null?View.GONE:View.VISIBLE);
-        if(displayedTask==null)return;
-        setTextIfChanged(automationStatus,displayedTask.text);
-        setDescriptionIfChanged(automationStatus,displayedTask.text+". Tap for details. Drag to move.");
+        if(displayedTask!=null){
+            setTextIfChanged(automationStatus,displayedTask.text);
+            setDescriptionIfChanged(automationStatus,displayedTask.text+". Tap for details. Drag to move.");
+        }
     }
     private void applyMapScale(){
         if(launcher==null||launcher.getWidth()==0||parent.getWidth()==0)return;
@@ -516,9 +514,30 @@ public final class Pad {
             if(show)scheduleJoystickClamp();
         }
     }
+    private void attachSettings() {
+        settingsWindow.setContentView(settings.view(),new ViewGroup.LayoutParams(-1,-1));
+        settings.view().setOnApplyWindowInsetsListener((view,insets) -> {settings.applyInsets(insets);return insets;});
+        settings.view().requestApplyInsets();
+    }
+
+    // Recreate only the settings views, keeping the game, overlay positions and open page intact.
+    private void refreshSettingsScale() {
+        if (settings.scalePercent == Control.settingsScalePercent()) return;
+        SettingsPanel.Page page = settings.savePage();
+        settings.view().setOnApplyWindowInsetsListener(null);
+        settings.close();
+        settings = new SettingsPanel(activity, settingsHost);
+        // Importing preferences can also change scale while the panel is closed.
+        if (page == null) settings.view().setVisibility(View.GONE);
+        attachSettings();
+        settings.applyTheme();
+        if (page != null) settings.show(page);
+    }
+
     private void refresh() {
         if(!closed&&SmartHunt.running())SmartHunt.tick(activity);
         if(!closed)CommunityGyms.tick(activity);
+        if (!closed) refreshSettingsScale();
         if(!closed)GymItineraryDialog.checkReminder(activity);
         refreshJoystickVisibility();
         applyMapScale();
@@ -592,7 +611,6 @@ public final class Pad {
     private final Runnable tick = new Runnable() {
         public void run() {
             if (closed) return;
-            Control.checkLease();
             boolean small = PipMode.active(activity);
             if (small != layer.pip()) {
                 layer.setPip(small);
@@ -604,59 +622,13 @@ public final class Pad {
             long now = SystemClock.elapsedRealtime();
             refreshJoystickVisibility();
             stick.applyMotion(now);
-            boolean wasWalking = Control.engine.walking;
-            MotionEngine.RouteProgress before=Control.engine.routeProgress();
-            Control.stepMotion((now-lastTick)/1000.0,stick.isHeld()); lastTick = now;
+            Control.tickAutomations(stick.isHeld());
             Control.tickGameRoutes();
-            MotionEngine.RouteProgress after=Control.engine.routeProgress();
-            if (before.total>1 && after.total==before.total && after.visited>before.visited)
-                Control.event("route-progress", "visited=" + after.visited + "/" + after.total);
-            if (wasWalking && !Control.engine.walking && Control.engine.enabled) {
-                Control.event(before.total>1 ? "route-completed" : "walk-arrived", String.format(Locale.US,"lat=%.7f lon=%.7f; holding destination",Control.engine.latitude,Control.engine.longitude));
-                Control.saveState();
-            }
-            Control.checkpoint(now);
+            motion.uiUpdated();
             refresh();
-            if (now-lastPositionCheck >= 5000 && Control.engine.enabled) {
-                lastPositionCheck = now;
-                // Sample movement every five seconds, stationary once a minute; preserve room for failure evidence.
-                String where = String.format(Locale.US, "lat=%.7f lon=%.7f speed=%.3f walking=%s idleWalking=%s", Control.engine.latitude, Control.engine.longitude, Control.engine.metersPerSecond(), Control.engine.walking, Control.engine.idleWalkingActive());
-                if (!where.equals(lastPosition) || now-lastLog >= 60000) {
-                    lastLog = now; lastPosition = where;
-                    Control.event("position", where + String.format(Locale.US, " reads=%d/%d", Control.latitudeReads, Control.longitudeReads));
-                }
-            }
             handler.postDelayed(this, 100);
         }
     };
-    private EditText input(String value, String hint) {
-        EditText e = new EditText(dialogContext()); e.setSingleLine(true); e.setHint(hint); e.setText(value);
-        e.setInputType(InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL|InputType.TYPE_NUMBER_FLAG_SIGNED); return e;
-    }
-    private void edit() {
-        if (Control.engine.walking) Control.event("walk-cancelled", "Coordinates editor opened");
-        stick.release(); refresh();
-        LinearLayout form = new LinearLayout(activity); form.setOrientation(LinearLayout.VERTICAL); form.setPadding(dp(24),dp(8),dp(24),dp(8));
-        EditText lat = input(Double.toString(Control.engine.latitude), "Latitude (-90 to 90)");
-        EditText lon = input(Double.toString(Control.engine.longitude), "Longitude (-180 to 180)");
-        EditText speed = input(Double.toString(Control.engine.speedKmh), "Speed (0 or 0.5–" + MotionEngine.MAX_SPEED_KMH + " km/h)");
-        for (EditText field : new EditText[]{lat, lon, speed}) form.addView(field);
-        AlertDialog dialog = Theme.builder(dialogContext()).setTitle("Coordinates & speed").setView(form).setNegativeButton("Cancel",null).setPositiveButton("Apply",null).create();
-        final AlertDialog[] confirmation = {null};
-        DialogLifecycle.bind(activity,dialog,()->{if(confirmation[0]!=null)confirmation[0].dismiss();});
-        dialog.setOnShowListener(d -> {Theme.chrome(dialog);dialog.getButton(-1).setOnClickListener(v -> {
-            try {
-                // Validate all fields before committing any state.
-                MotionEngine check = new MotionEngine(); check.position(Double.parseDouble(lat.getText().toString().trim()), Double.parseDouble(lon.getText().toString().trim())); check.speed(Double.parseDouble(speed.getText().toString().trim()));
-                confirmation[0]=TeleportDialog.confirm(activity,check.latitude,check.longitude,(latitude,longitude)->{
-                    if(!quickTeleport(latitude,longitude))return false;
-                    Control.engine.speed(check.speedKmh); Control.saveState();
-                    Control.event("coordinates-set", latitude + "," + longitude + " speed=" + check.speedKmh);
-                    refresh(); dialog.dismiss(); return true;
-                });
-            } catch (IllegalArgumentException error) { speed.setError("Enter valid coordinates and a speed of 0 or 0.5–" + MotionEngine.MAX_SPEED_KMH + " km/h."); }
-        });}); dialog.show();styleTree(form);
-    }
     /** "Hide overlay": confirm first, naming the three-finger tap that shows the overlays again. */
     void confirmHideOverlays() {
         if(closed||layer.hidden()||activity.isFinishing()||activity.isDestroyed()||hideOverlaysDialog!=null)return;
@@ -858,6 +830,7 @@ public final class Pad {
     public void close() {
         if (closed) return;
         SmartHunt.stop();
+        motion.close();
         closed = true;if(stopRouteDialog!=null)stopRouteDialog.dismiss(); stick.release(false); Control.suspendForBackground();  // leaving the game ends any walk, as before
         handler.removeCallbacks(tick);
         if (Build.VERSION.SDK_INT >= 31) {

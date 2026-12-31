@@ -19,6 +19,10 @@ import java.io.IOException;
 import java.util.List;
 import dev.pgrazor.PlaceSearchClient.Place;
 import android.view.inputmethod.InputMethodManager;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 
 public final class MapSearchDialog {
     private MapSearchDialog() {}
@@ -32,20 +36,27 @@ public final class MapSearchDialog {
     private static final int INPUT_LIMIT = 2048;
 
     public static AlertDialog show(Activity activity, double biasLat, double biasLon, Selection callback) {
-        return open(activity,biasLat,biasLon,callback,null).dialog;
+        return show(activity, biasLat, biasLon, callback, PlaceSearchClient::new);
     }
 
     static AlertDialog show(Activity activity, double biasLat, double biasLon, Selection callback,
                             java.util.function.Supplier<PlaceSearchClient> clients) {
-        return open(activity,biasLat,biasLon,callback,clients,null).dialog;
+        return open(activity,biasLat,biasLon,callback,null,clients).dialog;
+    }
+
+    static Controller open(Activity activity,double biasLat,double biasLon,Consumer<Place> callback,SearchDraft draft){
+        return open(activity,biasLat,biasLon,new Selection(){
+            public void select(double lat,double lon){select(lat,lon,"");}
+            public void select(double lat,double lon,String name){callback.accept(new Place(name,"",lat,lon));}
+        },draft);
     }
 
     static Controller open(Activity activity, double biasLat, double biasLon, Selection callback, SearchDraft draft) {
-        return open(activity,biasLat,biasLon,callback,PlaceSearchClient::new,draft);
+        return open(activity,biasLat,biasLon,callback,draft,PlaceSearchClient::new);
     }
 
-    static Controller open(Activity activity, double biasLat, double biasLon, Selection callback,
-                           java.util.function.Supplier<PlaceSearchClient> clients, SearchDraft draft) {
+    private static Controller open(Activity activity, double biasLat, double biasLon, Selection callback, SearchDraft draft,
+                                   java.util.function.Supplier<PlaceSearchClient> clients) {
         if (callback == null) throw new IllegalArgumentException("callback required");
         // The bias only ranks results, so an out-of-range value falls back to the prime meridian
         // rather than refusing to open the search dialog.
@@ -109,8 +120,7 @@ public final class MapSearchDialog {
         controller.dialog = dialog;
         DialogLifecycle.bind(activity, dialog, controller::close);
         dialog.setOnShowListener(d -> {
-            Theme.fullScreen(dialog); Theme.style(layout); Theme.chrome(dialog);
-            SettingsUi.styleTree(ui, input);
+            Theme.fullScreenOverMap(dialog); Theme.style(layout); Theme.chrome(dialog);
             controller.start();
             input.requestFocus();
         });
@@ -144,7 +154,7 @@ public final class MapSearchDialog {
         Controller(Activity activity, double biasLat, double biasLon, EditText input, Button searchButton,
                    TextView status, ScrollView scroller, LinearLayout saved, LinearLayout resultList, Selection callback,
                    java.util.function.Supplier<PlaceSearchClient> clients) {
-            this.activity = activity; this.ui = Theme.wrap(activity);
+            this.activity = activity; this.ui = input.getContext();
             this.biasLat = biasLat; this.biasLon = biasLon;
             this.input = input; this.searchButton = searchButton; this.status = status;
             this.scroller = scroller;
@@ -277,8 +287,8 @@ public final class MapSearchDialog {
             params.setMargins(0,dp(activity,5),0,dp(activity,3));
             row.setLayoutParams(params);
             row.setClickable(true); row.setFocusable(true);
-            TextView title = SettingsUi.text(ui,place.name,15,SettingsUi.ink());
-            title.setTypeface(SettingsUi.medium());
+            TextView title = SettingsUi.text(ui,place.name,15,Theme.ink());
+            title.setTypeface(Theme.medium());
             row.addView(title);
             double km = CooldownState.distance(biasLat,biasLon,place.latitude,place.longitude);
             String distance = km < 1 ? Math.round(km * 1000) + " m" :

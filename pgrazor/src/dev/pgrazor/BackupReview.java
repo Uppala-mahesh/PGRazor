@@ -9,16 +9,15 @@ import org.json.*;
 /** A preview uses the exact bytes selected, even if the source file changes before confirmation. */
 final class BackupReview {
     static final int LIMIT=512*1024+SettingsBackupRules.ROUTE_CHARS;
-    static final String SETTINGS="settings", SPEED="speedKmh", FAVORITES="pgrazor-saved-places-v1", ROUTES="gpxRoutes";
+    static final String SETTINGS="settings", SPEED="speedKmh", FAVORITES="pgrazor-saved-places-v1";
     static final String[] SCOPES={"pgrazor-map","pgrazor-overlays","pgrazor-saved-places-v1","pgrazor-livefeed","gym-itinerary-v1"};
-    static final String[][] KEYS={{"Stops","Gyms","Raids","S2 L14","S2 L17"},{"cooldown.fx","cooldown.fy","vgp.fx","vgp.fy","transfer.fx","transfer.fy","gym-feed.fx","gym-feed.fy","local-time.fx","local-time.fy","nearby.fx","nearby.fy","automation.fx","automation.fy","buddy-emotion.fx","buddy-emotion.fy","catch-chance.fx","catch-chance.fy","encounters.fx","encounters.fy","game-routes.fx","game-routes.fy","shiny.fx","shiny.fy","shundo.fx","shundo.fy"},{"places"},{"category","radius","minIv","myShinies","filters_v1","filter_presets_v1","nearbyShow","nearbyTargets","nearbyMinIv","nearbyOverlay","nearbyOverlayAlpha","nearbyOverlayTap","nearbyOverlayW2","nearbyOverlayH2","nearbyHunt","nearbyHuntGoal","nearbyDustGoal"},{"entries"}};
+    static final String[][] KEYS={{"Stops","Gyms","Raids"},{"cooldown.fx","cooldown.fy","vgp.fx","vgp.fy","transfer.fx","transfer.fy","gym-feed.fx","gym-feed.fy","local-time.fx","local-time.fy","nearby.fx","nearby.fy","automation.fx","automation.fy","buddy-emotion.fx","buddy-emotion.fy","catch-chance.fx","catch-chance.fy","encounters.fx","encounters.fy","game-routes.fx","game-routes.fy","shiny.fx","shiny.fy","shundo.fx","shundo.fy"},{"places"},{"category","radius","minIv","myShinies","filters_v1","filter_presets_v1","nearbyShow","nearbyMinIv","nearbyOverlay","nearbyOverlayAlpha","nearbyOverlayTap","nearbyOverlayW2","nearbyOverlayH2"},{"entries"}};
     enum Places { KEEP, MERGE, REPLACE }
     final JSONObject before,backup;
     final Map<String,Integer> changes=new LinkedHashMap<>();
     final List<String> features=new ArrayList<>();
     final double oldSpeed,newSpeed;
     final String incoming;
-    final List<GpxRoute> routes;
     String merged;
     int saved,offered,added,duplicates,overflow;
     boolean damaged;
@@ -40,12 +39,17 @@ final class BackupReview {
     }
 
     BackupReview(JSONObject current,JSONObject document)throws JSONException{
+        // Match the legacy shiny-protection migration applied by Control.importSettings.
+        // Keep the source document untouched so the same selected bytes can be reviewed again.
+        document=new JSONObject(document.toString());
+        JSONObject settings=document.getJSONObject(SETTINGS);
+        if(settings.has("transferProtect")&&!settings.has("transferShinyMinIv"))settings.put("transferShinyMinIv","0");
         before=current;backup=document;
+        List<GpxRoute> routes=SettingsBackupRules.routes(document);
+        if(!routes.isEmpty())changes.put(SettingsBackupRules.ROUTES,routes.size());
         oldSpeed=current.getDouble(SPEED);newSpeed=document.getDouble(SPEED);
         compare(SETTINGS,current.getJSONObject(SETTINGS),document.getJSONObject(SETTINGS),SettingsBackupRules.SETTINGS);
         if(oldSpeed!=newSpeed)changes.put(SPEED,1);
-        routes=SettingsBackupRules.routes(document);
-        if(!routes.isEmpty())changes.put(ROUTES,routes.size());
         JSONObject local=current.getJSONObject("preferences"),prefs=document.getJSONObject("preferences");
         for(int i=0;i<SCOPES.length;i++){
             String scope=SCOPES[i];
@@ -101,7 +105,6 @@ final class BackupReview {
     boolean hasFavorites(){
         return incoming!=null && (damaged||!incoming.equals(before.optJSONObject("preferences").optJSONObject(FAVORITES).optString("places","[]")));
     }
-    boolean hasRoutes(){return !routes.isEmpty();}
     private void check(boolean unchanged)throws IOException{
         if(!unchanged)throw new IOException("Your settings changed during review. Open the backup again.");
     }
@@ -133,8 +136,8 @@ final class BackupReview {
         }
         JSONObject result=new JSONObject().put("format","PGRazor settings").put("version",1)
             .put(SPEED,speed).put(SETTINGS,settings).put("preferences",groups);
-        if(sections.contains(ROUTES)&&backup.has(ROUTES))
-            result.put(ROUTES,new JSONArray(backup.getJSONArray(ROUTES).toString()));
+        if(sections.contains(SettingsBackupRules.ROUTES)&&backup.has(SettingsBackupRules.ROUTES))
+            result.put(SettingsBackupRules.ROUTES,backup.getJSONArray(SettingsBackupRules.ROUTES));
         SettingsBackupRules.validate(result);
         return result;
     }

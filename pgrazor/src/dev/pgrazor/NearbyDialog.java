@@ -399,7 +399,6 @@ final class NearbyDialog {
             NearbyController.View view = feeds.view();
             long now = System.currentTimeMillis();
             List<NearbyItem> shown = feeds.shown(view);
-            feeds.notifyKecleon(shown);
             items = results.select(shown, feeds::speciesName, now);
             session = view.session;
             adapter.notifyDataSetChanged();

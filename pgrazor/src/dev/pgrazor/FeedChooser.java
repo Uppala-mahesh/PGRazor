@@ -13,6 +13,8 @@ final class FeedChooser {
                            "PoGoCoordinates\nPokémon search by IV, PvP rank and more; sign in with Discord",
                            "iPlateau\nWorld map and Hundo Monitor · sign in with Discord",
                            "Hot raids\nBusy raids worldwide, with PGRazor users' reports; Discord sign-in",
+                           "PogoMap.fr\nPokémon in France, with IVs; sign in to list them and add them to Nearby",
+
                            "Nests\nAutomatic reports and shared GPX"};
         AlertDialog choose = Theme.builder(Theme.wrap(activity)).setTitle("Feeds")
             .setNegativeButton("Cancel", null).create();
@@ -22,6 +24,7 @@ final class FeedChooser {
                 else if (which == 2) PogoFeedDialog.show(activity);
                 else if (which == 3) IPlateauDialog.show(activity);
                 else if (which == 4) HotRaidsDialog.show(activity);
+                else if (which == 5) LiveFeedDialog.show(activity, PogoMapClient.NAME, new PogoMapFeed(NearbyFeeds.get(activity).pogoMap));
                 else NestDialog.show(activity);
             });
         DialogNavigation.bind(activity, choose, DialogNavigation.Page.FEEDS, scroll, null);

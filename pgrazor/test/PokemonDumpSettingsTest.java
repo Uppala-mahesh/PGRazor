@@ -4,7 +4,7 @@ import java.lang.reflect.Field;
 
 /** Boundary checks for the storage read snapshot and the separate file export. */
 public final class PokemonDumpSettingsTest {
-    private static final android.content.Context APP = new android.content.Context();
+    private static final android.app.Activity APP = new android.app.Activity();
 
     private static void expect(boolean condition, String message) {
         if (!condition) throw new AssertionError(message);
@@ -40,10 +40,17 @@ public final class PokemonDumpSettingsTest {
         field.setLong(null, value);
     }
 
+    private static void awaitExport(){
+        try { expect(android.os.Handler.saved.await(5,java.util.concurrent.TimeUnit.SECONDS),"export finished"); }
+        catch(InterruptedException e){throw new AssertionError(e);}
+    }
+
     private static void clear() {
+        android.os.Handler.saved=new java.util.concurrent.CountDownLatch(1);
         PokemonDumpSettings.reset();
         AccountProfiles.id = "A";
         Control.live = true;
+        DocumentExport.picked=null;DocumentExport.resume.countDown();
         AndroidStubs.reset();
         android.os.Handler.queue.clear();
         android.os.Handler.accept = true;
@@ -158,6 +165,7 @@ public final class PokemonDumpSettingsTest {
         expect(AndroidStubs.writes.isEmpty(), "the old profile scan chunk writes no files");
         expect(("D|" + export).equals(PokemonDumpSettings.config()), "the new profile export stays armed");
         PokemonDumpSettings.publish(chunk(export, "done", 0, 1, row(1, 50)));
+        awaitExport();
         expect(AndroidStubs.writes.size() == 2, "the new profile export writes its files: " + AndroidStubs.writes);
 
         clear();
@@ -319,6 +327,7 @@ public final class PokemonDumpSettingsTest {
             + row(25, 100) + "],\"tags\":[{\"id\":\"1\",\"name\":\"PvP\",\"color\":\"BLUE\"}]}";
         PokemonDumpSettings.publish(event);
         expect(PokemonDumpSettings.config().isEmpty(), "export is disarmed after writing");
+        awaitExport();
         expect(AndroidStubs.writes.size() == 3, "ordinary export writes dump, CSV and tags: " + AndroidStubs.writes);
         expect(AndroidStubs.writes.get(0).contains("pokemon-dump.json=") && AndroidStubs.writes.get(0).contains("Pikachu"),
             "dump file contains the exported species");

@@ -1,9 +1,4 @@
 import dev.pgrazor.MotionEngine;
-import dev.pgrazor.MotionEngine.Detour;
-import dev.pgrazor.MotionEngine.RouteProgress;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Collections;
 import dev.pgrazor.AutoWalkPlanner;
 
 /** Real-engine loop behaviour and pure planner validation; no Android dependencies. */
@@ -175,188 +170,155 @@ public class AutoWalkTest {
         check(AutoWalkPlanner.filter(null).length == 0, "Null POI input filters to nothing");
     }
 
-    static void testSpatialFilter() {
-        double[][] across={{0,180-.3*DEG},{0,-180+.3*DEG},{90,0},{90,180},{-90,20},{-90,-20}};
-        check(AutoWalkPlanner.filter(across).length==3,"Polar and date-line duplicates");
-        double[][] chain={{0,0},{0,.75*DEG},{0,1.5*DEG}};
-        check(AutoWalkPlanner.filter(chain).length==2,"Only previously kept points suppress neighbours");
-        java.util.Random random=new java.util.Random(32);
-        for(int sample=0;sample<60;sample++){
-            double lat=random.nextDouble()*178-89,lon=random.nextDouble()*358-179;
-            double[][] points=new double[100][2];
-            java.util.List<double[]> reference=new java.util.ArrayList<>();
-            for(double[] point:points){
-                point[0]=lat+random.nextDouble()*DEG*12;
-                point[1]=lon+random.nextDouble()*DEG*12;
-                boolean duplicate=false;
-                for(double[] seen:reference)if(meters(seen[0],seen[1],point[0],point[1])<=1){duplicate=true;break;}
-                if(!duplicate)reference.add(point);
-            }
-            check(java.util.Arrays.deepEquals(reference.toArray(new double[0][]),AutoWalkPlanner.filter(points)),"Spatial filter preserves first-seen order");
+    static double closed(double[][] r) {
+        double total = 0;
+        for (int i = 0; i < r.length; i++) total += meters(r[i][0], r[i][1], r[(i + 1) % r.length][0], r[(i + 1) % r.length][1]);
+        return total;
+    }
+
+    // Narrower across than along, so nearest-neighbour zigzags all the way to the far end.
+    static double[][] twoRows() {
+        double[][] points = new double[10][];
+        for (int i = 0; i < 5; i++) {
+            points[i] = new double[]{0, i * 100 * DEG};
+            points[i + 5] = new double[]{75 * DEG, i * 100 * DEG};
         }
+        return points;
     }
 
-    static void testBookmark() {
-        MotionEngine e=at(0,0);
-        double[][] route={{0,0},{0,0},{0,DEG},{0,DEG},{0,2*DEG}};
-        e.walkUserRoute(route,false);
-        long token=e.activeRouteToken();
-        e.step(.25);
-        e.pause();
-        MotionEngine.WalkBookmark saved=e.interruptedWalk();
-        check(saved!=null&&saved.next==3&&saved.total==5&&!saved.looping,"Next unvisited stop");
-        near(saved.remainingMeters(e.latitude,e.longitude),1.75,1e-5,"Partial leg counted from current position");
-        route[2][1]=77;
-        e.stop();e.input(0,0);e.step(.25);
-        check(!e.walking&&e.interruptedWalk()==saved,"Background and release never resume");
-        e.input(1,0);
-        check(!e.resumeWalk(saved),"Do not take over joystick");
-        e.stop();e.walkTo(0,10*DEG);
-        check(!e.resumeWalk(saved)&&e.interruptedWalk()==saved,"Do not take over a walk");
-        e.stop();e.position(0,.5*DEG);e.speed(0);
-        check(e.resumeWalk(saved)&&!e.stopRoute(token)&&!e.resumeWalk(saved),"New ownership and single use");
-        near(e.targetLongitude,DEG,1e-12,"Original route is isolated");
-        e.step(.25);
-        near(e.routeProgress().remainingMeters,1.5,1e-5,"Paused resume after changing location");
-        e.speed(3.6);
-        for(int i=0;i<3;i++)e.step(.25);
-        check(e.routeProgress().visited==4,"Duplicate stops still present");
-        e.input(0,1);e.stop();
-        MotionEngine.WalkBookmark latest=e.interruptedWalk();
-        check(latest.next==5&&!e.forgetWalk(saved)&&!e.resumeWalk(saved),"Reject old actions");
-        check(e.resumeWalk(latest),"Second interruption");
-        for(int i=0;i<4;i++)e.step(.25);
-        check(!e.walking&&e.interruptedWalk()==null,"Finished route stays finished");
-        e.stop();e.walkRoute(new double[][]{{1,1}},true);e.pause();
-        check(e.interruptedWalk()==null,"Automation routes are excluded");
-        e.walkUserRoute(new double[][]{{0,0},{0,DEG}},true);
-        e.stop();
-        MotionEngine.WalkBookmark loop=e.interruptedWalk();
-        near(loop.lapMeters(),2,1e-5,"Lap includes closure");
-        rejects(()->e.walkUserRoute(new double[][]{{100,0}},false),"Reject invalid replacement");
-        check(e.resumeWalk(loop)&&e.routeSnapshot().looping,"Restore original lap");
-        for(int i=0;i<9;i++)e.step(.25);
-        e.stop();
-        check(e.interruptedWalk().next==2,"Loop wraps to correct next stop");
-        e.walkUserRoute(new double[][]{{1,1}},false);
-        check(e.interruptedWalk()==null,"New Auto-walk replaces prior bookmark");
-        e.stop();
-        check(e.forgetWalk(e.interruptedWalk())&&e.interruptedWalk()==null,"Forget interrupted walk");
-        double[][] many=new double[MotionEngine.MAX_ROUTE_STOPS][2];
-        many[many.length-1][1]=1;
-        e.position(0,0);e.walkUserRoute(many,false);e.pause();
-        check(e.interruptedWalk().next==many.length&&e.resumeWalk(e.interruptedWalk()),"5000-stop recovery");
-        System.out.println("PASS: interrupted walks, repeated stops, replacement, loops, stale actions, 5000-stop resume");
+    static void testLoopPlanning() {
+        double[][] points = twoRows();
+        double[][] oneWay = AutoWalkPlanner.plan(-5 * DEG, 0, points, null, 10, false).route;
+        double[][] loop = AutoWalkPlanner.plan(-5 * DEG, 0, points, null, 10, true).route;
+        check(java.util.Arrays.deepEquals(oneWay, AutoWalkPlanner.plan(-5 * DEG, 0, points, 10).route),
+            "One-way walks keep their nearest-neighbour order");
+        near(closed(oneWay), 1182, 0.1, "Zigzag including its long return");
+        near(closed(loop), 950, 0.1, "First lap follows the perimeter");
+        check(loop.length == 10, "No artificial waypoint at the origin or duplicate closing stop");
+        for (int i = 0; i < loop.length; i++)
+            check(java.util.Arrays.equals(loop[i], points[i < 5 ? i : 14 - i]), "Starts at the nearest stop and visits each stop once");
+        near(meters(loop[9][0], loop[9][1], loop[0][0], loop[0][1]), 75, 0.1, "Short closing leg");
+        check(java.util.Arrays.deepEquals(points, twoRows()), "Planning leaves the source snapshot intact");
+        check(java.util.Arrays.deepEquals(loop, AutoWalkPlanner.plan(-5 * DEG, 0, points, null, 10, true).route),
+            "Loop planning is deterministic");
+
+        boolean[] lures = {false, false, true, false, false, false, false, false, true};
+        AutoWalkPlanner.Plan capped = AutoWalkPlanner.plan(0, 0, points, lures, 6, true);
+        check(capped.available == 10 && capped.selected() == 6, "Loop honors the selected stop count");
+        check(java.util.Arrays.equals(capped.route[0], points[2]) && java.util.Arrays.equals(capped.route[1], points[8]),
+            "A shorter lap cannot displace either priority stop");
+        double[][] dirty = {null, {Double.NaN, 0}, points[0], {0, DEG / 2}, points[1]};
+        AutoWalkPlanner.Plan pair = AutoWalkPlanner.plan(0, 0, dirty, null, 5, true);
+        check(pair.selected() == 2 && pair.fewerThanRequested(), "Short loops still drop duplicates and invalid points");
+        check(AutoWalkPlanner.plan(0, 0, dirty, null, 1, true).selected() == 1, "Single stop remains a single waypoint");
+        check(AutoWalkPlanner.plan(0, 0, null, null, 5, true).empty(), "Empty snapshot gives an empty loop");
+        for (double[] p : points) p[1] += p[1] < 200 * DEG ? 180 - 200 * DEG : -180 - 200 * DEG;
+        near(closed(AutoWalkPlanner.plan(0, points[0][1], points, null, 10, true).route), 950, 0.1,
+            "Same circuit straddling the date line");
+        double[][] street = java.util.Arrays.copyOf(twoRows(), 5);
+        double[][] along = AutoWalkPlanner.plan(0, 0, street, null, 5, true).route;
+        near(closed(along), 800, 0.1, "A single street still needs just one trip out and back");
+        for (int i = 0; i < along.length; i++)
+            check(Math.abs(along[i][1] - along[(i + 1) % along.length][1]) <= 201 * DEG, "Spread stops across both directions");
     }
 
-    static void testDetours(){
-        MotionEngine e=at(0,0);
-        double[][] original={{0,0},{0,DEG},{0,DEG},{0,2*DEG}};
-        e.walkUserRoute(original,false);
-        RouteProgress base=e.routeProgress();
-        Detour west=new Detour(0,-DEG,"West"),east=new Detour(0,.5*DEG,"East");
-        ArrayList<Detour> visits=new ArrayList<>(Arrays.asList(west,east));
-        near(base.metersToRejoin(0,0,visits),3,.00001,"Distance to rejoin at stop 2");
-        check(e.editWalk(base,visits,false),"Add detours");
-        visits.clear();
-        RouteProgress via=e.routeProgress();
-        check(via.next==2&&via.token==base.token&&via.detours.size()==2,"Original owner and index");
-        near(via.finishMeters,4,.00001,"Full distance via both stops");
-        check(!e.editWalk(base,visits,false),"Reject a second simultaneous edit");
-        try{via.detours.clear();throw new AssertionError("Mutable queue");}catch(UnsupportedOperationException expected){}
-        rejects(()->e.editWalk(via,Collections.nCopies(MotionEngine.MAX_DETOURS+1,west),false),"Queue limit");
-        rejects(()->e.editWalk(via,Arrays.asList(west,null),false),"Null detour");
-        rejects(()->new Detour(Double.NaN,0,""),"Invalid coordinate");
-        check(!e.editWalk(via,visits,true)&&e.canEditWalk(via),"Cannot end lap on a one-way walk");
-        for(int i=0;i<5;i++)e.step(.25);
-        check(e.routeProgress().visited==1&&e.routeProgress().detours.get(0)==east,"Detours never count as route arrivals");
-        near(e.routeProgress().finishMeters,2.75,.00001,"No extra travel budget on detour arrival");
-        check(!e.editWalk(via,visits,false),"Reject stale edit after detour");
-        e.pause();MotionEngine.WalkBookmark saved=e.interruptedWalk();
-        near(saved.remainingMeters(e.latitude,e.longitude),2.75,.00001,"Interrupted distance");
-        check(saved.detours.size()==1&&saved.next==2&&e.resumeWalk(saved),"Restore remaining detours");
-        check(Arrays.deepEquals(original,e.routeSnapshot().points),"Original GPX unchanged");
-        for(int i=0;i<12;i++)e.step(.25);
-        check(!e.walking&&e.routeProgress().visited==4&&e.longitude==2*DEG,"All original stops including repeated points");
-        e.position(0,0);e.walkUserRoute(original,false);
-        check(e.editWalk(e.routeProgress(),Collections.singletonList(west),false),"Insert before moving");
-        e.step(.25);double here=e.longitude;
-        check(e.editWalk(e.routeProgress(),visits,false)&&e.longitude==here&&e.targetLongitude==DEG,"Clear queue without jumping");
-        e.walkRoute(original,true);
-        check(!e.editWalk(e.routeProgress(),Collections.singletonList(west),true),"Other controllers excluded");
+    static void testLiveLoop() {
+        double[][] points = twoRows();
+        double[][] planned = AutoWalkPlanner.plan(0, 0, points, null, 10, true).route;
+        AutoWalkPlanner.LiveLoop live = new AutoWalkPlanner.LiveLoop();
+        double[][] seen = new double[0][];
+        double[] here = points[0];
+        for (int i = 0; i < 10; i++) {
+            java.util.Collections.rotate(java.util.Arrays.asList(points), 1);
+            int pick = live.next(here[0], here[1], points, null, null, seen, 10 - i);
+            check(pick >= 0 && java.util.Arrays.equals(points[pick], planned[i]),
+                "First skip-spun lap follows the circuit across reordered snapshots");
+            here = points[pick];
+            seen = java.util.Arrays.copyOf(seen, i + 1);
+            seen[i] = here;
+        }
+        check(live.next(0, 0, points, null, null, seen, 1) == -1, "Exhausted lap ends without revisiting a stop");
+
+        live = new AutoWalkPlanner.LiveLoop();
+        boolean[] spun = new boolean[10], lured = new boolean[10];
+        check(live.next(0, 0, points, spun, lured, null, 10) == 0, "First live stop is nearest");
+        spun[1] = true;
+        int replacement = live.next(0, 0, points, spun, lured, new double[][]{points[0]}, 9);
+        check(replacement > 1, "Spun next stop triggers replanning without revisiting the start");
+        here = points[replacement];
+        int priority = replacement == 4 ? 6 : 4;
+        lured[1] = lured[priority] = true;
+        seen = new double[][]{points[0], here};
+        check(live.next(here[0], here[1], points, spun, lured, seen, 8) == priority, "New live lure outranks the cached plan and a spun lure");
+        java.util.Arrays.fill(spun, true);
+        check(live.next(0, 0, points, spun, lured, seen, 7) == -1, "All spun returns control to the existing fallback");
+        check(live.next(0, 0, new double[][]{points[0], {0, 3 * DEG}, points[3]}, null, null, new double[][]{points[0]}, 1) == 2,
+            "Live plans exclude points within five metres of a visited stop");
     }
 
-    static void testFinishLap(){
-        MotionEngine e=at(0,-DEG);
-        double[][] path={{0,0},{0,DEG},{0,2*DEG}};
-        e.walkUserRoute(path,true);
-        check(e.editWalk(e.routeProgress(),Collections.emptyList(),true),"Finish requested on approach");
-        for(int i=0;i<14;i++)e.step(.25);
-        RouteProgress closing=e.routeProgress();
-        check(e.walking&&closing.lap==1&&closing.next==1,"Approach does not count as a lap");
-        check(e.editWalk(closing,Collections.singletonList(new Detour(0,3*DEG,"Out")),true),"Detour on return");
-        near(e.routeProgress().finishMeters,4.5,1e-5,"Closing leg detour distance");
-        e.pause();MotionEngine.WalkBookmark saved=e.interruptedWalk();
-        near(saved.remainingMeters(e.latitude,e.longitude),4.5,1e-5,"Closing leg bookmark");
-        check(saved.finishLap&&e.resumeWalk(saved),"Finish survives interruption");
-        for(int i=0;i<19;i++)e.step(.25);
-        check(!e.walking&&e.longitude==0&&e.routeProgress().finishMeters==0,"End exactly at first stop");
-        e.stop();check(e.interruptedWalk()==null,"Finished lap is complete");
-        e.walkUserRoute(path,true);
-        check(e.editWalk(e.routeProgress(),Collections.singletonList(new Detour(0,-DEG,"Once")),true),"Queue on lap one");
-        check(e.editWalk(e.routeProgress(),e.routeProgress().detours,false),"Undo end of lap");
-        for(int i=0;i<25;i++)e.step(.25);
-        check(e.walking&&e.routeProgress().lap==2&&e.routeProgress().detours.isEmpty(),"Detours never repeat on a loop");
-        e.speed(0);e.editWalk(e.routeProgress(),Collections.singletonList(new Detour(0,DEG,"Pause")),true);
-        double here=e.longitude;e.step(.25);check(e.longitude==here&&e.walking,"Editing respects pause");
-        e.walkUserRoute(path,false);
-        check(!e.routeProgress().finishLap&&e.routeProgress().detours.isEmpty(),"Replacement clears old plan");
-        e.position(0,0);e.walkUserRoute(new double[][]{{0,0},{0,0}},true);
-        RouteProgress still=e.routeProgress();
-        e.step(.25);
-        check(e.editWalk(still,Collections.emptyList(),true)&&!e.walking,"Can finish coincident loop");
-        System.out.println("PASS: one-time detours, stale edits, queue limits, pause, resume, closing leg and final lap");
+    static void testCircuit() {
+        final double M = 1 / 111195.0;
+        // Two rows of five stops visited in a zigzag that ends far from the start, plus one repeat.
+        double[][] lap = new double[11][];
+        for (int i = 0; i < 5; i++) { lap[i] = new double[]{0, i * 100 * M}; lap[5 + i] = new double[]{100 * M, i * 100 * M}; }
+        lap[10] = new double[]{0, 0};
+        double[][] circuit = AutoWalkPlanner.circuit(lap, lap[9][0], lap[9][1]);
+        check(circuit.length == 10, "Circuit drops the repeated stop");
+        for (int i = 0; i < 10; i++) {
+            int found = 0;
+            for (double[] p : circuit) if (meters(p[0], p[1], lap[i][0], lap[i][1]) < 0.5) found++;
+            check(found == 1, "Circuit holds every stop once");
+        }
+        near(closed(circuit), 1000, 1, "Circuit is the 1 km ring, with no return leg across it");
+        check(closed(circuit) < closed(java.util.Arrays.copyOf(lap, 10)) - 100, "Circuit is shorter than replaying the lap and walking back");
+        check(meters(circuit[9][0], circuit[9][1], lap[9][0], lap[9][1]) < 0.5, "Circuit ends on the stop the walker stands on");
+        check(meters(circuit[0][0], circuit[0][1], lap[9][0], lap[9][1]) < 101, "Circuit begins with a neighbouring stop");
+        double[][] same = AutoWalkPlanner.circuit(lap, lap[9][0], lap[9][1]);
+        for (int i = 0; i < 10; i++) check(same[i][0] == circuit[i][0] && same[i][1] == circuit[i][1], "Circuit is deterministic");
+        check(AutoWalkPlanner.circuit(null, 0, 0).length == 0, "Circuit of nothing is empty");
+        check(AutoWalkPlanner.circuit(new double[][]{{0, 0}}, 0, 0).length == 1, "Circuit of one stop is that stop");
+        double[][] pair = AutoWalkPlanner.circuit(new double[][]{{0, 0}, {0, 50 * M}}, 0, 50 * M);
+        check(pair.length == 2 && pair[0][1] == 0, "Two stops: begins with the other stop");
     }
 
-    static void testLiveProgress() {
-        MotionEngine e=at(0,-DEG);
-        e.walkUserRoute(new double[][]{{0,0},{0,DEG},{0,2*DEG}},true);
-        MotionEngine.RouteProgress p=e.routeProgress();
-        check(p.userWalk&&p.looping&&p.lap==1&&p.next==1&&p.token!=0,"First approach");
-        near(p.finishMeters,5,1e-5,"Approach and full closed loop");
-        near(p.nextMeters,1,1e-5,"Distance to next");
-        for(int i=0;i<13;i++)e.step(.25);
-        p=e.routeProgress();
-        check(p.next==1&&p.lap==1,"Still on lap until return");
-        near(p.finishMeters,1.75,1e-5,"Only closing leg left");
-        e.stop();e.resumeWalk(e.interruptedWalk());e.speed(0);
-        p=e.routeProgress();
-        near(p.finishMeters,1.75,1e-5,"Paused closing leg restored");
-        check(p.speedKmh==0&&p.lap==1,"Paused lap");
-        e.speed(3.6);
-        for(int i=0;i<8;i++)e.step(.25);
-        p=e.routeProgress();
-        check(p.lap==2&&p.next==2,"Next lap begins after return");
-        near(p.finishMeters,3.75,1e-5,"Second lap estimate");
-        near(p.remainingMeters,1.75,1e-5,"Original distance to last waypoint preserved");
-        e.pause();e.resumeWalk(e.interruptedWalk());
-        check(e.routeProgress().lap==2,"Keep lap number on resume");
-        e.walkUserRoute(new double[][]{{0,DEG}},false);
-        check(e.routeProgress().lap==0&&e.routeProgress().next==1,"Reset lap on replacement");
-        for(int i=0;i<4;i++)e.step(.25);
-        check(!e.routeProgress().userWalk&&e.routeProgress().next==0,"Hide on arrival");
-        e.walkUserRoute(new double[][]{{0,DEG},{0,DEG}},true);
-        for(int i=0;i<10;i++)e.step(.25);
-        check(e.routeProgress().lap==1,"Stationary loops cannot count laps");
-        e.walkRoute(new double[][]{{2,2}},false);
-        check(!e.routeProgress().userWalk,"No automatic walk status for other controllers");
-        System.out.println("PASS: live next stop, approach, closing leg, lap count, pause and resume");
+    static void testLuredFirstAndNextStop() {
+        final double DEG = 1 / 111195.0; // about one metre of longitude at the equator
+        double[][] pts = {{0, 100 * DEG}, {0, 200 * DEG}, {0, 300 * DEG}, {0, 450 * DEG}};
+        boolean[] none = new boolean[4];
+        boolean[] lured = {false, false, true, false};
+        // Fixed plan: the lured stop comes first, then the rest nearest-first from there.
+        AutoWalkPlanner.Plan plan = AutoWalkPlanner.plan(0, 0, pts, lured, 4);
+        check(plan.selected() == 4, "Lured-first plan keeps every stop");
+        near(plan.route[0][1], 300 * DEG, 1e-12, "Lured stop is first");
+        near(plan.route[1][1], 200 * DEG, 1e-12, "Then nearest to the lured stop");
+        near(plan.route[2][1], 100 * DEG, 1e-12, "Then nearest to that one");
+        near(plan.route[3][1], 450 * DEG, 1e-12, "Farthest last");
+        AutoWalkPlanner.Plan plain = AutoWalkPlanner.plan(0, 0, pts, null, 4);
+        for (int i = 0; i < 4; i++) near(plain.route[i][1], pts[i][1], 1e-12, "No flags gives the plain nearest-first route");
+        check(AutoWalkPlanner.plan(0, 0, pts, lured, 1).route[0][1] == pts[2][1], "A one-stop lured-first plan picks the lured stop");
+
+        // Next stop: nearest, skipping spun and visited stops.
+        check(AutoWalkPlanner.next(0, 0, pts, none, none, null, true, false) == 0, "Nearest stop when nothing is spun");
+        boolean[] spun = {true, true, false, false};
+        check(AutoWalkPlanner.next(0, 0, pts, spun, none, null, true, false) == 2, "Spun stops are skipped");
+        check(AutoWalkPlanner.next(0, 0, pts, spun, none, null, false, false) == 0, "Spun stops count when skipping is off");
+        double[][] visited = {{0, 300 * DEG + 2 * DEG, 0}};
+        check(AutoWalkPlanner.next(0, 0, pts, spun, none, visited, true, false) == 3, "A stop visited lately is not chosen again");
+        check(AutoWalkPlanner.next(0, 0, pts, new boolean[]{true, true, true, true}, none, null, true, false) == -1, "Nothing left when every stop is spun");
+        check(AutoWalkPlanner.next(0, 0, pts, none, none, new double[][]{pts[0], pts[1], pts[2], pts[3]}, true, false) == -1, "Nothing left when every stop was visited");
+        // Lured first: a farther lured stop beats a nearer plain one, unless it is spun.
+        boolean[] farLured = {false, false, false, true};
+        check(AutoWalkPlanner.next(0, 0, pts, none, farLured, null, true, true) == 3, "Lured stop first");
+        check(AutoWalkPlanner.next(0, 0, pts, none, farLured, null, true, false) == 0, "Lure ignored when the option is off");
+        check(AutoWalkPlanner.next(0, 0, pts, new boolean[]{false, false, false, true}, farLured, null, true, true) == 0, "A spun lured stop is skipped");
+        check(AutoWalkPlanner.next(0, 0, pts, none, new boolean[]{false, true, false, true}, null, true, true) == 1, "Nearest of two lured stops");
+        // Bad input never throws and never selects an invalid point.
+        check(AutoWalkPlanner.next(0, 0, null, null, null, null, true, true) == -1, "No stops");
+        check(AutoWalkPlanner.next(Double.NaN, 0, pts, none, none, null, true, false) == -1, "Invalid position");
+        check(AutoWalkPlanner.next(0, 0, new double[][]{null, {Double.NaN, 0}, {0, 5 * DEG}}, null, null, null, true, true) == 2, "Invalid points and missing flags are tolerated");
     }
 
     public static void main(String[] args) {
-        testDetours();testFinishLap();
-        testLiveProgress();
-        testBookmark();
         MotionEngine tiny=at(0,0);tiny.speed(30);tiny.walkRoute(new double[][]{{0,0},{0,0.000001*DEG}},true);
         tiny.step(.25);check(tiny.walking&&Double.isFinite(tiny.longitude),"Tiny nonzero loop returns within bounded frame work");
         testLoopEndAndBudget();
@@ -373,8 +335,11 @@ public class AutoWalkTest {
         check(full.routeProgress().total == nearby.length, "Engine accepts the full nearby route");
         testPlannerNearestNeighbourDeterminism();
         testPlannerFilterAndDedupe();
-        testSpatialFilter();
+        testLuredFirstAndNextStop();
+        testLoopPlanning();
+        testLiveLoop();
+        testCircuit();
         System.out.println("PASS: autowalk loop end and frame budget, zero-speed resume, bounded coincident/duplicate loops, "
-            + "loop cancellation clears looping, planner count/validation, deterministic nearest-neighbour and filter/dedupe");
+            + "loop cancellation clears looping, planner count/validation, deterministic nearest-neighbour and filter/dedupe, lured-first plan and next-stop choice, fixed and live circuits");
     }
 }

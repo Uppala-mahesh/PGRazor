@@ -4,7 +4,6 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.database.Cursor;
-import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
@@ -19,6 +18,7 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import java.net.URI;
 import android.widget.Toast;
 import java.io.IOException;
 import java.io.InputStream;
@@ -62,7 +62,7 @@ public final class StampRallyDialog {
         Button stop = button(body, "Stop");
         Button travel = button(body, "");
         CheckBox visitOnly = new CheckBox(ui); visitOnly.setText("Visit only"); body.addView(visitOnly);
-        CheckBox stampStops = new CheckBox(ui); stampStops.setText("Stamp PokéStops"); body.addView(stampStops);
+        CheckBox stampStops = new CheckBox(ui); stampStops.setText("Stamp PokéStops and Gyms"); body.addView(stampStops);
         CheckBox catchRewards = new CheckBox(ui); catchRewards.setText("Catch reward Pokémon"); body.addView(catchRewards);
         CheckBox spinStops = new CheckBox(ui); spinStops.setText("Spin PokéStops (waits for cooldown)"); body.addView(spinStops);
         final boolean[] refreshing = {false};
@@ -266,7 +266,7 @@ public final class StampRallyDialog {
         DialogLifecycle.bind(activity, dialog, null);
         dialog.setOnShowListener(x -> {
             MapTheme.style(edit); MapTheme.styleButtons(dialog);
-            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(MapTheme.surface()));
+            dialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(MapTheme.surface()));
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
                 try {
                     URI link = DiscordGpx.attachment(edit.getText().toString());

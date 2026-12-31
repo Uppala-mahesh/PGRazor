@@ -219,6 +219,11 @@ public final class MotionEngine {
     private boolean returning(){return walking&&routeTotal<route.length&&visitedStops==routeTotal;}
 
     private long routeGeneration;
+    private boolean routeHeld;
+    /** Freeze only the caller's planned walk. Keep the active leg and the user's chosen speed. */
+    synchronized void holdRoute(long token, boolean hold) {
+        if (token != 0 && token == activeRouteToken()) routeHeld = hold;
+    }
     /** Nonzero only for an active planned route, including a one-stop GPX/Autowalk. */
     public synchronized long activeRouteToken() {return walking&&plannedRoute?routeGeneration:0;}
     /** Retains ownership after arrival; changes on cancellation or replacement. */
@@ -279,6 +284,7 @@ public final class MotionEngine {
             finishMeters=!active?0:!looping?remainingMeters:visited==0&&e.lap>0?leg:remainingMeters+e.closingMeters;
         }
     }
+    synchronized boolean walkingLoop() { return walking&&looping; }
     public synchronized RouteProgress routeProgress() {
         double leg=visitedStops<route.length?
             meters(latitude,longitude,targetLatitude,targetLongitude):0;
@@ -299,6 +305,14 @@ public final class MotionEngine {
         if (!validSpeed(value))
             throw new IllegalArgumentException("Speed must be 0 (paused) or between 0.5 and " + MAX_SPEED_KMH + " km/h.");
         speedKmh = value;if(value==0)resetIdle();
+    }
+    /** A destination on the great circle from the current position along an initial bearing. */
+    synchronized double[] headingTarget(double heading, double meters) {
+        double lat = Math.toRadians(latitude), lon = Math.toRadians(longitude);
+        double b = Math.toRadians(heading), d = meters / EARTH_RADIUS_METERS;
+        double target = Math.asin(Math.sin(lat)*Math.cos(d) + Math.cos(lat)*Math.sin(d)*Math.cos(b));
+        double dest = lon + Math.atan2(Math.sin(b)*Math.sin(d)*Math.cos(lat), Math.cos(d)-Math.sin(lat)*Math.sin(target));
+        return new double[]{Math.toDegrees(target), (Math.toDegrees(dest)+540)%360-180};
     }
     /** Explicitly start a shortest-path walk; callers must check adapter readiness. */
     public synchronized void walkTo(double lat, double lon) {
@@ -321,6 +335,7 @@ public final class MotionEngine {
         double[] legs=new double[copy.length];
         for(int i=copy.length-2;i>=0;i--)legs[i]=legs[i+1]
             +angle(unit(copy[i][0],copy[i][1]),unit(copy[i+1][0],copy[i+1][1]))*EARTH_RADIUS_METERS;
+        resetIdle();routeHeld=false;
         rememberWalk();
         routeName="";routeLabels=null;
         route=copy;remainingLegMeters=legs;visitedStops=0;looping=loop;
@@ -351,18 +366,20 @@ public final class MotionEngine {
         if (Math.hypot(east, north) > 0.05)
             bearing = (Math.toDegrees(Math.atan2(east, north)) + 360) % 360;
     }
-    private void clearRoute() { rememberWalk();routeName="";routeLabels=null;plannedRoute=false;routeGeneration++;walking=false; route=new double[0][]; remainingLegMeters=new double[0]; visitedStops=0; looping=false; }
+    private void clearRoute() { routeHeld=false;rememberWalk();routeName="";routeLabels=null;plannedRoute=false;routeGeneration++;walking=false; route=new double[0][]; remainingLegMeters=new double[0]; visitedStops=0; looping=false; }
     synchronized void stopAndForgetWalk(){stop();bookmark=null;}
     public synchronized void stop() { resetIdle();clearRoute(); east = north = 0; }
     /** Camera invalidation stops manual velocity without cancelling a walk or its arrival ownership. */
     public synchronized void stopManualMotion() { east = north = 0; }
     public synchronized void pause() { enabled = false; stop(); }
     public synchronized double metersPerSecond() {
+        if (routeHeld) return 0;
         if(idleWalkingActive())return idleSpeed();
         return enabled ? speedKmh / 3.6 * (walking ? 1 : Math.hypot(east, north)) : 0;
     }
     public synchronized void step(double seconds) {
         if (!enabled) {resetIdle();return;}
+        if (routeHeld) return;
         if (!Double.isFinite(seconds) || seconds <= 0) return;
         if(idleEligible()){stepIdle(Math.min(seconds,.25));return;}
         resetIdle();

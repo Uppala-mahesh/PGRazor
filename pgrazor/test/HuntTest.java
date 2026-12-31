@@ -220,15 +220,6 @@ public final class HuntTest {
         NearbyItem.Fort kecFort=new NearbyItem.Fort(NearbyItem.Fort.Type.STOP,1,2,"feed");
         kecFort.id="stop:kec";kecFort.kecleonUntil=50000;
         check(kecFort.kecleonActive(49999)&&!kecFort.kecleonActive(50000)&&!kecFort.kecleonActive(50001),"kecleon active strictly before expiry");
-        NearbyItem kecItem=NearbyItem.place(kecFort,1000);
-        NearbyItem.KecleonSeen kecSeen=new NearbyItem.KecleonSeen();
-        check(kecSeen.fresh(Arrays.asList(kecItem),1000).size()==1,"kecleon alert first seen");
-        check(kecSeen.fresh(Arrays.asList(kecItem),12000).isEmpty(),"kecleon alert not repeated");
-        check(kecSeen.fresh(Arrays.asList(kecItem),50000).isEmpty(),"expired kecleon not alerted");
-        kecFort.kecleonUntil=90000;
-        check(kecSeen.fresh(Arrays.asList(kecItem),51000).size()==1,"kecleon with new expiry alerts again");
-        kecFort.kecleonUntil=0;
-        check(kecSeen.fresh(Arrays.asList(kecItem),52000).isEmpty(),"stop without kecleon never alerts");
         System.out.println("PASS smart hunt: inventory chunks, unknowns, traits, upgrades, identity and stale reports");
         Alerts dup=new Alerts();
         NearbyItem sighted=NearbyItem.reported(new NearbyData.ProviderRecord("feed","one",null,16,null,null,10,20,

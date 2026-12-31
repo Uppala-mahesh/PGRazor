@@ -1,4 +1,5 @@
 #include "shiny_scan.h"
+#include "automation_map.h"
 #include "scene_cache.h"
 #include "shiny_scan_policy.h"
 #include "runtime_bootstrap.h"
@@ -16,7 +17,7 @@
 #include <unistd.h>
 #include <vector>
 // Live map encounter record (auto_raid.cpp); weak so harnesses without it still link.
-extern "C" void pgr_encounter_record(uint64_t encounter_id,void *pokemon,const char *kind,int placed,double lat,double lon) __attribute__((weak));
+#include "wild_sighting.h"
 // Shiny Scanner (see shiny_scan.h). Every call goes through the game's own objects on the Unity thread:
 // WildMapPokemon.SendEncounterRequest for the check and the encounter response the game keeps on the map
 // Pokemon for the answer. Only while the game is active and the map is showing.
@@ -96,7 +97,7 @@ Config configured(){
  c.command=last_command;
  int active=0,ready=0,map=0,has_lat=0,has_lon=0;tr->get_bool(3,&active);tr->get_bool(16,&ready);tr->get_bool(38,&map);
  if(tr->get_double(0,&c.lat,&has_lat)||tr->get_double(1,&c.lon,&has_lon)||!has_lat||!has_lon)c.lat=c.lon=0;
- c.valid=true;c.active=active&&ready;c.map=map!=0;return c;
+ c.valid=true;c.active=active&&ready;c.map=pgr_automation_map_ready(c.active,map!=0);return c;
 }
 
 constexpr uint64_t kScanMs=700,kAnswerMs=15000,kStatusMs=2000;
@@ -179,6 +180,8 @@ void mark(uint64_t now){
   if(!st.gone_told){st.gone_told=true;event("\"phase\":\"gone\",\"id\":\""+std::to_string(st.shiny_id)+"\"");}
   return;
  }
+ // Keep tracking the encounter's lifetime even when there is no world to project onto.
+ if(pgr_battery_world_hidden()){if(st.marked)show_mark(false,0,0);return;}
  const auto *api=static_cast<const PgrVgpMarkerApi*>(pgrazor_vgp_marker_api(1));
  PgrVgpMarkerResult r{};r.version=1;r.size=sizeof(r);
  const bool visible=api&&api->project&&api->project(wild,2500,owner,&r)==1&&r.visible&&std::isfinite(r.x)&&std::isfinite(r.y);
@@ -199,7 +202,7 @@ bool read_answer(void *wild,uint64_t id,bool sent,uint64_t took_ms){
  const int a=unbox<int32_t>(call(pokemon.get(),"get_IndividualAttack")),d=unbox<int32_t>(call(pokemon.get(),"get_IndividualDefense")),s=unbox<int32_t>(call(pokemon.get(),"get_IndividualStamina"));
  require(species>0&&cp>0,"encounter Pokemon not filled in");
  const double lat=field<double>(proto.get(),"Latitude","System.Double"),lon=field<double>(proto.get(),"Longitude","System.Double");
- if(pgr_encounter_record)pgr_encounter_record(id,pokemon.get(),"wild",1,lat,lon);
+ if(pgr_encounter_record)pgr_encounter_record(id,pokemon.get(),proto.get(),wild,lat,lon,"scanner");
  char place[96]{};std::snprintf(place,sizeof(place),",\"lat\":%.7f,\"lon\":%.7f",lat,lon);
  event("\"phase\":\"checked\",\"id\":\""+std::to_string(id)+"\""+sent_text(sent)+",\"shiny\":"+(shiny?"true":"false")+",\"species\":"+std::to_string(species)+
   ",\"cp\":"+std::to_string(cp)+",\"iv\":["+std::to_string(a)+","+std::to_string(d)+","+std::to_string(s)+"]"+place+",\"ms\":"+std::to_string(took_ms));

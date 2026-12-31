@@ -57,9 +57,9 @@ public final class SavedPlacesStoreTest {
         rejects(()->map.delete(edited));
         check(menu.read().entries.size()==2,"failed commit restored in-memory copy");
         List<SavedPlaces.Entry> input=new ArrayList<>(Arrays.asList(place("Library"),place("new"),place("NEW")));
-        for(int i=0;i<50;i++)input.add(place("P"+i));
+        for(int i=0;i<SavedPlaces.LIMIT;i++)input.add(place("P"+i));
         SavedPlaces.Plan plan=SavedPlaces.plan(map.read(),input);
-        check(plan.candidates.size()==51&&plan.available==48&&plan.duplicates==2&&plan.full==3,"review counts");
+        check(plan.candidates.size()==SavedPlaces.LIMIT+1&&plan.available==SavedPlaces.LIMIT-2&&plan.duplicates==2&&plan.full==3,"review counts");
         check(map.read().entries.size()==2,"review must not write");
         rejects(()->map.importReviewed(plan.candidates));
         menu.add(place("P2"));
@@ -73,9 +73,9 @@ public final class SavedPlacesStoreTest {
         check(map.read().damaged&&map.read().entries.size()==4,"partial recovery");
         menu.add(place("Recovered"));
         check(broken.equals(memory.data.get("recovered-from"))&&!map.read().damaged,"original backed up");
-        memory.data.put("places","x".repeat(65537));
+        memory.data.put("places","x".repeat(SavedPlaces.JSON_LIMIT+1));
         rejects(()->menu.add(place("Blocked")));
-        check(memory.data.get("places").length()==65537,"do not overwrite oversized storage");
+        check(memory.data.get("places").length()==SavedPlaces.JSON_LIMIT+1,"do not overwrite oversized storage");
 
         memory.data.clear();
         ExecutorService pool=Executors.newFixedThreadPool(8);

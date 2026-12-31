@@ -16,10 +16,11 @@ See the [phone test checklist](docs/releases/v0.3.25-phone.1.md). In **Feeds →
 
 In unreleased builds, turn on **Keep Max Battle Pokémon** under **Auto Transfer → Always keep** to protect catches from Max Battles independently of raid catches. It also keeps new Pokémon when the game doesn’t say where they came from.
 
-The feature list and how-to guides live on the website, so there is one place to keep them current:
+Find feature guides, support answers and release notes here.
 
 - **[PGRazor website](https://jpitty03.github.io/PGRazor/)**: overview, screenshots, and the cooldown chart.
 - **[Feature guides](https://jpitty03.github.io/PGRazor/?guide=all)**: where each feature is in the app and how to use it.
+- **[Support guides and FAQ](docs/knowledge/README.md)** cover setup, automation and troubleshooting for this checkout.
 - **[Changelog](CHANGELOG.md)** and [release notes](https://github.com/jpitty03/PGRazor/releases): what each version added.
 
 ### Unreleased features
@@ -27,13 +28,32 @@ The feature list and how-to guides live on the website, so there is one place to
 With catch berries enabled under **Catch & Collect → Berries** and a priority list selected, **Golden Razz first in raids** is optional and starts off. Turn it on to try Golden Razz first for hand throws and Auto Throw; if you run out, your regular list still applies. Auto-Raid has separate berry controls.
 **Unreleased** — Open **Quick Menu → Feeds → iPlateau** and sign in with Discord to browse the World map and Hundo Monitor. Once the monitor confirms access, you can enable **iPlateau (100% IV only)** under **Shiny Sniper → Sources**.
 
+**Unreleased:** **Search by map link** — Paste a map link or coordinates in World Map search, or find a saved place by name.
+**Unreleased:** **S2 grid layers** — Switch level 14 and level 17 grid lines on or off independently on the World Map.
+**Unreleased:** **Settings restore preview** — Review a settings backup and select which sections to restore before applying it.
+**Unreleased:** **Running automations** — Check Running now in Settings to see active tasks and open their controls.
+**Unreleased:** Open **Battles → Gyms → My gym defenders** to check time in each gym and estimated coins on return. Tap **Refresh** to check for returns.
+**Unreleased:** **Discord GPX attachments** — Copy a Discord GPX attachment link into Import Discord GPX in PokéStop Tours. Use a fresh link if it expires.
+**Unreleased:** **Nearby search** — Search Nearby by name and check a result before moving. If the sighting has expired or the session changed, choose a fresh result.
+**Unreleased:** **PoGoCoordinates** can fetch species details from pogoapi.net.
+**Unreleased:** **Encounter history** — Open History in Nearby to see recent confirmed encounters stored on this device for the current account.
+**Unreleased:** **Route history** — Review elapsed time and measured session changes for finished or interrupted routes and GPX loops on this account.
+
 **Unreleased:** In **Automation → Auto Gym → Gym list**, paste one `lat,lon[,name]` per line. Choose a gym to see the distance and estimated cooldown before walking or teleporting. Settings backups include gym coordinates.
+
+**Unreleased:** In **Auto-walk → Record a walk**, start recording your in-game path. Mark stops from the status overlay or reopen Auto-walk. Finish to review the path, reverse it, or use just the marked stops. After saving or exporting from the map, choose Preview on map → Resume edits to return to the draft, even if you canceled the file picker. Save or export GPX before switching profiles or closing the app. Teleporting or leaving the foreground ends recording.
 
 **Unreleased:** Settings backups include your saved GPX routes. Importing one adds them and replaces routes with the same name. Your other saved routes stay.
 
 **Raid premium catch** is off by default under **Settings → Battles → Raids**. In manually opened raids, throws against legendary, mythical and Ultra Beast bosses get an Excellent rating. With Catch berries & overlay on, it uses Golden Razz first, then regular Razz, regardless of your berry priority. If both run out, it throws without a berry. Auto-Raid keeps its own settings.
 
+**Pinap feeding for guaranteed catches** is off by default under **Settings → Berries**, and works with **Catch berries & overlay**. Legendary, mythical and Ultra Beast rewards from research tasks are fed Silver Pinap first, then Pinap, regardless of your berry priority — they never flee. Shiny legendary, mythical and Ultra Beast raid bosses get the same treatment, since they are caught 100% of the time. If both run out, it throws without a berry. It can be turned on independently of Scatterbug Pinap feeding and Raid premium catch.
+
+**Scatterbug Pinap feeding** is off by default under **Settings → Berries**, and works with **Catch berries & overlay**. Every Scatterbug is fed Silver Pinap first, then Pinap, regardless of your berry priority. Scatterbug has 12 regional forms and completing all of them takes 2250 candies, so getting as many candies as possible from each catch matters. If both run out, it throws without a berry. It can be turned on independently of Pinap feeding for guaranteed catches and Raid premium catch.
+
 **Unreleased:** **Rocket catches** — On the map or in Nearby, open a Team GO Rocket stop to see which shadow Pokémon you can catch from that grunt or leader, with possible shinies marked. The list comes from [LeekDuck](https://leekduck.com) through [ScrapedDuck](https://github.com/bigfoott/ScrapedDuck).
+
+**Unreleased:** **Shiny minimum IV** — In **Pokémon & Transfer → Always keep**, limit **Keep shiny Pokemon** to shinies at or above an IV you choose, using the whole percent shown in storage. Shinies below it can be auto-transferred unless another keep rule applies. The default 0 keeps every shiny.
 
 **Unreleased:** **Overlay positions** — Use Overlay positions in Settings to move a panel back on screen or reset its placement.
 In Automation → Auto Gym, enable **Team slots only** to teleport to the nearest loaded friendly gym with room. Set the area and number of defenders to place (one by default). If no gym qualifies, Auto Gym samples eight directions at each kilometre from the start, or at the area boundary for smaller areas. It waits for map updates and cooldowns. The search ends after one pass and may miss gyms between sample points.

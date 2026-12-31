@@ -16,9 +16,9 @@ import org.json.JSONObject;
 
 /** Favorites: a small app-private destination library. Call persistence methods off the UI thread. */
 public final class SavedPlaces {
-    public static final int LIMIT = 50;
+    public static final int LIMIT = 200;
     public static final int NAME_LIMIT = 40;
-    private static final int JSON_LIMIT = 64 * 1024;
+    static final int JSON_LIMIT = 128 * 1024;
     static final Object LOCK = new Object();
     private final SharedPreferences preferences;
 
@@ -101,7 +101,7 @@ public final class SavedPlaces {
         synchronized (LOCK) {
             List<Entry> entries = new ArrayList<>(snapshot().entries);
             unique(entries, entry);
-            if (entries.size() >= LIMIT) throw new IllegalArgumentException("Favorites is full. Delete a place first.");
+            if (entries.size() >= LIMIT) throw new IllegalArgumentException("You have " + LIMIT + " favorites. Delete one before adding another.");
             entries.add(Math.max(0, Math.min(index, entries.size())), entry);
             write(entries);
         }

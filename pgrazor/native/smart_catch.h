@@ -166,6 +166,10 @@ static inline bool pgr_smart_rare_species(int species) {
   return lo < sizeof(PGR_SMART_RARE_SPECIES) / sizeof(PGR_SMART_RARE_SPECIES[0]) && PGR_SMART_RARE_SPECIES[lo] == species;
 }
 
+// Scatterbug National Dex number. It has 12 regional forms, and completing all of them takes
+// 2250 candies, so every catch should be fed a Pinap berry (Silver Pinap first) to maximize candy.
+static const int32_t PGR_SMART_SCATTERBUG_SPECIES = 665;
+
 // Pacing for a catch speed (out-of-range values pace as normal). The throw wait is base plus a
 // jitter in [0, jitter); rescan is the delay before the next map scan once a catch has resolved.
 // Ludicrous (5) encounters several Pokemon side by side (pgr_smart_catch_lanes) and scans again at once;
@@ -310,7 +314,8 @@ int pgr_smart_variety_grade(int variety, uint32_t random);
 int pgr_smart_ball_cap(const PgrSmartSettings *s, int planned);
 
 // Pure decision precedence over the extracted encounter stats. With auto_ball the standard ball is
-// replaced by a Poke Ball, which plan() then raises to the target; the Ultra Ball rules still apply. iv_sum is attack+defense+stamina (0..45),
+// replaced by a Poke Ball, which plan() then raises to the target. Only shiny, IV and rare species
+// rules override Autoball. CP and level apply with Autoball off. iv_sum is attack+defense+stamina (0..45),
 // iv_valid says the three IVs were populated (each 0..15). level_half is the half-level (level*2), or a
 // negative value when the level is unknown (never fabricated). species_id is the National Dex id. Fills
 // the DESIRED ball/berry/grade/curve (stock is applied later by plan()). enabled follows settings.enabled.

@@ -20,7 +20,7 @@ class PlaceSearchJavaTests(unittest.TestCase):
     def test_map_resilience(self):
         compiler, runtime = java_tools()
         src = ROOT / 'src/dev/pgrazor'
-        sources = [src / (name + '.java') for name in ('CoordinateInput', 'MapQuery', 'MapTileRetry', 'MapProjection')]
+        sources = [src / (name + '.java') for name in ('CoordinateInput', 'MapQuery', 'MapProjection', 'MapTileRetry')]
         sources.append(ROOT / 'test/MapResilienceTest.java')
         with tempfile.TemporaryDirectory(prefix='pgrazor-map-test-') as directory:
             subprocess.run([str(compiler), '-encoding', 'UTF-8', '-d', directory, *map(str, sources)], check=True, timeout=30)

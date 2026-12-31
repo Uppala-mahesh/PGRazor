@@ -22,7 +22,7 @@ STUBS = {
 public class Handler {
  public static final java.util.List<Runnable> queue=new java.util.ArrayList<>();
  private static final java.util.IdentityHashMap<Runnable,Handler> owners=new java.util.IdentityHashMap<>();
- public static boolean accept=true;
+ public static boolean accept=true,immediate;
  public Handler(Looper looper){}
  public boolean post(Runnable runnable){
   if(accept){queue.add(runnable);owners.put(runnable,this);}
@@ -248,8 +248,9 @@ class CollectionDialogJavaTests(unittest.TestCase):
                 sources.append(source)
             sources += [ROOT / 'src/dev/pgrazor' / (name + '.java') for name in
                         ('PokemonDumpSettings', 'PokemonDump', 'Hunt', 'NearbyData', 'NearbyItem', 'NearbyMerger', 'CatchDust',
-                         'PokemonTypes', 'CollectionDialog', 'CollectionData')]
+                         'PokemonTypes', 'CollectionDialog', 'CollectionData', 'VerifiedExport')]
             sources.append(ROOT / 'test/CollectionDialogTest.java')
+            sources.append(ROOT / 'test/ProviderExportTest.java')
             result = subprocess.run([str(compiler), '-encoding', 'UTF-8', '-d', str(work), *map(str, sources)],
                                     capture_output=True, text=True, timeout=60)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

@@ -50,7 +50,6 @@ final class NearbyFeeds {
     private final java.util.BitSet targets = new java.util.BitSet();
     private boolean focused;
     private final Hunt.Alerts alerts=new Hunt.Alerts();
-    private final NearbyItem.KecleonSeen kecleonSeen=new NearbyItem.KecleonSeen();
     private String huntProfile;
     private long huntStartedAt;
 
@@ -112,16 +111,6 @@ final class NearbyFeeds {
             android.widget.Toast.LENGTH_SHORT).show();
     }
 
-    /** Toasts once per feed-reported Kecleon stop + expiry, only while it is still active. */
-    void notifyKecleon(List<NearbyItem> shown){
-        if(!Control.nearbyLive())return;
-        List<NearbyItem> fresh=kecleonSeen.fresh(shown,System.currentTimeMillis());
-        if(fresh.isEmpty())return;
-        NearbyItem first=fresh.get(0);
-        String name=!first.fort.name.isEmpty()?first.fort.name:"PokéStop";
-        android.widget.Toast.makeText(app,"Kecleon · "+name+" · "+distanceTo(first)+(fresh.size()>1?"  +"+(fresh.size()-1):""),
-            android.widget.Toast.LENGTH_SHORT).show();
-    }
     private String lastSelection;
 
     private static NearbyFeeds instance;
@@ -136,6 +125,7 @@ final class NearbyFeeds {
     private final ExecutorService worker = Executors.newFixedThreadPool(2, task -> {
         Thread t = new Thread(task, "pgrazor-nearby"); t.setDaemon(true); return t;
     });
+    final PogoMapClient pogoMap;
     private final Feed[] feeds;
     private final LiveFeedIcons pokemonIcons;
     private final LruCache<String, Bitmap> placeIcons = new LruCache<>(24);
@@ -166,7 +156,8 @@ final class NearbyFeeds {
         this.app = app;
         reloadTargets();
         // Every feed is always used (no per-feed switches).
-        feeds = new Feed[] { new Feed(new IflowNearbyClient()), new Feed(new LivePokeMapFeed(app)) };
+        pogoMap = new PogoMapClient(LiveFeedSession.pogoMap(app));
+        feeds = new Feed[] { new Feed(new IflowNearbyClient()), new Feed(new LivePokeMapFeed(app)), new Feed(pogoMap) };
         pokemonIcons = new LiveFeedIcons(app);
         worker.execute(() -> {
             NestStore.retireHistory(app);

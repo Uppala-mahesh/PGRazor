@@ -15,12 +15,12 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 STUBS = {
     "dev/pgrazor/LiveShare.java": "package dev.pgrazor; final class LiveShare { static void tick(){} static void recordCatchJson(String json){} static void recordEncounterJson(String json){} static void recordRaidLobby(String json){} static void noteThrow(String encounterClass){} }",
-    "dev/pgrazor/AutoRaid.java": "package dev.pgrazor; public class AutoRaid { public static void travel(long s,long t,double a,double b){} public static void reset(){} public static void read(java.util.Properties p){} public static void write(java.util.Properties p){} public static String config(){return null;} public static void tick(boolean b){} public static boolean running(){return false;} public static void publish(String s){} }",
+    "dev/pgrazor/AutoRaid.java": "package dev.pgrazor; public class AutoRaid { public static int battleOptions(){return 0;} public static void travel(long s,long t,double a,double b){} public static void reset(){} public static void read(java.util.Properties p){} public static void write(java.util.Properties p){} public static String config(){return null;} public static void tick(boolean b){} public static boolean running(){return false;} public static void publish(String s){} }",
     "dev/pgrazor/AutoRocket.java": "package dev.pgrazor; public class AutoRocket { public static void travel(long s,long t,double a,double b){} public static void reset(){} public static void read(java.util.Properties p){} public static void write(java.util.Properties p){} public static String config(){return null;} public static void tick(boolean b){} public static boolean running(){return false;} public static boolean pausesVgp(){return false;} public static void publish(String s){} }",
     "dev/pgrazor/Trade.java": "package dev.pgrazor; public class Trade {public static void reset(){} public static String config(){return null;} public static void publish(String s){}}",
     "dev/pgrazor/AutoGym.java": "package dev.pgrazor; public class AutoGym { public static final int BATTLE_OPTIONS=268; public static boolean battles(){return false;} public static void travel(long s,long t,double a,double b){} public static void reset(){} public static void read(java.util.Properties p){} public static void write(java.util.Properties p){} public static String config(){return null;} public static void tick(boolean b){} public static boolean running(){return false;} public static boolean deploys(){return false;} public static boolean feeds(){return false;} public static boolean pausesVgp(){return false;} public static void publish(String s){} }",
     "dev/pgrazor/AutoMax.java": "package dev.pgrazor; public class AutoMax { public static final int BATTLE_OPTIONS=112; public static void travel(long s,long t,double a,double b){} public static void reset(){} public static void read(java.util.Properties p){} public static void write(java.util.Properties p){} public static String config(){return null;} public static void tick(boolean b){} public static boolean running(){return false;} public static boolean pausesVgp(){return false;} public static void publish(String s){} }",
-    "dev/pgrazor/EzDailies.java": "package dev.pgrazor; public class EzDailies { public static boolean routeActive; public static void reset(){} public static void accountChanged(){} public static void read(java.util.Properties p){} public static void write(java.util.Properties p){} public static String config(){return null;} public static void tick(boolean b){} public static boolean running(){return false;} public static boolean trainingRunning(){return false;} public static boolean routeRunning(){return routeActive;} public static void publish(String s){} }",
+    "dev/pgrazor/EzDailies.java": "package dev.pgrazor; public class EzDailies { public static boolean passActive(){return false;} public static boolean routeActive; public static void reset(){} public static void accountChanged(){} public static void read(java.util.Properties p){} public static void write(java.util.Properties p){} public static String config(){return null;} public static void tick(boolean b){} public static boolean running(){return false;} public static boolean trainingRunning(){return false;} public static boolean routeRunning(){return routeActive;} public static void publish(String s){} }",
     "dev/pgrazor/StampRally.java": "package dev.pgrazor; public class StampRally { public static void travel(long s,long t,double a,double b){} public static void reset(){} public static String config(){return null;} public static void tick(boolean manual){} public static boolean running(){return false;} public static boolean pausesVgp(){return false;} public static boolean catchesRewards(){return false;} public static boolean runsFromRewards(){return false;} public static void publish(String detail){} }",
     "dev/pgrazor/Friends.java": "package dev.pgrazor; public class Friends {public static void reset(){} public static String config(){return null;} public static void publish(String s){} public static boolean running(){return false;}}",
     "dev/pgrazor/GiftBatchSettings.java": "package dev.pgrazor; public class GiftBatchSettings {public static boolean pinDefault; public static void reset(){} public static void read(java.util.Properties p){} public static void write(java.util.Properties p){} public static boolean pinPostcardsDefault(){return pinDefault;} public static String config(){return null;} public static void publish(String s){} public static boolean running(){return false;}}",
@@ -93,7 +93,7 @@ public class Toast {
  public void show(){shown=true;} public void cancel(){cancelled=true;}
 }''',
     'android/os/SystemClock.java': '''package android.os;
-public class SystemClock {public static long now=1000; public static long elapsedRealtime(){return now;}}''',
+public class SystemClock {public static volatile long now=1000; public static long elapsedRealtime(){return now;}}''',
     'android/os/StrictMode.java': '''package android.os;
 public class StrictMode {
  public static class ThreadPolicy {}
@@ -184,7 +184,8 @@ public class Pad {public final android.app.Activity activity; public Pad(android
     'dev/pgrazor/OneShotAutomation.java': '''package dev.pgrazor;
 public final class OneShotAutomation {
  public static boolean incenseRunning(){return false;}
- public static boolean birdPausesWalk(){return false;}
+ public static boolean birdHold;
+ public static boolean birdPausesWalk(){return birdHold;}
  public static void birdGameError(){}
  public static void reset(){} public static boolean enabled(){return false;}
  public static String config(){return "1|0|0|0|0|0|0|0";}
@@ -195,7 +196,7 @@ public final class OneShotAutomation {
 public final class BuddyEmotionSettings {
  private static final BuddyEmotionPreferences prefs=new BuddyEmotionPreferences();
  public static String config(){return prefs.config();} public static String history(){return "";}
- public static boolean enabled(){return prefs.enabled();} public static void publish(String detail){}
+ public static boolean enabled(){return prefs.enabled();} public static String publish(String detail){return "Buddy status";}
  public static void read(java.util.Properties p){prefs.read(p);} public static void write(java.util.Properties p){prefs.write(p);}
 }""",
     'dev/pgrazor/GymAutomationSettings.java': '''package dev.pgrazor;
@@ -261,7 +262,9 @@ public final class AreaRing {
 }''',
     'dev/pgrazor/ShundoSniper.java': '''package dev.pgrazor;
 public final class ShundoSniper {
- public static boolean active(){return false;}
+ static boolean enabled, walking;
+ public static boolean active(){return enabled;}
+ static boolean pausesVgp(){return enabled && !walking;}
  static boolean dark(){return false;}
  public static String config(){return "S1|0|0";}
  public static void publish(String detail){}
@@ -339,8 +342,9 @@ class ControlJavaTests(unittest.TestCase):
                 sources.append(source)
             sources.extend(ROOT / 'src/dev/pgrazor' / name for name in (
                 'Control.java', 'RocketLineups.java', 'RaidLineup.java', 'AutoRaidPreferences.java',
-                'MapCatchStatus.java', 'MotionEngine.java', 'LocationState.java', 'GameRoutesController.java',
-                'WalkRecorder.java', 'AutoWalkPlanner.java', 'GpxRoute.java', 'GpxCodec.java', 'RouteStart.java',
+                'MapCatchStatus.java', 'MotionEngine.java', 'MotionLoop.java', 'LocationState.java', 'GameRoutesController.java',
+                'AutoWalkDynamic.java', 'AutoWalkPlanner.java', 'WalkingSpeed.java',
+                'WalkRecorder.java', 'GpxRoute.java', 'GpxCodec.java', 'RouteStart.java',
                 'CameraHeadingState.java', 'CameraSteering.java', 'JoystickVisibilityState.java',
                 'BerryPriority.java', 'MapTapSequence.java', 'CooldownState.java',
                 'VgpController.java', 'CatchOutcomeController.java', 'OverlayLayerState.java', 'SettingsWriter.java', 'SmartCatchPreferences.java', 'VgpTriggerPreferences.java', 'SessionStatsHistory.java', 'GymAutomationPreferences.java', 'BuddyEmotionPreferences.java', 'ResearchPreferences.java',
@@ -351,6 +355,9 @@ class ControlJavaTests(unittest.TestCase):
                             ROOT / 'test/ControlSettingsReloadTest.java',ROOT / 'test/ControlItemCatalogTest.java',ROOT / 'test/ControlIdleWalkingTest.java',ROOT / 'test/ControlJoystickVisibilityTest.java',ROOT / 'test/ControlHiddenOverlayTest.java'])
             sources.append(ROOT / 'test/ControlMapTapTest.java')
             sources.append(ROOT / 'test/ControlScreenResumeTest.java')
+            sources.append(ROOT / 'test/MotionLoopTest.java')
+            sources.append(ROOT / 'test/AutoWalkDynamicTest.java')
+            sources.append(ROOT / 'test/WalkingSpeedTest.java')
             classes = work / 'classes'
             sdk = Path(os.environ.get('ANDROID_HOME', str(Path(os.environ['LOCALAPPDATA']) / 'Android/Sdk')))
             json_sources = sorted((sdk / 'sources').glob('android-*/org/json'), reverse=True)
@@ -406,6 +413,13 @@ class ControlJavaTests(unittest.TestCase):
                                     capture_output=True, text=True, timeout=15)
             self.assertEqual(tested.returncode, 0, tested.stdout + tested.stderr)
             tested = subprocess.run([str(runtime), '-cp', str(classes), 'dev.pgrazor.ControlIdleWalkingTest'], capture_output=True, text=True, timeout=15)
+            self.assertEqual(tested.returncode, 0, tested.stdout + tested.stderr)
+            tested = subprocess.run([str(runtime), '-cp', str(classes), 'dev.pgrazor.AutoWalkDynamicTest'], capture_output=True, text=True, timeout=15)
+            self.assertEqual(tested.returncode, 0, tested.stdout + tested.stderr)
+            tested = subprocess.run([str(runtime), '-cp', str(classes), 'dev.pgrazor.WalkingSpeedTest', str(work)],
+                                    capture_output=True, text=True, timeout=15)
+            self.assertEqual(tested.returncode, 0, tested.stdout + tested.stderr)
+            tested = subprocess.run([str(runtime), '-cp', str(classes), 'dev.pgrazor.MotionLoopTest'], capture_output=True, text=True, timeout=15)
             self.assertEqual(tested.returncode, 0, tested.stdout + tested.stderr)
             tested = subprocess.run([str(runtime), '-cp', str(classes), 'dev.pgrazor.ControlJoystickVisibilityTest'], capture_output=True, text=True, timeout=15)
             self.assertEqual(tested.returncode, 0, tested.stdout + tested.stderr)

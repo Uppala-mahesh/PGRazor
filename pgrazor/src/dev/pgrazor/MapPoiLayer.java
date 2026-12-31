@@ -65,14 +65,15 @@ final class MapPoiLayer {
     private final Map<String, Bitmap> markerIcons = new HashMap<>();
     // Raid-boss base-species id -> English game name, read once from the bundled table (null if unreadable).
     private Map<String, String> bossNames;
-    private boolean loadingAssets;
+    private boolean assetLoadStarted;
     private final List<AlertDialog> poiDialogs = new ArrayList<>();
     private final Runnable poiRefresh = this::refresh;
     private int layers;
     private TextView poiStatus;
     private JSONArray pois = new JSONArray();
     private String lastPois = "";
-    private boolean closed;
+    private boolean snapshotError;
+    private volatile boolean closed;
     private WorldMapDialog.DestinationListener walk, teleport;
 
     void setDestinationActions(WorldMapDialog.DestinationListener walk, WorldMapDialog.DestinationListener teleport) {
@@ -101,15 +102,25 @@ final class MapPoiLayer {
             invalidate.run();
             return;
         }
-        if (!loadingAssets) loadAssets();
+        if (!assetLoadStarted) loadAssets();
         String snapshot = snapshots.read();
-        if (!snapshot.equals(lastPois)) { lastPois = snapshot; try { pois = new JSONObject(snapshot).optJSONArray("points"); } catch (Exception e) { pois = null; } if (pois == null) pois = new JSONArray(); invalidate.run(); }
-        if (poiStatus != null) { String message = "Nearby locations loaded by the game (" + pois.length() + ")";
-            if (snapshot.isEmpty()) message = "Waiting for nearby game locations";
-            else try { if (new JSONObject(snapshot).has("error")) message = "Nearby layers unavailable"; } catch (Exception ignored) {}
-            poiStatus.setText(message);
+        if (!snapshot.equals(lastPois)) {
+            lastPois = snapshot;
+            JSONObject data = null;
+            if (!snapshot.isEmpty()) {
+                try { data = new JSONObject(snapshot); } catch (org.json.JSONException ignored) {}
+            }
+            snapshotError = data == null || data.has("error");
+            JSONArray points = data == null ? null : data.optJSONArray("points");
+            pois = points == null ? new JSONArray() : points;
         }
-        invalidate.run(); main.postDelayed(poiRefresh, 1000);
+        if (poiStatus != null) {
+            poiStatus.setText(snapshot.isEmpty() ? "Waiting for nearby game locations"
+                    : snapshotError ? "Nearby layers unavailable"
+                    : "Nearby locations loaded by the game (" + pois.length() + ")");
+        }
+        invalidate.run();
+        main.postDelayed(poiRefresh, 1000);
     }
 
     void draw(Canvas canvas) {
@@ -145,7 +156,7 @@ final class MapPoiLayer {
                 paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(Math.max(2, radius / 5f)); paint.setColor(Color.rgb(242, 110, 30));
                 canvas.drawCircle(x, y, radius + 2, paint); paint.setStyle(Paint.Style.FILL);
             }
-            drawIconOrFallback(canvas, loadIcon(raidIcon(point)), x, y, radius, point.optBoolean("egg") ? "E" : "R", Theme.MARK_RAID);
+            drawIconOrFallback(canvas, markerIcons.get(raidIcon(point)), x, y, radius, point.optBoolean("egg") ? "E" : "R", Theme.MARK_RAID);
             if (point.optBoolean("egg")) { paint.setColor(Color.rgb(65, 45, 85)); canvas.drawCircle(x + radius * .8f, y + radius * .8f, radius * .45f, paint); paint.setColor(Color.WHITE); paint.setTextAlign(Paint.Align.CENTER); paint.setTextSize(radius * .65f); canvas.drawText("E", x + radius * .8f, y + radius * 1.02f, paint); }
         } else if (stop) {
             Bitmap stopIcon = markerIcons.get("stop.png");
@@ -182,7 +193,7 @@ final class MapPoiLayer {
         } else { // gym: a team-colour ring sits behind the disc
             paint.setColor(Color.WHITE); canvas.drawCircle(x, y, radius + 3, paint);
             paint.setColor(teamColor(point.optString("team", null))); canvas.drawCircle(x, y, radius + 1, paint);
-            drawIconOrFallback(canvas, loadIcon("gym.png"), x, y, radius * 0.92f, "G", Theme.MARK_GYM);
+            drawIconOrFallback(canvas, markerIcons.get("gym.png"), x, y, radius * 0.92f, "G", Theme.MARK_GYM);
         }
         if (!stop) drawDefenderLabel(canvas, point, x, y, radius); // gyms and gym-hosted raids; never stops
     }
@@ -227,13 +238,6 @@ final class MapPoiLayer {
         paint.setColor(Color.WHITE); paint.setTextAlign(Paint.Align.CENTER); paint.setTextSize(radius * 1.25f); canvas.drawText(letter, x, y + radius * .43f, paint);
     }
 
-    private Bitmap loadIcon(String name) {
-        if (markerIcons.containsKey(name)) return markerIcons.get(name);
-        Bitmap bitmap = null;
-        try (InputStream in = PgAssets.open(context, "pgrazor/map-icons/" + name)) { bitmap = BitmapFactory.decodeStream(in); }
-        catch (IOException | RuntimeException ignored) { bitmap = null; }
-        markerIcons.put(name, bitmap); return bitmap;
-    }
     /** Asset name for a raid cue, chosen from the game-resolved tier text (never the icon file name). */
     private static String raidIcon(JSONObject point) {
         String tier = point.optString("tier", ""); String n = tier.toLowerCase(Locale.US);
@@ -259,14 +263,18 @@ final class MapPoiLayer {
         return Color.rgb(150, 150, 150);
     }
     private void loadAssets() {
-        loadingAssets = true;
+        assetLoadStarted = true;
         new Thread(() -> {
             Map<String, Bitmap> icons = new HashMap<>();
-            for (String name : new String[]{"stop.png","gym.png","raid-normal.png","raid-rare.png","raid-legendary.png","raid-primal.png","raid-ultra.png","raid-shadow.png","raid-active.png","raid-mega-active.png","raid-primal-active.png","raid-shadow-active.png"}) {
+            for (String name : new String[]{"stop.png", "gym.png", "raid-normal.png", "raid-rare.png",
+                    "raid-legendary.png", "raid-primal.png", "raid-ultra.png", "raid-shadow.png",
+                    "raid-active.png", "raid-mega-active.png", "raid-primal-active.png", "raid-shadow-active.png"}) {
+                if (closed) return;
                 try (InputStream in = PgAssets.open(context, "pgrazor/map-icons/" + name)) {
                     icons.put(name, BitmapFactory.decodeStream(in));
                 } catch (IOException | RuntimeException ignored) { }
             }
+            if (closed) return;
             Map<String, String> names = loadBossNames();
             main.post(() -> {
                 if (closed) return;
@@ -292,16 +300,16 @@ final class MapPoiLayer {
         List<JSONObject> sorted = new ArrayList<>(); for (int i : order) sorted.add(hits.get(i)); return sorted;
     }
 
-    void choose(List<JSONObject> hits, java.util.function.Consumer<JSONObject> select) {
+    void openDetails(List<JSONObject> hits) {
         if (closed || hits.isEmpty()) return;
-        if (hits.size() == 1) { select.accept(hits.get(0)); return; }
+        if (hits.size() == 1) { showPoiDetails(hits.get(0)); return; }
         String[] labels = new String[hits.size()]; for (int i = 0; i < labels.length; i++) labels[i] = poiShortLabel(hits.get(i));
         AlertDialog chooser = ChoiceList.attach(Theme.builder(dialogContext).setTitle("Nearby here (" + hits.size() + ")")
-            .setNegativeButton("Close", null).create(), labels, which -> select.accept(hits.get(which)));
+            .setNegativeButton("Close", null).create(), labels, which -> showPoiDetails(hits.get(which)));
         chooser.setOnShowListener(d -> Theme.chrome(chooser));
         registerPoiDialog(chooser); chooser.show();
     }
-    String poiShortLabel(JSONObject point) {
+    private String poiShortLabel(JSONObject point) {
         long now = System.currentTimeMillis();
         if (point.optLong("raidEnd") > now) { String tier = point.optString("tier", ""); return "Raid" + (tier.isEmpty() ? "" : " " + tier) + (point.optBoolean("egg") ? " (egg)" : ""); }
         if ("stop".equals(point.optString("kind"))) { String rocket = rocketName(point, now); return rocket == null ? "PokéStop" : "PokéStop · Team GO Rocket " + rocket; }
@@ -310,7 +318,7 @@ final class MapPoiLayer {
     private void registerPoiDialog(AlertDialog dialog) {
         poiDialogs.add(dialog); dialog.setOnDismissListener(d -> poiDialogs.remove(dialog));
     }
-    void showPoiDetails(JSONObject initial) {
+    private void showPoiDetails(JSONObject initial) {
         if (closed) return;
         final String id = initial.optString("id", "");
         final FrameLayout panel = new FrameLayout(dialogContext);

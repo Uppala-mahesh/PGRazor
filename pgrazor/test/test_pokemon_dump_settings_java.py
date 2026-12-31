@@ -16,6 +16,7 @@ from test_control_java import java_tools
 ROOT = Path(__file__).resolve().parents[1]
 
 STUBS = {
+    'android/app/Activity.java': 'package android.app; public class Activity extends android.content.Context {}',
     'dev/pgrazor/AndroidStubs.java': r'''package dev.pgrazor;
 public final class AndroidStubs {
  public static final java.util.List<String> writes=new java.util.ArrayList<>();
@@ -98,14 +99,16 @@ public class Environment {public static final String DIRECTORY_DOWNLOADS="Downlo
 public class Looper {public static Looper getMainLooper(){return new Looper();}}''',
     'android/os/Handler.java': r'''package android.os;
 public class Handler {
- public static final java.util.List<Runnable> queue=new java.util.ArrayList<>();
- public static boolean accept=true;
+ public static final java.util.List<Runnable> queue=new java.util.concurrent.CopyOnWriteArrayList<>();
+ public static java.util.concurrent.CountDownLatch saved;
+ public static boolean accept=true,immediate;
  public Handler(Looper looper){}
- public boolean post(Runnable runnable){if(accept)queue.add(runnable);return accept;}
+ public boolean post(Runnable runnable){if(immediate)runnable.run();else if(accept){queue.add(runnable);if(Thread.currentThread().getName().equals("pgrazor-pokemon-export"))saved.countDown();}return accept;}
  public static void drain(){while(!queue.isEmpty())queue.remove(0).run();}
 }''',
     'android/widget/Toast.java': r'''package android.widget;
 public class Toast {
+ public static final java.util.concurrent.BlockingQueue<String> messages=new java.util.concurrent.LinkedBlockingQueue<>();
  public static final int LENGTH_SHORT=0,LENGTH_LONG=1;
  public final android.content.Context context;
  public final CharSequence text;
@@ -114,7 +117,7 @@ public class Toast {
   if(context==null)throw new NullPointerException("context");
   return new Toast(context,text);
  }
- public void show(){dev.pgrazor.AndroidStubs.toasts.add(String.valueOf(text));}
+ public void show(){messages.add(text.toString());dev.pgrazor.AndroidStubs.toasts.add(String.valueOf(text));}
 }''',
     'android/util/AtomicFile.java': r'''package android.util;
 public class AtomicFile {
@@ -154,8 +157,9 @@ class PokemonDumpSettingsJavaTests(unittest.TestCase):
                 source.write_text(text, encoding='utf-8')
                 sources.append(source)
             sources += [ROOT / 'src/dev/pgrazor' / (name + '.java') for name in
-                        ('PokemonDumpSettings', 'PokemonDump', 'Hunt', 'NearbyData', 'NearbyItem', 'NearbyMerger', 'CatchDust', 'PokemonTypes', 'CollectionData')]
+                        ('PokemonDumpSettings', 'PokemonDump', 'Hunt', 'NearbyData', 'NearbyItem', 'NearbyMerger', 'CatchDust', 'PokemonTypes', 'CollectionData', 'VerifiedExport')]
             sources.append(ROOT / 'test/PokemonDumpSettingsTest.java')
+            sources.append(ROOT / 'test/ProviderExportTest.java')
             result = subprocess.run([str(compiler), '-encoding', 'UTF-8', '-d', str(work), *map(str, sources)],
                                     capture_output=True, text=True, timeout=60)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -163,6 +167,9 @@ class PokemonDumpSettingsJavaTests(unittest.TestCase):
                                     capture_output=True, text=True, timeout=30)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertIn('PokemonDumpSettings tests passed', result.stdout)
+            result = subprocess.run([str(runtime), '-ea', '-cp', str(work), 'dev.pgrazor.ProviderExportTest'],
+                                    capture_output=True, text=True, timeout=30)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
 
 if __name__ == '__main__':

@@ -123,25 +123,6 @@ final class NearbyItem {
     }
     static NearbyItem place(Fort fort, long now) { return new NearbyItem(fort.kind(now), fort.lat, fort.lon, null, null, null, fort); }
 
-    /** Remembers which Kecleon stops have already been alerted, once per stop + expiry. */
-    static final class KecleonSeen {
-        private final java.util.LinkedHashMap<String, Boolean> seen = new java.util.LinkedHashMap<>();
-        void clear() { seen.clear(); }
-        /** Stops in {@code items} whose Kecleon is still active at {@code now} and not yet alerted. */
-        List<NearbyItem> fresh(List<NearbyItem> items, long now) {
-            List<NearbyItem> fresh = new ArrayList<>();
-            for (NearbyItem item : items) {
-                if (item.fort == null || !item.fort.kecleonActive(now)) continue;
-                String id = item.fort.stopId();
-                String key = (id.isEmpty() ? "pos:" + item.lat + "," + item.lon : "id:" + id) + "|" + item.fort.kecleonUntil;
-                if (seen.containsKey(key)) continue;
-                if (seen.size() >= 4096) seen.remove(seen.keySet().iterator().next());
-                seen.put(key, Boolean.TRUE);
-                fresh.add(item);
-            }
-            return fresh;
-        }
-    }
 
     boolean isPokemon() { return kind == Kind.POKEMON; }
     /** On the game's own map: a loaded Pokémon, or a place the game reported. */

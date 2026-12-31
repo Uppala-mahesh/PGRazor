@@ -215,6 +215,7 @@ const char *action_code_name(uint32_t act) {
     case PGR_RG_START:    return "start";
     case PGR_RG_COMPLETE: return "complete";
     case PGR_RG_PAUSE:    return "pause";
+    case PGR_RG_RESUME:   return "resume";
     default:              return "";
   }
 }
@@ -495,6 +496,7 @@ ParsedCommand parse_command_json(const char *json, uint32_t len) {
           else if (act == "start") { action_valid = true; action_val = PGR_RG_START; }
           else if (act == "complete") { action_valid = true; action_val = PGR_RG_COMPLETE; }
           else if (act == "pause") { action_valid = true; action_val = PGR_RG_PAUSE; }
+          else if (act == "resume") { action_valid = true; action_val = PGR_RG_RESUME; }
           else { action_valid = false; action_val = 0; }
         } else {
           if (!sc.skip_value()) { out.reason_code = PGR_RH_REASON_BAD_JSON; return out; }
@@ -557,11 +559,11 @@ ParsedCommand parse_command_json(const char *json, uint32_t len) {
     out.reason_code = PGR_RH_REASON_BAD_ID;
     return out;
   }
-  if (rev_seen && !rev_valid) {
+  if ((rev_seen && !rev_valid) || (action_val == PGR_RG_RESUME && !rev_seen)) {
     out.reason_code = PGR_RH_REASON_BAD_REVERSED;
     return out;
   }
-  if ((action_val == PGR_RG_START || action_val == PGR_RG_COMPLETE) && !id_seen) {
+  if ((action_val == PGR_RG_START || action_val == PGR_RG_COMPLETE || action_val == PGR_RG_RESUME) && !id_seen) {
     out.reason_code = PGR_RH_REASON_ID_REQUIRED;
     return out;
   }
@@ -642,7 +644,6 @@ uint64_t g_routes_handle = 0;
 uint64_t g_consumption_handle = 0;
 std::string g_last_ready_key;
 std::string g_last_current_key;
-std::string g_cached_routes_json = "[]";
 bool g_leaves_installed = false;
 
 // Reusable heap buffers for discovery/observers/actions on the owner thread.
@@ -769,7 +770,13 @@ void emit_transport52(uint32_t kind, const std::string &fields_json, int64_t sca
     tr->emit(7u, &avail, 1u, &s0, 1u);
   } else if (kind == PGR_RH_EV_SNAPSHOT) {
     PgrRuntimeTransportString s0{wrapped.data(), static_cast<uint32_t>(wrapped.size())};
-    tr->emit(8u, nullptr, 0u, &s0, 1u);
+    const int rc = tr->emit(8u, nullptr, 0u, &s0, 1u);
+    if (rc != PGR_TRANSPORT_OK) {
+      // A full queue may also reject the diagnostic, but a bad payload shouldn't fail silently.
+      const std::string detail = std::string("{\"reason\":\"route snapshot delivery\",\"code\":") +
+          std::to_string(rc) + ",\"bytes\":" + std::to_string(wrapped.size()) + "}";
+      emit_transport52(PGR_RH_EV_READ_ERROR, detail, 0, nullptr);
+    }
   } else if (kind == PGR_RH_EV_ACTION) {
     PgrRuntimeTransportString s0{wrapped.data(), static_cast<uint32_t>(wrapped.size())};
     tr->emit(9u, nullptr, 0u, &s0, 1u);
@@ -1339,6 +1346,7 @@ bool init_metadata_and_leaves(uint64_t tid, std::string *err_reason) {
   acfg.m_start = const_cast<void *>(meta_out.methods[find_method_idx("start")]);
   acfg.m_confirmComplete = const_cast<void *>(meta_out.methods[find_method_idx("confirmComplete")]);
   acfg.m_pause = const_cast<void *>(meta_out.methods[find_method_idx("pause")]);
+  acfg.m_resume = const_cast<void *>(meta_out.methods[find_method_idx("resume")]);
   acfg.m_requestNearby = const_cast<void *>(meta_out.methods[find_method_idx("requestNearby")]);
   acfg.m_ctor = const_cast<void *>(meta_out.constructor);
   acfg.f_playRoute = const_cast<void *>(meta_out.fields[find_field_idx(static_cast<uint32_t>(c_play), "Route")]);
@@ -1879,7 +1887,7 @@ void execute_command(uint64_t tid, const ParsedCommand &cmd) {
     return;
   }
 
-  if (cmd.action == PGR_RG_PAUSE) {
+  if (cmd.action == PGR_RG_PAUSE || cmd.action == PGR_RG_RESUME) {
     if (!g_consumption_handle) {
       emit_action_event(cmd.seq, cmd.action, "error", "awaiting-service");
       return;
@@ -1892,7 +1900,12 @@ void execute_command(uint64_t tid, const ParsedCommand &cmd) {
     req.generation = act->generation();
     req.service_handle = g_consumption_handle;
     req.seq = cmd.seq;
-    req.action = PGR_RA_ACT_PAUSE;
+    req.action = cmd.action == PGR_RG_RESUME ? PGR_RA_ACT_RESUME : PGR_RA_ACT_PAUSE;
+    if (cmd.action == PGR_RG_RESUME) {
+      req.reversed = cmd.reversed ? 1u : 0u;
+      req.id_length = cmd.id_len;
+      std::memcpy(req.id, cmd.id_u16, cmd.id_len * sizeof(uint16_t));
+    }
     PgrRoutesActionsOutput out{};
     int status = act->execute(&req, &out);
     if (status == PGR_RA_SUCCESS && out.status == PGR_RA_SUCCESS) {
@@ -1983,6 +1996,7 @@ int api_set_options(int allowed, const char *command_json, uint32_t command_len,
     gate_rc = g->set(gh, allow_bool ? 1 : 0, gate_parsed, parsed.seq, parsed.action, static_cast<double>(now_ms));
     if (gate_rc == PGR_RG_ACCEPTED) {
       g_pending_cmd = parsed;
+      if (parsed.action == PGR_RG_DISCOVER) g_reset_cadence.store(true, std::memory_order_release);
     }
   }
 
@@ -2237,28 +2251,26 @@ int api_tick(uint64_t tid) {
         g_last_current_key = cur_wrapped;
         push_event(PGR_RH_EV_CURRENT, cur_wrapped, 0, cur_json != "null" ? 1 : 0);
       }
-      bool disc_ok = true;
+      // The walking controller needs an authoritative heartbeat even if nothing changed or
+      // nearby discovery fails. Send it before doing any work on the potentially large list.
+      const std::string state = "\"current\":" + cur_json + ",\"completion\":" + completion_json;
+      bool transport_enabled;
+      {
+        std::lock_guard<std::mutex> lk(g_config_mutex);
+        transport_enabled = (g_cfg.flags & PGR_RH_CFG_EMIT_TRANSPORT52) != 0;
+      }
+      if (transport_enabled)
+        emit_transport52(PGR_RH_EV_SNAPSHOT, "{\"stateOnly\":true," + state + "}", 0, nullptr);
       if (g_routes_handle != 0 && (g_last_discover_ms == 0 || poll_now - g_last_discover_ms >= PGR_RH_DISCOVER_CADENCE_MS)) {
         g_last_discover_ms = poll_now;
         std::string routes_json;
         uint32_t route_cnt = 0;
         if (!read_discovery_json(tid, &routes_json, &route_cnt)) {
-          disc_ok = false;
           emit_simple_reason_event(PGR_RH_EV_READ_ERROR, "Error: native-routes-discovery-read");
         } else {
-          g_cached_routes_json = routes_json;
           g_cached_route_count.store(route_cnt, std::memory_order_release);
+          push_event(PGR_RH_EV_SNAPSHOT, "{\"routes\":" + routes_json + "," + state + "}");
         }
-      }
-      if (disc_ok) {
-        std::string snap_json = "{\"routes\":";
-        snap_json.append(g_cached_routes_json);
-        snap_json.append(",\"current\":");
-        snap_json.append(cur_json);
-        snap_json.append(",\"completion\":");
-        snap_json.append(completion_json);
-        snap_json.push_back('}');
-        push_event(PGR_RH_EV_SNAPSHOT, snap_json);
       }
     }
   }
@@ -2349,7 +2361,6 @@ int api_stop(uint64_t tid) {
       g_routes_handle = 0;
       g_consumption_handle = 0;
       g_services_ready.store(false, std::memory_order_release);
-      g_cached_routes_json = "[]";
       g_cached_route_count.store(0, std::memory_order_release);
     }
   }

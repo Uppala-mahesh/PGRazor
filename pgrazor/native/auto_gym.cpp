@@ -784,10 +784,9 @@ void step_deploy(const Permission &p,int64_t now){
  // The slotter may have inspected a different nearby gym during this window.
  if(note.outcome!=0&&note.fort==session.target.fort_id&&int64_t(note.at)>=session.deploy_from){
   const std::string &id=session.target.fort_id;
-  if(note.outcome==-2&&note.fort==id){
-   if(session.command.team_only){finish("stopped","No eligible defender · check your tag and fallback");return;}
-   session.no_defender_until=now+kNoDefenderMs;skip(id,now+kDeployDeclinedSkipMs);
-   next(now,"No #Gym Pokémon to place; battling only");return;
+  if(note.outcome==-2){
+   skip(id,now+pgr_gym::kNoMatchMs);
+   next(now,"No eligible defender for this gym; moving on");return;
   }
   if(note.outcome!=1&&session.won&&session.winner_lock>wall){
    // Refused inside the winner window: it is a lock for this player too after all; wait it out.
