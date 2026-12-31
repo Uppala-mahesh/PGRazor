@@ -107,7 +107,9 @@ def main(argv=None):
                 entry['safari_policy_sha256'] = native_build.sha256(root/'native/safari_ball_policy.h')
             if source.stem == 'research_runtime_test':
                 vendor = native_build.ensure_dobby(root, download=False)
-                extra_flags = ['-rdynamic', '-fexceptions', '-I'+str(vendor/'include')]
+                owner = root / 'native/smart_catch.cpp'
+                extra_flags = [owner, '-rdynamic', '-fexceptions', '-I'+str(vendor/'include')]
+                entry['owner_sha256'] = native_build.sha256(owner)
                 entry['included_source_sha256'] = native_build.sha256(root/'native/research.cpp')
             if source.stem == 'friends_test':
                 extra_flags = ['-rdynamic', '-fexceptions']
