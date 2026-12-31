@@ -221,7 +221,7 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Auto-Raid", "Find and complete nearby raids.");
         put(DESCRIPTIONS, "Auto Rocket", "Walk to Team GO Rocket stops, battle and catch the shadow Pokémon.");
         put(DESCRIPTIONS, "Auto Max", "Go to Power Spots, join Max Battles of the chosen tiers, battle and catch the boss.");
-        put(DESCRIPTIONS, "Auto Gym", "Battle gyms in an area and place defenders.");
+        put(DESCRIPTIONS, "Auto Gym", "Battle gyms or search for open slots on your own team.");
         put(DESCRIPTIONS, "EZ Button Dailies", "Run your daily tasks in one go.");
         put(DESCRIPTIONS, "Trade", "Trade tagged Pokémon between your accounts.");
         put(DESCRIPTIONS, "PokéStop Tour", "Visit a GPX list of PokéStops to stamp or spin them.");
@@ -244,6 +244,8 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Show EP overlay", "Show the buddy excitement status overlay.");
         put(DESCRIPTIONS, "Feeding priority", "Choose the berry order used by the buddy engine.");
         put(DESCRIPTIONS, "Reserve per berry", "Keep this many of each berry before feeding.");
+        put(DESCRIPTIONS, "Nearby", "Browse local Pokémon, gyms, raids and stops without starting a hunt.");
+        put(DESCRIPTIONS, "Smart Hunt", "Choose local catch rules, check your collection and track goals.");
         put(DESCRIPTIONS, "Shiny Sniper", "Walk or teleport to spawns and catch the shiny ones.");
         put(DESCRIPTIONS, "Shiny Scanner (Experimental)", "Check nearby wild Pokémon for shinies without catching.");
         put(DESCRIPTIONS, "Research", "Auto-claim, delete and catch field research.");
@@ -284,7 +286,7 @@ final class SettingsSearch {
         put(SYNONYMS, "World map", "map place search pin route");
         put(SYNONYMS, "Auto Rocket", "team go rocket grunt leader shadow invasion battle");
         put(SYNONYMS, "Auto Max", "max battle dynamax gigantamax power spot powerspot max particles mp station");
-        put(SYNONYMS, "Auto Gym", "gym battle attack defender place team coins");
+        put(SYNONYMS, "Auto Gym", "gym battle attack defender place team coins open slots teleport search");
         put(SYNONYMS, "EZ Button Dailies", "daily tasks easy free box buddy hearts streak incense adventure");
         put(SYNONYMS, "Trade", "trading swap exchange accounts tag lucky automation");
         put(SYNONYMS, "PokéStop Tour", "stamp rally gpx spin stops");
@@ -328,6 +330,7 @@ final class SettingsSearch {
         put(SYNONYMS, "Export / import settings", "backup restore settings");
         put(SYNONYMS, "Run log / export", "log txt diagnostics export");
         put(SYNONYMS, "Export owned Pokemon", "dump storage pvpoke csv json backup");
+        put(SYNONYMS, "Smart Hunt", "auto catch species storage collection missing shiny perfect zero iv stardust goals");
         put(SYNONYMS, "Shiny Scanner (Experimental)", "shiny scan scanner notification");
         put(SYNONYMS, "Shiny Sniper", "shiny sniper shundo teleport walk to each pokémon walking non-shiny zorua species background");
     }

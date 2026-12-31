@@ -36,6 +36,9 @@ With catch berries enabled under **Catch & Collect → Berries** and a priority 
 **Unreleased:** **Rocket catches** — On the map or in Nearby, open a Team GO Rocket stop to see which shadow Pokémon you can catch from that grunt or leader, with possible shinies marked. The list comes from [LeekDuck](https://leekduck.com) through [ScrapedDuck](https://github.com/bigfoott/ScrapedDuck).
 
 **Unreleased:** **Overlay positions** — Use Overlay positions in Settings to move a panel back on screen or reset its placement.
+In Automation → Auto Gym, enable **Team slots only** to teleport to the nearest loaded friendly gym with room. Set the area and number of defenders to place (one by default). If no gym qualifies, Auto Gym samples eight directions at each kilometre from the start, or at the area boundary for smaller areas. It waits for map updates and cooldowns. The search ends after one pass and may miss gyms between sample points.
+
+Open Automation → My gym defenders for placement timers, estimated coins and shared battle requests. Auto Gym → Gym list accepts pasted coordinates and shows the distance and estimated cooldown before you walk or teleport. Turn off the distance limit to include gyms outside your area. Backups include saved gym coordinates, but leave out the eight-hour reminder.
 
 **Unreleased:** **Smart Hunt** compares Nearby sights with your storage. Open **Feeds → Nearby → Hunt**, tap **Read storage** to snapshot your Pokémon storage, and **View collection** to review owned species, counts, best IV, known traits and saved targets missing from storage. Goals and results stay per profile.
 

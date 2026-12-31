@@ -7,11 +7,9 @@ import java.util.Properties;
 import org.json.JSONObject;
 
 /**
- * Auto Gym sessions: stay inside an area around where the session started, battle every enemy gym there
- * (eggs are fine, raid bosses are not), place a defender once a gym falls, and fill gyms with a free
- * slot. The native controller finds gyms and presses the game's own screens; this class owns the session,
- * its settings and the movement. While a session runs, Battle until defeated, the gym auto attacks and
- * Gym automation's defender placement are on for the game, whatever their own switches say.
+ * Auto Gym sessions stay within the selected radius of the starting point. Normal mode battles enemy
+ * gyms and optionally fills slots. Team slots mode teleports to friendly openings and counts placements.
+ * The native controller selects destinations. Java owns the frozen session settings and travel.
  */
 public final class AutoGym {
     private AutoGym() {}
@@ -33,20 +31,21 @@ public final class AutoGym {
     public static void read(Properties p){synchronized(LOCK){preferences=new AutoGymPreferences();preferences.read(p);running=stopping=false;session=null;token++;route=travelSerial=0;message="Not running";}}
     public static void write(Properties p){synchronized(LOCK){preferences.write(p);}}
     public static boolean running(){synchronized(LOCK){return running||stopping;}}
-    /** Placing defenders for the session; Gym automation's own switches still apply otherwise. */
-    public static boolean deploys(){synchronized(LOCK){return (running||stopping)&&session!=null&&session.deploy;}}
-    public static boolean feeds(){synchronized(LOCK){return running&&session!=null&&session.feed;}}
+    public static boolean battles(){synchronized(LOCK){return (running||stopping)&&session!=null&&!session.teamOnly;}}
+    public static boolean deploys(){synchronized(LOCK){return (running||stopping)&&session!=null&&(session.teamOnly||session.deploy);}}
+    public static boolean feeds(){synchronized(LOCK){return running&&session!=null&&!session.teamOnly&&session.feed;}}
     /** VGP+ stays off for a teleporting session; a walking one may catch and spin between gyms. */
-    public static boolean pausesVgp(){synchronized(LOCK){return (running||stopping)&&(session==null||!session.walk);}}
+    public static boolean pausesVgp(){synchronized(LOCK){return (running||stopping)&&(session==null||session.teamOnly||!session.walk);}}
     public static String status(){synchronized(LOCK){
         if(session==null)return message;
+        if(session.teamOnly)return message+" · "+deployed+"/"+session.placements+" placed";
         return message+" · "+defeated+(session.maxGyms>0?"/"+session.maxGyms:"")+" won"+(session.deploy?" · "+deployed+" placed":"");
     }}
     public static void start(AutoGymPreferences value){start(value,true);}
     static void validateStart(AutoGymPreferences value){
         if(!Control.desiredEnabled())throw new IllegalStateException(Control.NEEDS_SPOOFING);
         if(!Control.automationReady())throw new IllegalStateException("Wait for the game and location to be ready.");
-        if(MultiAccount.blocks(MultiAccount.Kind.GYM)||EzDailies.running()||AutoRaid.running()||AutoRocket.running()||AutoMax.running()||StampRally.running()||OneShotAutomation.enabled()||GiftBatchSettings.running()||Friends.running()||Trade.running()||BatchEvolutionSettings.enabled()||ShundoSniper.active())
+        if(SmartHunt.running()||MultiAccount.blocks(MultiAccount.Kind.GYM)||EzDailies.running()||AutoRaid.running()||AutoRocket.running()||AutoMax.running()||StampRally.running()||OneShotAutomation.enabled()||GiftBatchSettings.running()||Friends.running()||Trade.running()||BatchEvolutionSettings.enabled()||ShundoSniper.active())
             throw new IllegalStateException("Stop the current automation before starting Auto Gym.");
         if(Control.engine.walking||Control.gameRoutesRunning()||Control.automationPlanning())throw new IllegalStateException("Stop the current walk or Route first.");
         value.validate();
@@ -56,6 +55,7 @@ public final class AutoGym {
         AutoGymPreferences copy=value.copy();validateStart(copy);
         if(save)configure(copy);
         synchronized(LOCK){if(running||stopping)throw new IllegalStateException("Already running.");session=copy.copy();token++;defeated=deployed=0;travelSerial=route=0;motionGeneration=Control.engine.routeGeneration();lastEvent=SystemClock.elapsedRealtime();running=true;stopping=false;message="Looking for gyms";}
+        if(copy.teamOnly){Control.event("auto-gym-session","Searching for team slots within "+copy.radiusM+" m; target "+copy.placements);return;}
         Control.event("auto-gym-session","Started; within "+AutoGymPreferences.radiusSummary(value.radiusM)+(value.walk?"; walking":"; teleporting")
             +(value.deploy?"; placing defenders":"")+(value.maxGyms>0?"; up to "+value.maxGyms+" gyms":""));
     }
@@ -75,8 +75,7 @@ public final class AutoGym {
         long cooldown=Math.max(0,Math.min(7200000L,Cooldown.remaining()));
         synchronized(LOCK){
             if((!running&&!stopping)||session==null)return null;
-            AutoGymPreferences p=session;
-            return "A1|"+token+"|"+(running?1:0)+"|"+(p.walk?1:0)+"|"+p.radiusM+"|"+cooldown+"|"+p.maxGyms+"|"+(p.deploy?1:0);
+            return session.command(token,running,cooldown);
         }
     }
     public static void publish(String detail){
@@ -117,7 +116,7 @@ public final class AutoGym {
         if(received!=token||!running||serial!=travelSerial)return;
         if(!Control.automationReady()){stop();message="Stopping: game unavailable before travel";return;}
         try{
-            if(session.walk){Control.walkRoute(new double[][]{{lat,lon}});route=Control.engine.activeRouteToken();}
+            if(!session.teamOnly&&session.walk){Control.walkRoute(new double[][]{{lat,lon}});route=Control.engine.activeRouteToken();}
             else {Control.teleport(lat,lon);route=0;}
             motionGeneration=Control.engine.routeGeneration();
         }catch(IllegalArgumentException unavailable){stop();message="Stopping: "+unavailable.getMessage();}

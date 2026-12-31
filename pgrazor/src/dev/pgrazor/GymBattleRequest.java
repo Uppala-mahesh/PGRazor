@@ -32,7 +32,7 @@ final class GymBattleRequest {
             ||s.contains("PGRazorGym/")||s.contains("PGRazorCancel/"))throw invalid();
         return s;
     }
-    private GymBattleRequest(JSONObject o,long now) throws JSONException {
+    GymBattleRequest(JSONObject o,long now) throws JSONException {
         boolean modern=o.has("key");
         key=modern?label(o,"key",43):"";
         if(modern&&(!key.matches("[A-Za-z0-9_-]{43}")||o.has("gym")))throw invalid();

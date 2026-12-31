@@ -25,7 +25,14 @@ final class HuntDialog {
     private final Context ui;
     private final NearbyFeeds feeds;
     private final List<AlertDialog> children;
-    private final Runnable changed;
+    static void show(Activity activity){
+        if(activity.isFinishing()||activity.isDestroyed())return;
+        NearbyFeeds feeds=NearbyFeeds.get(activity);
+        feeds.reloadTargets();
+        new HuntDialog(activity,MapTheme.wrap(activity),feeds,new java.util.ArrayList<>()).show();
+    }
+    private CheckBox automatic;
+    private TextView live;
     private final String profile=AccountProfiles.currentId();
     private final Handler handler=new Handler(Looper.getMainLooper());
     private final Map<Integer,CheckBox> rules=new LinkedHashMap<>();
@@ -33,6 +40,7 @@ final class HuntDialog {
     private CheckBox focus;
     private EditText goalInput;
     private EditText dustInput;
+    private TextView windowStatus;
     private TextView status;
     private Button browse;
     private AlertDialog dialog;
@@ -41,14 +49,14 @@ final class HuntDialog {
     private final int prefillMask;
     private final boolean prefillFocus;
 
-    HuntDialog(Activity activity,Context ui,NearbyFeeds feeds,List<AlertDialog> children,Runnable changed){
-        this(activity,ui,feeds,children,changed,0,null,false);
+    HuntDialog(Activity activity,Context ui,NearbyFeeds feeds,List<AlertDialog> children){
+        this(activity,ui,feeds,children,null,0,null,false);
     }
 
     /** Prefilled from a collection goal for review; saved hunt rules change only when the user confirms. */
     HuntDialog(Activity activity,Context ui,NearbyFeeds feeds,List<AlertDialog> children,Runnable changed,
                int prefillMask,String prefillTargets,boolean prefillFocus){
-        this.activity=activity;this.ui=ui;this.feeds=feeds;this.children=children;this.changed=changed;
+        this.activity=activity;this.ui=ui;this.feeds=feeds;this.children=children;targets=feeds.huntTargets();
         this.prefillMode=prefillTargets!=null;
         this.prefillMask=prefillMask;
         this.prefillFocus=prefillFocus;
@@ -59,13 +67,29 @@ final class HuntDialog {
 
     void show(){
         boolean active=Control.nearbyHunt!=0;
-        focus=check("Only saved targets",prefillMode?prefillFocus:feeds.focused());
+        live=SettingsUi.caption(ui,"");body.addView(live);
+        automatic=check("Catch matches automatically",!SmartHunt.running()||SmartHunt.automatic());
+        note("Uses the existing catch routine within "+Hunt.RANGE+" m. May spend Golden Razz Berries and Ultra Balls. No travel. Uncheck to monitor only.");
+        if(!SniperAccess.signedIn(activity)){
+            Button login=button("Discord sign-in for automatic catching");
+            login.setOnClickListener(v->SniperAccess.signIn(activity));body.addView(login,-1,-2);
+            note("Signing in also links your Discord name on the Live map.");
+        }
+        section("Targets");
+        focus=check("Only saved targets",prefillMode?prefillFocus:feeds.huntFocused());
         Button edit=button("Choose species");
         body.addView(edit,-1,-2);
         edit.setOnClickListener(v->PokemonSpeciesDialog.show(activity,"Hunt targets","species",Control.NEARBY_TARGET_LIMIT,
             ()->targets,value->targets=value,()->{focus.setChecked(!targets.isEmpty());targetLabel();},
             "All species",d->NearbyDetails.track(children,d)));
         targetLabel();
+        if(active){
+            section("Goal window");
+            windowStatus=SettingsUi.caption(ui,"");body.addView(windowStatus);
+            Button restart=button("Restart window");
+            body.addView(restart,-1,-2);
+            restart.setOnClickListener(v->confirmRestart());
+        }
         section("Collection");
         status=SettingsUi.caption(ui,"");body.addView(status);
         LinearLayout buttons=new LinearLayout(ui);
@@ -85,7 +109,7 @@ final class HuntDialog {
         Button intelligence=button("Collection intelligence");
         body.addView(intelligence,-1,-2);
         intelligence.setOnClickListener(v->{if(sameProfile())CollectionIntelligenceDialog.show(activity);});
-        note("Read storage for a local snapshot. No files are exported. Read again after catching or transferring. Storage rules wait for a current read; a Previous snapshot cannot confirm them.");
+        note("Read storage for a local snapshot. No files are exported. Automatic catches refresh storage rules. Read again after manual changes. Storage rules wait for a current read; a Previous snapshot cannot confirm them.");
         rule(Hunt.MISSING,"Species absent from storage");
         rule(Hunt.MISSING_SHINY,"No shiny of this species in storage");
         rule(Hunt.UPGRADE,"Better IVs than my best of this species");
@@ -96,53 +120,71 @@ final class HuntDialog {
         rule(Hunt.COSTUME,"Costume reported");
         rule(Hunt.SHINY,"Shiny confirmed in my encounter");
         rule(Hunt.LOADED,"Loaded on my game map");
-        note("Unknown traits don’t match. IV rules need all three stats. Feed reports can be wrong. Nearby’s minimum IV is "+feeds.minIv()+"%.");
+        note("IVs and shiny status are checked in the encounter before throwing. Reports alone never trigger a catch.");
         section("Alerts");
         rule(Hunt.ALERT,"Notify me about new matches");
-        note("Hunting runs while Nearby or its overlay is open. Search and sorting only change the list.");
+        note("The movable status opens Smart Hunt. Leaving the game stops the run. Nearby filters are independent.");
         section("Catch goal");
         goalInput=new EditText(ui);
-        goalInput.setText(String.valueOf(feeds.huntGoal()));
+        int goal=feeds.huntGoal();
+        if(goal>0)goalInput.setText(String.valueOf(goal));
         goalInput.setHint("Catches to aim for (0 = no goal)");
         goalInput.setInputType(InputType.TYPE_CLASS_NUMBER);
         goalInput.setSingleLine(true);
         goalInput.setTextSize(15);
         body.addView(goalInput,-1,-2);
-        note("Counts only confirmed catches since this hunt began. The status above shows the saved window start in local time. Closing Nearby or applying rule changes keeps this window; End hunt resets it. Encounters are shown separately and never count toward the goal. Your hunt rules and goal are saved for this account profile.");
+        note("Counts all confirmed catches in this window. The status above shows the saved window start in local time. Goals track progress only. Stop keeps the window and rules.");
         section("Stardust goal");
         dustInput=new EditText(ui);
-        dustInput.setText(String.valueOf(feeds.dustGoal()));
+        int dustGoal=feeds.dustGoal();
+        if(dustGoal>0)dustInput.setText(String.valueOf(dustGoal));
         dustInput.setHint("Stardust to earn (0 = no goal)");
         dustInput.setInputType(InputType.TYPE_CLASS_NUMBER);
         dustInput.setSingleLine(true);
         dustInput.setTextSize(15);
         body.addView(dustInput,-1,-2);
-        note("Counts measured Stardust earned since this hunt began; spending and net are shown separately. Closing Nearby keeps this window; End hunt resets it. Per-species bonus estimates are not counted toward the goal.");
+        note("Measured Stardust only. Restart window resets both goals’ progress and keeps the rules.");
         ScrollView scroll=new ScrollView(ui);scroll.addView(body);
-        AlertDialog.Builder builder=new AlertDialog.Builder(ui).setTitle("Smart hunt").setView(scroll)
-            .setPositiveButton(active?"Apply":"Start hunt",null).setNegativeButton("Cancel",null);
-        if(active)builder.setNeutralButton("End hunt",(d,w)->{if(sameProfile()){feeds.focus(false);feeds.hunt(0);changed.run();}});
+        AlertDialog.Builder builder=new AlertDialog.Builder(ui).setTitle("Smart Hunt").setView(scroll)
+            .setPositiveButton(SmartHunt.running()?"Apply":"Start hunt",null).setNegativeButton("Cancel",null);
+        if(SmartHunt.running())builder.setNeutralButton("Stop",(d,w)->SmartHunt.stop());
+        else if(active)builder.setNeutralButton("End hunt",(d,w)->{if(sameProfile())feeds.hunt(0);});
         dialog=builder.create();
-        if(children!=null)children.add(dialog);
-        dialog.setOnDismissListener(d->{
+        DialogLifecycle.bind(activity,dialog,()->{
             handler.removeCallbacksAndMessages(null);
-            if(children!=null)children.remove(dialog);
+            for(AlertDialog child:new java.util.ArrayList<>(children))child.dismiss();
         });
         dialog.setOnShowListener(d->{
             dialog.getWindow().setBackgroundDrawable(SettingsUi.shape(ui,MapTheme.surface(),12,SettingsUi.border()));
             MapTheme.style(body);MapTheme.styleButtons(dialog);
             status.setTextColor(MapTheme.muted());
+            if(windowStatus!=null)windowStatus.setTextColor(MapTheme.muted());
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->start());
             refresh();
         });
         dialog.show();
     }
 
+    /** Restarting resets the measured catch and Stardust window, so ask before doing it. */
+    private void confirmRestart(){
+        if(!sameProfile()){dialog.dismiss();return;}
+        AlertDialog confirm=new AlertDialog.Builder(ui).setTitle("Restart goal window?")
+            .setMessage("Start a fresh catch and Stardust measurement window from now? Your saved rules stay; Cancel keeps the current window and its counts.")
+            .setNegativeButton("Cancel",null)
+            .setPositiveButton("Restart",(d,w)->{
+                if(!sameProfile()){dialog.dismiss();return;}
+                feeds.restartHunt();refresh();message("Goal window restarted from now.");
+            }).create();
+        NearbyDetails.track(children,confirm);
+        confirm.setOnShowListener(d->MapTheme.styleButtons(confirm));
+        confirm.show();
+    }
+
     private boolean sameProfile(){return Objects.equals(profile,AccountProfiles.currentId());}
     private void refresh(){
         handler.removeCallbacksAndMessages(null);
-        if(!dialog.isShowing())return;
         if(!sameProfile()){dialog.dismiss();return;}
+        live.setText(SmartHunt.running()?SmartHunt.status():"Stopped · Start to show the overlay");
         String message=PokemonDumpSettings.scanStatus();
         Hunt.Inventory bag=PokemonDumpSettings.inventory();
         boolean stale=PokemonDumpSettings.snapshotStale();
@@ -151,20 +193,24 @@ final class HuntDialog {
             String snapshot=Hunt.snapshotLine(bag,stale,System.currentTimeMillis());
             message=(message.isEmpty()?"":message+"\n")+snapshot;
         }
-        long started=feeds.huntStartedAt();
-        if(started>0){
-            long now=System.currentTimeMillis();
-            String startLine=Hunt.windowStartLine(started,now,DateFormat.is24HourFormat(ui));
-            if(!startLine.isEmpty())message=(message.isEmpty()?"":message+"\n")+startLine;
-            SessionStatsHistory.Change change=SessionStats.change(now-started);
-            String goal=change==null?"Catch and Stardust not measured yet (no session readings).":
-                Hunt.goalLine(change.get(SessionStatsHistory.CAUGHT),change.get(SessionStatsHistory.SEEN),
-                    feeds.huntGoal(),change.coveredMs,now-started)
-                +"\n"+Hunt.dustLine(change.get(SessionStatsHistory.DUST),change.get(SessionStatsHistory.DUST_SPENT),
-                    feeds.dustGoal(),change.coveredMs,now-started);
-            message=(message.isEmpty()?"":message+"\n")+goal;
-        }
         status.setText(message.isEmpty()?"Storage hasn’t been read this session.":message);
+        if(windowStatus!=null){
+            long now=System.currentTimeMillis();
+            long started=feeds.huntStartedAt();
+            String window="";
+            if(started>0){
+                String startLine=Hunt.windowStartLine(started,now,DateFormat.is24HourFormat(ui));
+                if(!startLine.isEmpty())window=startLine;
+                SessionStatsHistory.Change change=SessionStats.change(now-started);
+                String goal=change==null?"Catch and Stardust not measured yet (no session readings).":
+                    Hunt.goalLine(change.get(SessionStatsHistory.CAUGHT),change.get(SessionStatsHistory.SEEN),
+                        feeds.huntGoal(),change.coveredMs,now-started)
+                    +"\n"+Hunt.dustLine(change.get(SessionStatsHistory.DUST),change.get(SessionStatsHistory.DUST_SPENT),
+                        feeds.dustGoal(),change.coveredMs,now-started);
+                window=(window.isEmpty()?"":window+"\n")+goal;
+            }
+            windowStatus.setText(window.isEmpty()?"No goal window is running.":window);
+        }
         handler.postDelayed(this::refresh,1000);
     }
 
@@ -175,18 +221,38 @@ final class HuntDialog {
         if(focus.isChecked()&&targets.isEmpty()){message("Choose target species first.");return;}
         if((mask&Hunt.STORAGE)!=0&&PokemonDumpSettings.inventory()==null){message("Read storage first.");return;}
         if((mask&Hunt.STORAGE)!=0&&PokemonDumpSettings.snapshotStale()){message("Read storage again: the snapshot is previous.");return;}
-        if((mask&Hunt.ZERO)!=0&&feeds.minIv()>0){message("Set Minimum IV to Any in Filters first.");return;}
-        if((feeds.show()&NearbyItem.SHOW_POKEMON)==0){message("Enable Pokémon in Nearby filters first.");return;}
-        if(!targets.equals(Control.nearbyTargets))feeds.saveTargets(targets);
+        if(!Control.nearbyLive()){message("Return to the game map before starting.");return;}
+        if(automatic.isChecked()){
+            if(!SniperAccess.signedIn(activity)){message("Sign in first or uncheck automatic catching.");return;}
+            String busy=SmartHunt.conflict();
+            if(!busy.isEmpty()){message("Stop "+busy+" first.");return;}
+        }
         int goal=0;
         try{String text=goalInput==null?"":goalInput.getText().toString().trim();goal=text.isEmpty()?0:Integer.parseInt(text);}
         catch(NumberFormatException invalid){message("Catch goal must be a whole number.");return;}
-        feeds.setHuntGoal(goal);
         int dustGoal=0;
         try{String text=dustInput==null?"":dustInput.getText().toString().trim();dustGoal=text.isEmpty()?0:Integer.parseInt(text);}
         catch(NumberFormatException invalid){message("Stardust goal must be a whole number.");return;}
-        feeds.setDustGoal(dustGoal);
-        feeds.focus(focus.isChecked());feeds.hunt(mask);changed.run();dialog.dismiss();
+        if(automatic.isChecked()&&!focus.isChecked()&&(mask&~(Hunt.ACTIVE|Hunt.ALERT|Hunt.LOADED))==0){
+            final int all=mask,catches=goal,dust=dustGoal;
+            AlertDialog confirm=new AlertDialog.Builder(ui).setTitle("Catch all local species?")
+                .setMessage("No species or trait restrictions are selected. This can use berries and balls on every eligible nearby Pokémon.")
+                .setNegativeButton("Cancel",null).setPositiveButton("Catch all",(d,w)->apply(all,catches,dust)).create();
+            NearbyDetails.track(children,confirm);confirm.show();return;
+        }
+        apply(mask,goal,dustGoal);
+    }
+
+    private void apply(int mask,int goal,int dustGoal){
+        if(!sameProfile()||!Control.nearbyLive()||!dialog.isShowing())return;
+        if(automatic.isChecked()&&(!SniperAccess.signedIn(activity)||!SmartHunt.conflict().isEmpty())){
+            message("Check sign-in and stop conflicting automations first.");return;
+        }
+        feeds.setHuntGoal(goal);feeds.setDustGoal(dustGoal);
+        feeds.saveHuntTargets(targets,focus.isChecked());
+        feeds.hunt(mask);
+        SmartHunt.start(mask,automatic.isChecked());
+        dialog.dismiss();
     }
 
     private void targetLabel(){focus.setText("Only saved targets · "+(targets.isEmpty()?0:targets.split(",").length));}

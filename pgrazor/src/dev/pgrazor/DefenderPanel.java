@@ -20,6 +20,7 @@ import org.json.JSONObject;
 final class DefenderPanel {
     private final Context ui;
     private final GymRequestDialog requests;
+    private final CommunityGymDialog community;
     private final LiveFeedIcons icons;
     private final LinearLayout rows;
     private final TextView status;
@@ -42,6 +43,8 @@ final class DefenderPanel {
         install=installed;
         LinearLayout body=column(ui);int pad=MapTheme.dp(ui,20);body.setPadding(pad,pad,pad,0);
         requests=new GymRequestDialog(a,ui,install);
+        community=new CommunityGymDialog(a,ui,install);
+        button(body,"Community Gym Finder",community::open);
         status=text(body);rows=column(ui);body.addView(rows);
         TextView hint=text(body);hint.setPadding(0,pad/2,0,pad);
         hint.setText("Estimates assume a return now. Earlier payouts count toward the daily 50 across all gyms.");
@@ -112,8 +115,10 @@ final class DefenderPanel {
                 if(!next.contentEquals(progress.getText()))progress.setText(next);
                 progress.setVisibility(next.isEmpty()?View.GONE:View.VISIBLE);
             });
-            if(CooldownState.valid(row.optDouble("lat"),row.optDouble("lon")))
+            if(CooldownState.valid(row.optDouble("lat"),row.optDouble("lon"))){
                 button(info,"Share battle request",()->requests.share(id,row));
+                button(info,"List in community",()->community.publish(id,row));
+            }
             else text(info).setText("Sharing needs the gym location. Refresh when it’s on the map.");
         }
         MapTheme.style(rows);

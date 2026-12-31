@@ -61,6 +61,8 @@ public final class AutomationPanel {
     private static final Task[] TASKS={
         new Task("Daily","auto-dailies.png",false,false,"EZ Button Dailies","Runs your daily tasks in one go",
             EzDailies::running,EzDailies::status,EzDailiesDialog::show),
+        new Task("Catching","auto-shiny-scan.png",true,false,"Smart Hunt","Check and catch local matches without travelling",
+            SmartHunt::running,SmartHunt::status,HuntDialog::show),
         new Task("Catching","auto-shundo.png",true,true,"Shiny Sniper","Walks or teleports to spawns and catches the shiny ones",
             ShundoSniper::active,ShundoSniper::overlayStep,ShundoSniper::show,Display.DEDICATED),
         new Task("Catching","auto-shiny-scan.png",true,false,"Shiny Scanner","Experimental · checks wild Pokémon within 80 m for shinies",
@@ -71,7 +73,7 @@ public final class AutomationPanel {
             AutoRocket::running,AutoRocket::status,AutoRocketDialog::show),
         new Task("Battles","auto-max.png",false,true,"Auto Max","Joins Max Battles at nearby Power Spots",
             AutoMax::running,AutoMax::status,AutoMaxDialog::show),
-        new Task("Battles","gym.png",false,true,"Auto Gym","Battles gyms in an area and places defenders",
+        new Task("Battles","gym.png",false,true,"Auto Gym","Battle gyms or find open slots on your team",
             AutoGym::running,AutoGym::status,AutoGymDialog::show),
         new Task("Exploring","auto-tour.png",false,true,"PokéStop Tour","Visits a GPX list of PokéStops to stamp or spin them",
             StampRally::running,StampRally::status,StampRallyDialog::show),

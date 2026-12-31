@@ -163,7 +163,6 @@ final class NearbyOverlay extends LinearLayout {
         NearbyController.View view = feeds.view();
         renderedSession = view.session;
         List<NearbyItem> shown = feeds.shown(view);
-        feeds.notifyMatches(view,shown);
         feeds.notifyKecleon(shown);
         List<NearbyItem> top = shown.subList(0, Math.min(cols * rows, shown.size()));
         StringBuilder keys = new StringBuilder().append(cols).append('x').append(rows).append('/')

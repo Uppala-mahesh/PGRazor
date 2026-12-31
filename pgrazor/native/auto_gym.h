@@ -4,7 +4,7 @@ struct PgrSharedMetadataOutput;
 // Auto Gym: inside a locked area around where the session started, battles other teams' gyms (eggs are
 // fine, raid bosses are not) until each is defeated, then lets Gym automation place a defender; it also
 // goes to the player's team's gyms with a free slot to fill them. Java owns the session (transport string
-// slot 12, "A1|...") and the movement; this controller owns choosing gyms and pressing the game's own
+// slot 12, A1 for battles or A2 for team slots) and the movement; this controller owns choosing gyms and pressing the game's own
 // screens. "Battle until defeated" (gym_repeat.cpp) repeats the rounds; Gym automation (gym_runtime.cpp)
 // places the defenders. Unity owner thread only.
 // Returns true while a session owns the game, so other map automation waits.

@@ -126,6 +126,48 @@ int main() {
     for (int i = 0; i < 50; ++i) on_defeated(t);
     assert(end_rule(cmd, t) == End::None);  // 0 runs until stopped
 
+    // The Java placement-only command must never degrade into a battle.
+    assert(parse("A2|42|1|0|5000|120|3|1", cmd) && cmd.team_only && cmd.deploy && !cmd.walk);
+    assert(!parse("A2|42|1|0|5000|0|0|1", cmd));
+    assert(!parse("A2|42|1|0|5000|0|1|0", cmd));
+    assert(!parse("A2|42|1|0|5001|0|1|1", cmd));
+    assert(!parse("A2|42|1|1|5000|0|1|1", cmd));
+    assert(parse("A2|42|0|0|5000|0|3|1",cmd) && !cmd.running);
+    assert(parse("A2|42|1|0|5000|0|3|1",cmd));
+    Gym closer = fill; closer.lon = 1.001; closer.fort_id = "closer";
+    Gym full = own; full.slots = 0;
+    Gym ours = own; ours.defending = true;
+    Gym unknown = own; unknown.slots = -1;
+    Gym locked = own; locked.same_team_lockout_end_ms = wall+1;
+    Gym raid = own; raid.raid_battle_ms = wall; raid.raid_end_ms = wall+10000;
+    v = {enemy,neutral,full,ours,unknown,locked,raid,fill,closer};
+    q.clear();
+    assert(select_target(v,1,1,cmd,q,1,wall,1,1,true,&k)==8 && k==Kind::Deploy);
+    q["closer"]=100;
+    assert(select_target(v,1,1,cmd,q,1,wall,1,1,true)==7);
+    q["fill"]=100;
+    assert(select_target(v,1,1,cmd,q,1,wall,1,1,true,&k)==-1 && k==Kind::Skip);
+    assert(select_target(v,1,1,cmd,q,101,wall,1,1,false)==-1);
+    t=Tally{}; t.defeated=3; t.deployed=2;
+    assert(end_rule(cmd,t)==End::None);
+    ++t.deployed;assert(end_rule(cmd,t)==End::Done);
+    for (int radius : {250,500,1000,2000,5000}) {
+        cmd.radius_m=radius;
+        const int count=point_count(cmd);
+        assert(count==8*std::max(1,radius/1000));
+        double y=0,x=0;
+        for (int i=0;i<count;++i) {
+            assert(search_point(cmd,i,10,179.999,y,x));
+            assert(valid_coordinates(y,x)&&distance_m(10,179.999,y,x)<=radius);
+            assert(std::abs(distance_m(10,179.999,y,x)-(std::min(radius,(i/8+1)*1000)-1))<0.01);
+            if(i==2)assert(x<0);
+            assert(search_point(cmd,i,89.999,10,y,x));
+        }
+        assert(!search_point(cmd,count,10,10,y,x));
+        assert(!search_point(cmd,0,0,0,y,x));
+    }
+    assert(parse("A1|1|1|1|1000|0|0|1",cmd)&&!cmd.team_only&&point_count(cmd)==0);
+
     // gym_repeat end reasons.
     assert(round_from_repeat_end(pgr_gym_repeat::END_NONE) == Round::Running);
     assert(round_from_repeat_end(pgr_gym_repeat::END_DEFEATED) == Round::Defeated);

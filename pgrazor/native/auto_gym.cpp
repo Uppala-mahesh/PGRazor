@@ -188,6 +188,8 @@ struct Session {
  Stage stage=Stage::Idle;
  int64_t stage_ms=0,last_step=0,last_scan=0,last_check=0,last_heartbeat=0,last_tap=0,travel_deadline=0,gone_ms=0;
  uint64_t travel_seq=0;
+ int point=0;
+ int64_t empty_since=0;
  double anchor_lat=0,anchor_lon=0;bool returned_to_anchor=false;
  bool vgp_closed=false;int64_t arrive_ms=0,close_ms=0;
  Gym target;Kind kind=Kind::Skip;int taps=0,presses=0;
@@ -226,20 +228,25 @@ void heartbeat(int64_t now){
  status(session.phase=="travel"||session.phase.empty()?"waiting":session.phase.c_str(),session.message.empty()?"Auto Gym active":session.message);
 }
 std::string gyms_text(int n){return std::to_string(n)+(n==1?" gym":" gyms");}
+std::string progress_text(){
+ return session.command.team_only?std::to_string(session.tally.deployed)+" placed":gyms_text(session.tally.defeated);
+}
 void finish(const char *phase,const std::string &message){
  if(session.command.token){finished_token=std::max(finished_token,session.command.token);status(phase,message);}
- pgr_gym_allow_neutral(false);
+ pgr_gym_limit_target("");pgr_gym_allow_neutral(false);
  defenders=Defenders{};  // checked again next session (the account may change)
  session=Session{};
 }
 void enter(Stage s,int64_t now){session.stage=s;session.stage_ms=now;session.taps=0;session.presses=0;session.last_tap=0;session.gone_ms=0;session.blocked_ms=0;}
 void next(int64_t now,const std::string &why){
+ pgr_gym_limit_target("");
+ session.empty_since=0;
  switch(end_rule(session.command,session.tally)){
   case End::Losses:finish("error","Lost "+std::to_string(kMaxLossesInRow)+" battles in a row");return;
-  case End::Done:finish("done","Finished: "+gyms_text(session.tally.defeated)+" defeated");return;
+  case End::Done:finish("done",session.command.team_only?"Placement goal reached":"Finished: "+gyms_text(session.tally.defeated)+" defeated");return;
   default:break;
  }
- if(session.stop_requested){finish("stopped","Stopped after "+gyms_text(session.tally.defeated));return;}
+ if(session.stop_requested){finish("stopped","Stopped after "+progress_text());return;}
  session.target=Gym{};session.kind=Kind::Skip;
  session.starts=session.restarts=session.rounds=0;session.battled=session.repeat_armed=false;session.battle_ms=session.gym_ms=0;
  session.deploy_from=session.deploy_started=session.lockout_end=session.winner_lock=0;session.won=false;pgr_gym_battle_won("");session.vgp_closed=false;session.arrive_ms=session.close_ms=0;
@@ -430,11 +437,43 @@ void after_clear(int64_t now,bool ours){
  if(!ours)skip(session.target.fort_id,now+kFailSkipMs);
  next(now,ours?"Gym defeated ("+std::to_string(session.tally.defeated)+")":"Gym already cleared; moving on");
 }
+void search_next(const Permission &p,int64_t now){
+ if(session.command.cooldown_ms>0){
+  if(session.message!="Waiting for cooldown")status("waiting","Waiting for cooldown");
+  return;
+ }
+ if(!session.empty_since){
+  session.empty_since=now;
+  status("scanning","Checking loaded gyms for team slots");return;
+ }
+ if(now-session.empty_since<kMapLoadMs)return;
+ double lat=0,lon=0;
+ if(!search_point(session.command,session.point,session.anchor_lat,session.anchor_lon,lat,lon)){
+  finish("done","Search finished · no more team slots found");return;
+ }
+ ++session.point;session.empty_since=0;
+ if(distance_m(p.lat,p.lon,lat,lon)<=kArriveM)return;
+ session.target=Gym{};session.target.lat=lat;session.target.lon=lon;session.kind=Kind::Skip;
+ ++session.travel_seq;session.travel_deadline=now+kLongTravelSlackMs;
+ status("travel","Searching area "+std::to_string(session.point)+"/"+std::to_string(point_count(session.command)),travel_extra(lat,lon));
+ enter(Stage::Travel,now);
+}
 void step_scan(const Permission &p,int64_t now){
  const bool checking=session.command.deploy&&step_defenders(now);
  if(now-session.last_scan<kScanMs)return;
- if(!p.map_ready){session.last_scan=now;if(session.message!="Waiting for the map")status("waiting","Waiting for the map");return;}
- if(session.stop_requested){finish("stopped","Stopped after "+gyms_text(session.tally.defeated));return;}
+ if(!p.map_ready){session.empty_since=0;session.last_scan=now;if(session.message!="Waiting for the map")status("waiting","Waiting for the map");return;}
+ if(session.stop_requested){finish("stopped","Stopped after "+progress_text());return;}
+ if(session.command.team_only){
+  if(defenders.failures>=2){finish("error","Could not verify existing defenders");return;}
+  if(!defenders.done_ms){
+   session.last_scan=now;
+   if(now-session.stage_ms>=kDeployWaitMs)finish("error","Could not load your defenders");
+   else if(session.message!="Checking your defenders")status("waiting","Checking your defenders");
+   return;
+  }
+  if(!defenders.scanned){finish("stopped","No Pokémon in storage");return;}
+  if(session.command.cooldown_ms>0){session.last_scan=now;session.empty_since=0;search_next(p,now);return;}
+ }
  if(!pgr_scene_claim())return;  // another scene search ran this frame: next frame
  session.last_scan=now;
  std::vector<Gym> found;int loaded=0;
@@ -444,6 +483,7 @@ void step_scan(const Permission &p,int64_t now){
  Kind kind=Kind::Skip;
  const int pick=select_target(found,p.lat,p.lon,session.command,quarantine,now,wall,session.anchor_lat,session.anchor_lon,deploy_possible(),&kind);
  if(pick<0){
+  if(session.command.team_only){search_next(p,now);return;}
   if(!session.returned_to_anchor&&distance_m(p.lat,p.lon,session.anchor_lat,session.anchor_lon)>200){
    session.returned_to_anchor=true;session.target=Gym{};session.target.lat=session.anchor_lat;session.target.lon=session.anchor_lon;
    ++session.travel_seq;status("travel","Going back to the start to look for gyms",travel_extra(session.anchor_lat,session.anchor_lon));
@@ -464,7 +504,7 @@ void step_scan(const Permission &p,int64_t now){
   }
   return;
  }
- session.returned_to_anchor=false;
+ session.empty_since=0;session.returned_to_anchor=false;
  session.target=found[size_t(pick)];session.kind=kind;session.vgp_closed=false;session.arrive_ms=session.close_ms=0;
  session.starts=session.restarts=session.rounds=0;session.battled=session.repeat_armed=false;
  diag("target",std::string(kind==Kind::Battle?"battle ":"fill ")+session.target.fort_id+(session.target.neutral?" (neutral)":"")+
@@ -491,7 +531,7 @@ void step_travel(const Permission &p,int64_t now){
   if(scan_gyms(nullptr,&session.target.fort_id,&g)){
    const int64_t wall=wall_ms();
    if(raid_boss_active(g,wall)){skip(g.fort_id,now+raid_skip_ms(g.raid_end_ms,wall));next(now,"Raid boss took the gym; looking again");return;}
-   if(classify(g,wall,deploy_possible())!=session.kind){next(now,"That gym changed; looking again");return;}
+   if(session_kind(g,wall,session.command,deploy_possible())!=session.kind){next(now,"That gym changed; looking again");return;}
    session.target=g;
   }else if(d<=400){skip(session.target.fort_id,now+kFailSkipMs);next(now,"That gym is gone; looking again");return;}
  }
@@ -509,6 +549,16 @@ void step_travel(const Permission &p,int64_t now){
  }
  if(session.command.cooldown_ms>0){if(session.message!="Waiting for cooldown")status("waiting","Waiting for cooldown");return;}
  if(!p.map_ready)return;
+ if(session.command.team_only){
+  if(!pgr_scene_claim())return;
+  Gym current;
+  if(!scan_gyms(nullptr,&session.target.fort_id,&current)||
+     session_kind(current,wall_ms(),session.command,deploy_possible())!=Kind::Deploy||
+     distance_m(p.lat,p.lon,current.lat,current.lon)>kRangeM){
+   skip(session.target.fort_id,now+kFailSkipMs);next(now,"Team slot no longer available");return;
+  }
+  pgr_gym_limit_target(session.target.fort_id);
+ }
  if(session.kind==Kind::Deploy){session.deploy_from=now;session.deploy_started=0;enter(Stage::Deploy,now);status("deploying","Placing a defender");return;}
  enter(Stage::Heal,now);
 }
@@ -679,7 +729,7 @@ void left(int64_t now){
   case Why::Defeated:after_clear(now,true);return;
   case Why::Cleared:after_clear(now,false);return;
   case Why::Loss:finish("error","Lost "+std::to_string(kMaxLossesInRow)+" rounds in a row");return;
-  case Why::Stop:finish("stopped","Stopped after "+gyms_text(session.tally.defeated));return;
+  case Why::Stop:finish("stopped","Stopped after "+progress_text());return;
   case Why::Team:finish("error","Team can't battle; heal first");return;
   case Why::Refused:
    if(session.refusals_in_row>=2){finish("error",session.leave_message.empty()?"The game refused the battle":"Stopped: "+session.leave_message);return;}
@@ -734,10 +784,10 @@ void step_deploy(const Permission &p,int64_t now){
  // The slotter may have inspected a different nearby gym during this window.
  if(note.outcome!=0&&note.fort==session.target.fort_id&&int64_t(note.at)>=session.deploy_from){
   const std::string &id=session.target.fort_id;
-  if(note.outcome==-2){
-   // A species already defending here may still be a valid choice at the next gym.
-   skip(id,now+pgr_gym::kNoMatchMs);
-   next(now,"No eligible defender for this gym; moving on");return;
+  if(note.outcome==-2&&note.fort==id){
+   if(session.command.team_only){finish("stopped","No eligible defender · check your tag and fallback");return;}
+   session.no_defender_until=now+kNoDefenderMs;skip(id,now+kDeployDeclinedSkipMs);
+   next(now,"No #Gym Pokémon to place; battling only");return;
   }
   if(note.outcome!=1&&session.won&&session.winner_lock>wall){
    // Refused inside the winner window: it is a lock for this player too after all; wait it out.
@@ -757,6 +807,9 @@ void step_deploy(const Permission &p,int64_t now){
  if(now-session.last_check>=kCheckMs&&p.map_ready&&pgr_scene_claim()){
   session.last_check=now;Gym g;
   if(scan_gyms(nullptr,&session.target.fort_id,&g)){
+   if(session.command.team_only&&session_kind(g,wall,session.command,true)!=Kind::Deploy){
+    skip(g.fort_id,now+kFailSkipMs);next(now,"Team slot changed");return;
+   }
    if(!g.friendly&&!g.neutral){next(now,"The gym was taken; moving on");return;}
    const int64_t both=std::max(g.deploy_lockout_end_ms,g.same_team_lockout_end_ms);
    if(both>wall&&both!=session.winner_lock)
@@ -807,7 +860,7 @@ bool pgr_auto_gym_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata){
   if(!p.foreground||!p.coords)return false;
   session=Session{};session.active=true;session.command=p.command;enter(Stage::Scan,now);
   session.anchor_lat=p.lat;session.anchor_lon=p.lon;
-  pgr_gym_allow_neutral(session.command.deploy);
+  pgr_gym_allow_neutral(session.command.deploy&&!session.command.team_only);
   status("scanning","Looking for gyms");
  }
  if(p.empty||!p.valid||p.command.token!=session.command.token){finish("stopped","Stopped");return false;}
@@ -821,7 +874,7 @@ bool pgr_auto_gym_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata){
  try{
   if(!ready){auto api=static_cast<const PgrBootApi*>(pgrazor_runtime_bootstrap_api(1));boot.version=1;boot.size=sizeof(boot);require(api&&api->snapshot(&boot)==0,"Runtime unavailable");ready=true;}
   require(md!=nullptr,"shared metadata");
-  if(session.stop_requested&&stop_point()){finish("stopped","Stopped after "+gyms_text(session.tally.defeated));return false;}
+  if(session.stop_requested&&stop_point()){finish("stopped","Stopped after "+progress_text());return false;}
   if(session.stop_requested&&stop_leaves()&&session.stage!=Stage::Leave)begin_leave(now,Why::Stop,"Stopping");
   step(p,now);
   heartbeat(now);

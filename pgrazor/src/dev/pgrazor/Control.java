@@ -514,7 +514,7 @@ public final class Control {
     private static volatile boolean battlesReady;
     private static volatile String battleStatus="Waiting for battle support";
     /** What the game uses: the Dynamax auto attacks are on while Auto Max runs, else the user's choice. */
-    public static int battleOptions(){return battleOptions|(AutoMax.running()?AutoMax.BATTLE_OPTIONS:0)|(AutoGym.running()?AutoGym.BATTLE_OPTIONS:0);}
+    public static int battleOptions(){return battleOptions|(AutoMax.running()?AutoMax.BATTLE_OPTIONS:0)|(AutoGym.battles()?AutoGym.BATTLE_OPTIONS:0);}
     /** The user's own battle choices, for the settings screen. */
     public static int battleOptionsSetting(){return battleOptions;}
     public static String battleStatus(){return battleStatus;}
@@ -524,7 +524,7 @@ public final class Control {
     public static boolean battlesAllowed(){return battlesReady&&quickSummaryReady()&&hostLive();}
     private static volatile boolean gymRepeatEnabled;
     /** For the game: Auto Gym turns Battle until defeated on for its session. */
-    public static boolean gymRepeatEnabled(){return gymRepeatEnabled||AutoGym.running();}
+    public static boolean gymRepeatEnabled(){return gymRepeatEnabled||AutoGym.battles();}
     /** The user's own switch. */
     public static boolean gymRepeatSetting(){return gymRepeatEnabled;}
     public static void setGymRepeatEnabled(boolean enabled){gymRepeatEnabled=enabled;saveSettings();event("gym-repeat",enabled?"ON":"OFF");}
