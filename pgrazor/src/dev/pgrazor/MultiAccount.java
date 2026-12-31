@@ -176,7 +176,7 @@ public final class MultiAccount {
     public static boolean running() { return busyFlag; }
     public static boolean running(Kind k) { return busyFlag && busyKind == k; }
     /** Another automation's multi-account run is under way, so {@code k} can't start now. */
-    public static boolean blocks(Kind k) { return busyFlag && busyKind != k; }
+    public static boolean blocks(Kind k) { return SmartHunt.running() || busyFlag && busyKind != k; }
 
     public static String status() {
         synchronized (LOCK) {
@@ -469,7 +469,7 @@ public final class MultiAccount {
 
     static boolean otherRunning(Kind except) {
         for (Kind k : Kind.values()) if (k != except && automationRunning(k)) return true;
-        return StampRally.running() || OneShotAutomation.enabled() || GiftBatchSettings.running() && except != Kind.DAILIES || Friends.running()
+        return SmartHunt.running() || StampRally.running() || OneShotAutomation.enabled() || GiftBatchSettings.running() && except != Kind.DAILIES || Friends.running()
             || BatchEvolutionSettings.enabled() || ShundoSniper.active() || Trade.running();
     }
 

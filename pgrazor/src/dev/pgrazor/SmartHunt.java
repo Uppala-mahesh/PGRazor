@@ -69,6 +69,7 @@ final class SmartHunt {
         status=text+"\n"+run.progress()+goal.status(SystemClock.elapsedRealtime())+(collectionSize>0?" · "+completed.cardinality()+"/"+collectionSize+" species":"");
     }
     static String conflict(){
+        if(MultiAccount.running())return "Multi-account session";
         if(EzDailies.running())return "EZ Button Dailies";
         if(ShundoSniper.active())return "Shiny Sniper";
         if(ShinyScanner.enabled())return "Shiny Scanner";
@@ -293,12 +294,12 @@ final class SmartHunt {
             cancelLeg();travel=Travel.LOCAL;report("Movement changed · local only");return;
         }
         if(automatic&&target==null){
-            boolean fresh=goal.dust==0||SessionStats.updateGoal(goal,now);
+            boolean fresh=!goal.needsStats()||SessionStats.updateGoal(goal,now);
             if(goal.expired(now)||goal.reached()||run.finished()){
-                String why=goal.reached()?"Stardust goal reached":goal.expired(now)?"Time limit reached":"Hunt finished";
+                String why=goal.medalReached()?"Collector target reached":goal.reached()?"Stardust goal reached":goal.expired(now)?"Time limit reached":"Hunt finished";
                 stop();android.widget.Toast.makeText(activity,why+" · "+summary(),android.widget.Toast.LENGTH_LONG).show();return;
             }
-            if(!fresh){cancelLeg();report("Waiting for a fresh Stardust reading");return;}
+            if(!fresh){cancelLeg();report(goal.collecting()?"Waiting for current game counters":"Waiting for a fresh Stardust reading");return;}
         }
         NearbyController.View view=feeds.huntView(travel()!=Travel.LOCAL||!automatic||(mask&Hunt.ALERT)!=0);
         if(refreshStorage){
@@ -352,7 +353,7 @@ final class SmartHunt {
     static synchronized String config(){
         if(target==null||!current()||!Control.automationReady()||!Control.nearby.current(session)
                 ||SystemClock.elapsedRealtime()-started>TIMEOUT_MS)return null;
-        if(!throwing&&(goal.expired(SystemClock.elapsedRealtime())||goal.dust>0&&
+        if(!throwing&&(goal.expired(SystemClock.elapsedRealtime())||goal.needsStats()&&
                 (!SessionStats.updateGoal(goal,SystemClock.elapsedRealtime())||goal.reached()))){
             resetTarget();report("Checking run limits");return null;
         }
@@ -381,7 +382,7 @@ final class SmartHunt {
                 if(!throwing)return true;
                 if(verifiedShundo)caughtShundos.set(target.speciesId);
                 if(collectionSize>0)completed.set(target.speciesId);
-                run.caught();report("Caught "+name);
+                run.caught();goal.caught();report("Caught "+name);
                 if(Hunt.usesStorage(mask)||collectionSize>0){previous=PokemonDumpSettings.inventory();refreshStorage=true;}
                 break;
             case "checked":if(throwing)return true;run.checked();report("Skipped "+name);break;

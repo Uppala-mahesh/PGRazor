@@ -183,6 +183,14 @@ public final class SmartHuntTest {
         SmartHunt.stop();
     }
     static void goals(String local)throws Exception{
+        HuntGoal medal=new HuntGoal(10,0,0,0,0,0);
+        medal.collector(new int[]{30,500,2000,50000});
+        check(!medal.observeCaught(10,9,28)&&medal.observeCaught(11,11,28),"current account reading");
+        medal.caught();
+        check(medal.observeCaught(12,12,29)&&!medal.reached(),"lifetime update cannot double count catch");
+        medal.caught();check(medal.reached(),"stop on confirmed final catch before delayed reading");
+        check(!medal.observeCaught(13,13,27),"counter rollback");
+        MultiAccount.active=true;check(!SmartHunt.conflict().isEmpty(),"avoid account switch");MultiAccount.active=false;
         HuntGoal bounds=new HuntGoal(0,100,1,100,3,5);
         check(bounds.contains(100)&&!bounds.contains(101)&&!bounds.contains(Double.NaN),"bounded area");
         check(bounds.variant(3,5)&&!bounds.variant(null,5)&&!bounds.variant(3,4),"exact variant");
@@ -326,4 +334,9 @@ class StampRally extends AutoRaid {}
 class SessionStats {
     static double earned=Double.NaN;
     static boolean updateGoal(HuntGoal goal,long now){return goal.observe(now,now,earned);}
+}
+
+class MultiAccount {
+    static boolean active;
+    static boolean running(){return active;}
 }

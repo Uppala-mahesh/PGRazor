@@ -106,6 +106,10 @@ public final class AutoRaidControllerTest {
         requireThrows(() -> AutoRaid.start(prefs()), "ready", "start refused when game/location not ready");
         require(!AutoRaid.running(), "no session after not-ready refusal");
         Control.ready = true;
+        SmartHunt.active = true;
+        requireThrows(() -> AutoRaid.start(prefs()), "Stop the current automation", "hunt owns catch channel");
+        require(MultiAccount.otherRunning(null), "no switching profiles in an active hunt");
+        SmartHunt.active = false;
 
         Control.battle = 0;
         AutoRaid.start(prefs(), false);

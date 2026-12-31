@@ -9,6 +9,34 @@ final class HuntGoal {
     private long sample=-1;
     private double baseline=Double.NaN;
     private int gained;
+    private int[] tiers;
+    private long lifetime=-1,initial=-1,threshold=-1,confirmed;
+    void collector(int[] goals){
+        if(goals==null||goals.length==0)throw new IllegalArgumentException();
+        int prior=0;
+        for(int value:goals){
+            if(value<=prior)throw new IllegalArgumentException();
+            prior=value;
+        }
+        tiers=goals.clone();
+    }
+    boolean collecting(){return tiers!=null;}
+    boolean needsStats(){return dust>0||collecting();}
+    void caught(){if(initial>=0)confirmed++;}
+    private long progress(){return Math.max(lifetime,initial+confirmed);}
+    boolean medalReached(){return threshold>=0&&progress()>=threshold;}
+    boolean observeCaught(long now,long at,double count){
+        if(!collecting())return true;
+        if(at<started||at>now||now-at>FRESH_MS||!Double.isFinite(count)||count<0||
+                count!=Math.floor(count)||count<lifetime)return false;
+        lifetime=(long)count;
+        if(initial<0){
+            initial=lifetime;
+            threshold=tiers[tiers.length-1];
+            for(int level:tiers)if(level>initial){threshold=level;break;}
+        }
+        return true;
+    }
 
     HuntGoal(long start,int radius,int minutes,int dust,int form,int costume){
         if(radius<0||radius>MAX_RADIUS||minutes<0||minutes>Hunt.MAX_DUST_MINUTES||
@@ -20,7 +48,7 @@ final class HuntGoal {
     }
     boolean contains(double meters){return Double.isFinite(meters)&&meters>=0&&meters<=(radius==0?MAX_RADIUS:radius);}
     boolean expired(long now){return minutes>0&&now-started>=minutes*60000L;}
-    boolean reached(){return dust>0&&gained>=dust;}
+    boolean reached(){return medalReached()||dust>0&&gained>=dust;}
     boolean observe(long now,long at,double earned){
         if(dust==0)return true;
         if(at<started||at>now||now-at>FRESH_MS||at<sample||!Double.isFinite(earned)||earned<0)return false;
@@ -31,6 +59,7 @@ final class HuntGoal {
     int priority(int dex){return dust==0?0:CatchDust.bonus(dex);}
     String status(long now){
         String line=dust==0?"":" · "+gained+"/"+dust+" dust";
+        if(threshold>=0)line+=" · "+progress()+"/"+threshold+" Collector";
         if(minutes>0)line+=" · "+Math.max(0,(minutes*60000L-(now-started)+59999)/60000)+" min left";
         return line;
     }

@@ -21,11 +21,12 @@ public final class SessionStats {
     private static long savedAt;
     private static long sessionStarted = android.os.Process.getStartElapsedRealtime();
     private static long version;
-    private static long dustReadAt=-1;
+    private static long dustReadAt=-1,statsReadAt=-1;
     static boolean updateGoal(HuntGoal goal,long now){
         synchronized(LOCK){
             follow(System.currentTimeMillis());
-            return goal.observe(now,dustReadAt,history.latest(SessionStatsHistory.DUST));
+            return goal.observeCaught(now,statsReadAt,history.latest(SessionStatsHistory.CAUGHT))
+                &&goal.observe(now,dustReadAt,history.latest(SessionStatsHistory.DUST));
         }
     }
     private static boolean dirty;
@@ -50,7 +51,7 @@ public final class SessionStats {
         if (current.equals(account)) return;
         if (!account.isEmpty()) sessionStarted = SystemClock.elapsedRealtime();
         if (store != null && !account.isEmpty() && dirty) store.edit().putString(account, history.save()).apply();
-        account = current;dustReadAt=-1;
+        account = current;dustReadAt=statsReadAt=-1;
         history.load(store == null ? "" : store.getString(current, ""), now);
         version++;
         dirty = false; savedAt = now;
@@ -73,7 +74,8 @@ public final class SessionStats {
         synchronized (LOCK) {
             follow(now);
             if (!history.record(now, values)) return;
-            dustReadAt=values[SessionStatsHistory.READ_BALANCE]>=0?SystemClock.elapsedRealtime():-1;
+            statsReadAt=SystemClock.elapsedRealtime();
+            dustReadAt=values[SessionStatsHistory.READ_BALANCE]>=0?statsReadAt:-1;
             version++;
             dirty = true;
             if (store != null && now - savedAt >= SAVE_MS) { store.edit().putString(account, history.save()).apply(); savedAt = now; dirty = false; }

@@ -34,7 +34,7 @@ final class HuntDialog {
         feeds.reloadTargets();
         new HuntDialog(activity,MapTheme.wrap(activity),feeds,new java.util.ArrayList<>()).show();
     }
-    private CheckBox automatic;
+    private CheckBox automatic,collector;
     private SmartHunt.Travel mode=SmartHunt.travel();
     private TextView live;
     private final String profile=AccountProfiles.currentId();
@@ -105,6 +105,10 @@ final class HuntDialog {
         limits.addView(extras,-1,-2);
         LinearLayout advanced=new LinearLayout(ui);advanced.setOrientation(LinearLayout.VERTICAL);
         limits.addView(advanced,-1,-2);
+        collector=new CheckBox(ui);collector.setText("Stop at the next Collector catch tier");
+        collector.setChecked(current.collecting());collector.setEnabled(!lockedGoal);
+        collector.setMinHeight(dp(48));advanced.addView(collector,-1,-2);
+        advanced.addView(SettingsUi.caption(ui,"Uses the bundled medal thresholds and your lifetime catch counter. Stops at the target count, even if the game has not displayed a medal."));
         radius=option(advanced,"Radius from start · metres",current.radius,HuntGoal.MAX_RADIUS);
         minutes=option(advanced,"Stop after minutes",current.minutes,Hunt.MAX_DUST_MINUTES);
         dustStop=option(advanced,"Stop after measured Stardust",current.dust,Hunt.MAX_DUST_GOAL);
@@ -455,6 +459,14 @@ final class HuntDialog {
             runGoal=!automatic.isChecked()?new HuntGoal(now,0,0,0,0,0):lockedGoal?SmartHunt.goal():
                 new HuntGoal(now,number(radius),number(minutes),number(dustStop),number(formId),number(costumeId));
         }catch(IllegalArgumentException invalid){message("Review run radius, duration, Stardust and variant IDs.");return;}
+        if(automatic.isChecked()&&!lockedGoal&&collector.isChecked()){
+            try{
+                for(MedalCatalog.Medal medal:MedalCatalog.load(activity).medals){
+                    if(medal.exact()&&"caught".equals(medal.metric)){runGoal.collector(medal.tiers);break;}
+                }
+            }catch(Exception unavailable){message("Could not verify Collector thresholds.");return;}
+            if(!runGoal.collecting()){message("Collector thresholds unavailable.");return;}
+        }
         feeds.setDustMinutes(dustMinutes);
         feeds.setHuntGoal(goal);feeds.setDustGoal(dustGoal);
         feeds.saveHuntTargets(targets,focus.isChecked(),excluded);
