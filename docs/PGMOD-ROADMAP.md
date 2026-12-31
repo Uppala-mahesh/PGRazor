@@ -12,6 +12,25 @@ Reference SHA-256 `6d73f099217bcf6e2ae45e92000ebc1802bd010a6cd5892a5a65c34ff1d2b
 - **Travel** filters by range, expiry, walking time and cooldown, then prefers the fewest prior visits and nearest distance. Only an empty arrival timeout can reopen a visit. At least two minutes must pass, longer than the one-minute feed lifetime. A current candidate must still pass all checks. Maximum three visits per key per run. Explicit skips and issued encounter requests do not schedule another visit. A stop key includes its sighting expiry. Wild pins use species and rounded position, so another spawn at exactly that pin can be suppressed during the same run.
 - **Code boundary** — `HuntRun` holds counters and bounded visit state. `SmartHunt` owns the clock, candidates, session checks, movement and correlated encounter results. `HuntDialog` collects input. No new network client, account access, native binding or background service is required.
 
+### Current player workflow
+
+1. In **Automation → Smart Hunt**, use **Choose species** to restrict targets, or leave **Only saved targets** off and use **Exclude species** to skip a few. Exclusions win if both lists contain a species. With a target list, the eligible count subtracts the overlap. Ordinary Nearby browsing is unchanged.
+2. **Hunt missing Shundos** selects shiny, perfect IVs and skip-owned together. It clears incompatible collection and IV rules. Review any remaining conditions and species restrictions. A shiny and a separate perfect specimen do not count as a Shundo. An existing perfect specimen with unknown shiny status blocks that species until a reliable read. The rule is per species, not per costume or form.
+3. **Hunt presets** stores up to 20 named sets per profile on the device. Save current records species, exclusions, rules, one-per-species and run limits. Loading fills the form with automatic catching off and travel reset to Stay here. An existing run continues under its old rules until Apply. Named presets are local only. The selected exclusion list and active filter flags are included in settings backups.
+4. Choose travel, limits and automatic catching explicitly. Storage-dependent automatic hunts request a local read at startup and after catches. They wait for exports and never use partial storage. A scan failure leaves the hunt waiting. Open the hunt and tap **Read storage** to retry. Monitoring still needs a current snapshot for storage rules.
+5. A confirmed Shundo stays excluded during this run when skip-owned is on, even if the next inventory read lags behind. Apply retains that protection. Stop clears it. The next automatic storage hunt requests a fresh read.
+6. If the app loses inventory readiness or the map session changes during a throw, automatic catching pauses in monitoring mode. Check the game before explicitly enabling it again. A disconnected host or a changed profile stops the run. No catch credit is inferred from a missing response.
+
+### Phone checks still required
+
+| Scenario | Expected result |
+|---|---|
+| Load the game and leave a readiness blocker present for eight seconds | The main panel shows the current reason. **View diagnostics** opens Accounts & Backup and expands Diagnostics. Check that it clears when ready. Record the reason and game build if it remains blocked. |
+| Save a preset with two targets, one exclusion, and a limit of one catch | Load the preset with automatic catching off. Verify only one eligible target and no movement. Cancel must leave the active hunt unchanged. Switch profiles and verify isolation. |
+| Start a missing-Shundo hunt with an export in progress | The export finishes normally. No travel or item use before a complete inventory snapshot. Confirm one result against the game, then confirm the same species is skipped. |
+| Trigger a map session change while checking and again during a throw | A pending check is discarded. An uncertain throw cannot authorize a new catch. Inspect diagnostics for the actual readiness transition. |
+| Close the hunt and browse Nearby | Ordinary Nearby filters remain independent. Only the Matches view uses hunt restrictions. Verify exclusions survive relaunch and settings restore. |
+
 ## 1. Kecleon first
 
 **What the APK shows.** KecleonFeed, KecleonHost, KecleonQueue, KecleonHistory and KecleonRetryPolicy separate discovery, movement, remembered outcomes and retries. The host handles target requests, movement and stop resolution. The native Kecleon library is separate from the host. Java decompilation alone cannot establish how the game releases the Pokémon.
@@ -38,7 +57,7 @@ These are candidates for small independent changes. Recheck upstream and open PR
 |---|---|---|---|
 | High | HuntingPriority, HuntingBackoff | Shared retry and distance ranking is in place. Next compare expiry slack for equally reachable candidates and test mixed-provider duplicates. | A nearer expired spawn never wins. A repeated failure cannot starve a new reachable target. |
 | High | NativeRecoveryPlan, NativeExitReport | In Control and RootDiagnostics, explain readiness failures by stage. Show the last healthy update and an action the player can take. | Distinguish sign-in pending, game map loading, stale connection and paused app. Recovery never starts spending items. |
-| High | HuntingProgress, PresetStore | Run limits are implemented. Add named presets per profile and preserve the current goal window. | Switching presets never starts movement. Duplicate events count once. A failed catch advances only the checked count. |
+| High | HuntingProgress, PresetStore | Run limits and named presets are implemented. Verify the load and Apply flows on device. | Switching presets never starts movement. Duplicate events count once. A failed catch advances only the checked count. |
 | High | LogPrivacy, SessionLogFiles | Extend the privacy approach in RaidRunLog to LogExport. Add a preview of the fields included in support exports. | Fixtures with credentials, coordinates, profile names and malformed lines leave no sensitive values in the export. |
 | Medium | RaidTargetPlan, RaidEventPolicy, RaidLimitsDialog | Add ordered boss targets and per-boss limits to AutoRaidPreferences, preserving existing pass restrictions. Distinguish participation from confirmed catches. | A failed lobby does not advance a catch goal. The session stops at the pass ceiling even if a target remains. |
 | Medium | RaidLobbyCache, RaidPending | Show how fresh a lobby observation is and recheck before an action. Key observations by gym and raid window. | A replacement raid at the same gym inherits no previous lobby state. Expired observations cannot authorize a pass. |
@@ -66,8 +85,8 @@ Each row is a separate review candidate. Start with a source audit and skip chan
 
 | Reference evidence | Current fork entry points | Next deliverable and acceptance check |
 |---|---|---|
-| HuntingTargets, HuntingNames, HuntRules, hunting.radiusKm | Hunt, PokemonSpeciesDialog, NearbyController | Add saved inclusions and exclusions with a preview of eligible targets. Limit the radius to available feed coverage. Unknown form data must never count as a specific form. |
-| WildScannerHost, enh.scanner.filters, enh.scanner.shinyMap | ShinyScanner, ShinyScanPreferences, ShundoSpeciesFilter | Reuse collection snapshots to exclude owned shiny perfect species. Require a fresh complete inventory. Check account change, missing IVs and a newly confirmed capture. |
+| HuntingTargets, HuntingNames, HuntRules, hunting.radiusKm | Hunt, PokemonSpeciesDialog, NearbyController | Species exclusions and eligible counts are implemented. Next evaluate configurable range and variant support. Limit the radius to available feed coverage. Unknown form data must never count as a specific form. |
+| WildScannerHost, enh.scanner.filters, enh.scanner.shinyMap | ShinyScanner, ShinyScanPreferences, ShundoSpeciesFilter | Smart Hunt supports missing Shundos. Audit the separate scanner before sharing the filter there. Check account change, missing IVs and a newly confirmed capture. |
 | EventSettings, event.species, event.hundo, event.shiny | SmartCatchPreferences, Hunt, CollectionGoals | Preview a temporary event filter against current targets. Ending the event must restore the original filter even across midnight. |
 | ThrowQuality, BerryOptions, hunting.berriesOrder, raid.berriesOrder | SmartCatchSettings, RaidCatches, CatchOutcomeController | Inspect the actual catch path for each mode. Offer ordered berry fallback only where inventory and applied berry are known. Test exhausted stock, an existing berry and a raid override. |
 | FarmerPanel, FarmerActionOverlay, ItemLimitDraft | VgpController, VgpTriggerPreferences, SessionStatsCard | Show the reason for blocked catches or spins and preview bag limits. Never discard items while previewing. Test no balls, full storage and a manual pause. |
@@ -87,7 +106,7 @@ Each row is a separate review candidate. Start with a source audit and skip chan
 ## 6. Work order for the next contributor
 
 1. **Runtime reliability first.** Reproduce the previously reported loaded game with readiness off. Trace RuntimeHealth, Control.automationReady and the visible wait text through login, reconnect, map load, background and profile change. Capture sanitized state changes. Never force readiness true. Include a regression fixture for the observed failure before changing recovery.
-2. **Finish hunt usability.** Add named presets with a live summary, then the exclusion preview. Loading a preset only fills the form. Require an explicit start for movement and item use. Preserve ordinary Nearby browsing and Kecleon isolation.
+2. **Finish hunt usability.** Exercise saved presets, storage reads and exclusions on a device, then investigate variant support. Loading a preset only fills the form. Require an explicit start for movement and item use. Preserve ordinary Nearby browsing and Kecleon isolation.
 3. **Build independent automation changes.** Take raids, Max, Rocket, farming and catch rules one at a time. Confirm the event source and budget semantics before changing an action. Keep native-dependent work blocked until supported observations exist.
 4. **Finish catalogs and presentation.** Verify GPX updates, destination clocks, icons and overlay controls on small and large devices. Keep nest data admin-supplied. The local release catalog check reported zero nest reports. A working parser is not live coverage.
 5. **Keep unrelated requests separate.** Party Play discovery, Showcase automation, gym coordination and automatic Zygarde Cell detection need independent evidence. The reviewed Java inventory does not establish those capabilities.
