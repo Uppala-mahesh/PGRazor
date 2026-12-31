@@ -34,7 +34,7 @@ public final class StampRallyStore {
     private final File file;
     private boolean damaged;
     private final List<StampRallyData> rallies = new ArrayList<>();
-    private boolean walk, catchRewards, spinStops, stampStops = true, listOpen = true, visitOnly;
+    private boolean walk, mixed, catchRewards, spinStops, stampStops = true, listOpen = true, visitOnly;
 
     private StampRallyStore(File file) { this.file = file; }
 
@@ -63,7 +63,15 @@ public final class StampRallyStore {
         synchronized (LOCK) { for (StampRallyData r : rallies) if (r.id.equals(id)) return r; return null; }
     }
     public boolean walk() { synchronized (LOCK) { return walk; } }
-    public void setWalk(boolean value) throws IOException { synchronized (LOCK) { boolean old = walk; walk = value; commit(() -> walk = old); } }
+    public boolean mixed() { synchronized (LOCK) { return mixed; } }
+    public void setWalk(boolean value) throws IOException { setTravel(value, false); }
+    void setTravel(boolean walking, boolean adaptive) throws IOException {
+        synchronized (LOCK) {
+            boolean oldWalk = walk, oldMixed = mixed;
+            walk = walking && !adaptive; mixed = adaptive;
+            commit(() -> { walk = oldWalk; mixed = oldMixed; });
+        }
+    }
     /** Whether the dialog shows the rally list unfolded. */
     public boolean listOpen() { synchronized (LOCK) { return listOpen; } }
     public void setListOpen(boolean value) throws IOException { synchronized (LOCK) { boolean old = listOpen; listOpen = value; commit(() -> listOpen = old); } }
@@ -194,6 +202,7 @@ public final class StampRallyStore {
             JSONObject root = new JSONObject(new String(bytes.toByteArray(), StandardCharsets.UTF_8));
             if (root.has("version") && root.getInt("version") != 1) throw new IOException("Unknown saved tour format.");
             walk = root.optBoolean("walk", false);
+            mixed = !walk && root.optBoolean("mixed", false);
             // One setting now; an earlier per-mode pair carries over as the one for the chosen travel mode.
             catchRewards = root.has("catchRewards") ? root.optBoolean("catchRewards", false)
                 : walk ? root.optBoolean("catchWalk", true) : root.optBoolean("catchTeleport", false);
@@ -243,6 +252,7 @@ public final class StampRallyStore {
             JSONObject root = new JSONObject();
             root.put("version", 1);
             root.put("walk", walk);
+            root.put("mixed", mixed);
             root.put("catchRewards", catchRewards);
             root.put("spinStops", spinStops);
             root.put("visitOnly", visitOnly);

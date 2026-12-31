@@ -32,7 +32,7 @@ public final class StampRally {
 
     private static StampRallyStore store;
     private static StampRallyData rally;
-    private static boolean running, walk, retryMissed, catchRewards;
+    private static boolean running, walk, mixed, retryMissed, catchRewards;
     /** Read without LOCK by tick() to decide whether to consult the cooldown. */
     private static volatile boolean spinStops;
     private static boolean stampStops = true;
@@ -67,12 +67,14 @@ public final class StampRally {
     public static void start(Context context, String id, boolean walking) {
         if (!Control.desiredEnabled()) throw new IllegalStateException(Control.NEEDS_SPOOFING);
         if (!Control.automationReady()) throw new IllegalStateException("Wait for the game and location to be ready.");
-        if (EzDailies.running() || AutoRaid.running() || AutoRocket.running() || AutoMax.running() || AutoGym.running() || OneShotAutomation.enabled() || GiftBatchSettings.running()||Friends.running()||Trade.running()
+        if (SmartHunt.running() || EzDailies.running() || AutoRaid.running() || AutoRocket.running() || AutoMax.running() || AutoGym.running() || OneShotAutomation.enabled() || GiftBatchSettings.running()||Friends.running()||Trade.running()
             || BatchEvolutionSettings.enabled() || ShundoSniper.active() || GymAutomationSettings.running())
             throw new IllegalStateException("Stop the current automation before starting PokéStop Tour.");
         if (Control.engine.walking || Control.gameRoutesRunning() || Control.automationPlanning())
             throw new IllegalStateException("Stop the current walk or Route first.");
         StampRallyStore s = StampRallyStore.get(context);
+        if ((walking || s.mixed()) && !(Control.engine.speedKmh > 0))
+            throw new IllegalStateException("Choose a walking speed before starting.");
         StampRallyData r = s.find(id);
         if (r == null) throw new IllegalStateException("That tour no longer exists.");
         boolean visit = s.visitOnly();
@@ -82,7 +84,7 @@ public final class StampRally {
             throw new IllegalStateException("Already complete. Reset its progress to run it again.");
         synchronized (LOCK) {
             if (running) throw new IllegalStateException("PokéStop Tour is already running.");
-            store = s; rally = r; walk = walking; retryMissed = retry; catchRewards = s.catchRewards(); spinStops = !visit && s.spinStops(); stampStops = !visit && s.stampStops();
+            store = s; rally = r; walk = walking; mixed = s.mixed(); retryMissed = retry; catchRewards = s.catchRewards(); spinStops = !visit && s.spinStops(); stampStops = !visit && s.stampStops();
             visitOnly = visit; loadedAt = 0;
             if (visit) r.setVisitOnlyCount(0);
             token++; job = 0; travelSerial = 0; route = 0; point = -1; stampedNow = 0; spunNow = 0; timeouts = 0;
@@ -90,7 +92,7 @@ public final class StampRally {
             motionGeneration = Control.engine.routeGeneration();
             running = true; message = retry ? "Retrying missed stops" : "Starting";
         }
-        Control.event("stamp-rally-session", "Started " + r.name() + " (" + r.summary(visit) + "); " + (walking ? "walking" : "teleporting")
+        Control.event("stamp-rally-session", "Started " + r.name() + " (" + r.summary(visit) + "); " + (s.mixed() ? "mixed travel" : walking ? "walking" : "teleporting")
             + (visit ? "; visit only" : (s.stampStops() ? (s.catchRewards() ? "; stamping, catching rewards" : "; stamping, running from rewards") : "; not stamping")
             + (s.spinStops() ? "; spinning PokéStops" : ""))
             + (retry ? "; retrying missed" : ""));
@@ -165,6 +167,8 @@ public final class StampRally {
         targetLat = rally.latitude(i); targetLon = rally.longitude(i);
         double d = StampRallyData.distanceM(lat, lon, targetLat, targetLon);
         phaseAt = now;
+        if (!Double.isFinite(d)) { end("Stopped: location unavailable"); return; }
+        walk = StampRallyData.walkLeg(walk, mixed, d);
         if (d <= ARRIVE_M) { phase = Phase.ARRIVED; message = "Arriving at stop " + label(); return; }
         phase = Phase.TRAVEL;
         message = (walk ? "Walking to stop " : "Teleporting to stop ") + label() + " (" + distance(d) + ")";
@@ -217,7 +221,8 @@ public final class StampRally {
     // Control holds its state lock first, matching the other automations' lock order.
     static void travel(long session, long serial, double lat, double lon) {
         synchronized (LOCK) {
-            if (session != token || !running || serial != travelSerial) return;
+            if (session != token || !running || serial != travelSerial || phase != Phase.TRAVEL) return;
+            if (Control.engine.routeGeneration() != motionGeneration) { end("Stopped: movement changed"); return; }
             if (!Control.automationReady()) { end("Stopped: game unavailable before travel"); return; }
             try {
                 if (walk) { Control.walkRoute(new double[][]{{lat, lon}}); route = Control.engine.activeRouteToken(); }

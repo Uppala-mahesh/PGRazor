@@ -7,6 +7,11 @@ import java.util.Set;
  * Android dependencies; {@link StampRallyStore} persists it and {@link StampRally} runs it.
  */
 public final class StampRallyData {
+    static final int SHORT_LEG_M = 300;
+    static boolean walkLeg(boolean walking, boolean mixed, double meters) {
+        if (!Double.isFinite(meters) || meters < 0) throw new IllegalArgumentException("Invalid tour distance");
+        return mixed ? meters <= SHORT_LEG_M : walking;
+    }
     /** Point states, stored one character per point. SPUN: no stamp there, but its PokéStop was spun. */
     public static final char PENDING = '0', STAMPED = '1', ALREADY = '2', MISSED = '3', SPUN = '4';
     public static final int NAME_LIMIT = 80;

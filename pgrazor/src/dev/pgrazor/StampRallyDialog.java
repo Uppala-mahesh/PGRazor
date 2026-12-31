@@ -81,7 +81,7 @@ public final class StampRallyDialog {
             boolean running = StampRally.running();
             status.setVisibility(running ? View.VISIBLE : View.GONE);
             if (running) status.setText(StampRally.status());
-            travel.setText("Travel: " + (store.walk() ? "Walk" : "Teleport"));
+            travel.setText("Travel: " + (store.mixed() ? "Walk up to " + StampRallyData.SHORT_LEG_M + " m, otherwise teleport" : store.walk() ? "Walk" : "Teleport"));
             SettingsUi.enabled(travel, writable && !running);
             refreshing[0] = true;
             visitOnly.setChecked(store.visitOnly());
@@ -130,8 +130,8 @@ public final class StampRallyDialog {
             try { store.setListOpen(!store.listOpen()); } catch (IOException e) { toast(activity, e.getMessage()); }
             update[0].run();
         });
-        travel.setOnClickListener(v -> choose(activity, "Travel", new String[]{"Teleport", "Walk"}, i -> {
-            try { store.setWalk(i == 1); } catch (IOException e) { toast(activity, e.getMessage()); }
+        travel.setOnClickListener(v -> choose(activity, "Travel", new String[]{"Teleport", "Walk", "Walk up to " + StampRallyData.SHORT_LEG_M + " m, otherwise teleport"}, i -> {
+            try { store.setTravel(i == 1, i == 2); } catch (IOException e) { toast(activity, e.getMessage()); }
             update[0].run();
         }));
         visitOnly.setOnCheckedChangeListener((v, on) -> { if (refreshing[0]) return;

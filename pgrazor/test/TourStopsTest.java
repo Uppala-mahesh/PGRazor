@@ -29,6 +29,12 @@ public final class TourStopsTest {
     public static void main(String[] args) throws Exception {
         File root = new File(args[0]);
         StampRallyStore store = restart(root);
+        require(!store.mixed(), "Existing default preserved");
+        store.setTravel(false,true);
+        require(restart(root).mixed(), "Mixed mode reload");
+        require(StampRallyData.walkLeg(false,true,300) && !StampRallyData.walkLeg(true,true,301)
+            && StampRallyData.walkLeg(false,true,12), "Short, long and short again");
+        require(!StampRallyData.walkLeg(false,false,25) && StampRallyData.walkLeg(true,false,500), "Fixed travel modes");
         double[][] coords = {{0,1},{0,2},{0,3},{0,4},{0,5}};
         StampRallyData first = store.add("My tour",coords);
         String id = first.id;
@@ -67,7 +73,7 @@ public final class TourStopsTest {
         fail(() -> current.rename(id,"Lost"));
         fail(() -> current.setState(id,0,StampRallyData.SPUN));
         fail(() -> current.setWalk(true));
-        require(!current.walk() && current.find(id) == persisted && persisted.statesText().equals(states)
+        require(current.mixed() && !current.walk() && current.find(id) == persisted && persisted.statesText().equals(states)
             && persisted.name().equals("My tour"),"Failed writes rolled back");
         require(blocked.delete() && restart(root).find(id).statesText().equals(states),"Saved file intact");
         current.setState(id,0,StampRallyData.SPUN);
