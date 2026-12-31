@@ -392,13 +392,17 @@ final class HuntDialog {
             String busy=SmartHunt.conflict();
             if(!busy.isEmpty()){message("Stop "+busy+" first.");return;}
         }
+        boolean unrestricted=!focus.isChecked()&&!background.isChecked()&&!mighty.isChecked()
+            &&(mask&~(Hunt.ACTIVE|Hunt.ALERT|Hunt.LOADED|Hunt.SKIP_SHUNDO))==0;
         if(automatic.isChecked()&&mode!=SmartHunt.Travel.LOCAL){
             String block=SmartHunt.travelBlock();
             if(!block.isEmpty()){message(block);return;}
             if(mode==SmartHunt.Travel.WALK&&Control.engine.speedKmh<=0){message("Set a walking speed first.");return;}
-            if(!focus.isChecked()&&!background.isChecked()&&!mighty.isChecked()&&(mask&~(Hunt.ACTIVE|Hunt.ALERT|Hunt.LOADED|Hunt.SKIP_SHUNDO))==0){
-                message("Choose a species or matching rule before travelling.");return;
-            }
+            try{
+                if(unrestricted&&!collector.isChecked()&&number(dustStop)<=0&&number(formId)<=0&&number(costumeId)<=0){
+                    message("Choose a species, matching rule or farming goal before travelling.");return;
+                }
+            }catch(NumberFormatException invalid){message("Review run goals and variant IDs.");return;}
         }
         int goal=0;
         try{String text=goalInput==null?"":goalInput.getText().toString().trim();goal=text.isEmpty()?0:Integer.parseInt(text);}
@@ -406,10 +410,10 @@ final class HuntDialog {
         int dustGoal=0;
         try{String text=dustInput==null?"":dustInput.getText().toString().trim();dustGoal=text.isEmpty()?0:Integer.parseInt(text);}
         catch(NumberFormatException invalid){message("Stardust goal must be a whole number.");return;}
-        if(automatic.isChecked()&&!focus.isChecked()&&!background.isChecked()&&!mighty.isChecked()&&(mask&~(Hunt.ACTIVE|Hunt.ALERT|Hunt.LOADED|Hunt.SKIP_SHUNDO))==0){
+        if(automatic.isChecked()&&unrestricted){
             final int all=mask,catches=goal,dust=dustGoal;
-            AlertDialog confirm=new AlertDialog.Builder(ui).setTitle("Catch all eligible local species?")
-                .setMessage("This can use berries and balls on every nearby Pokémon that passes your exclusions.")
+            AlertDialog confirm=new AlertDialog.Builder(ui).setTitle("Catch all eligible species?")
+                .setMessage("This can use berries and balls on every eligible Pokémon and travel automatically if you selected a travel mode.")
                 .setNegativeButton("Cancel",null).setPositiveButton("Catch all",(d,w)->apply(all,catches,dust)).create();
             NearbyDetails.track(children,confirm);confirm.show();return;
         }

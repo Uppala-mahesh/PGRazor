@@ -276,6 +276,9 @@ final class SmartHunt {
         if(!running||now<next)return;
         next=now+POLL_MS;
         if(!current()||!Control.nearbyLive()){stop();return;}
+        if(automatic&&!throwing&&goal.expired(now)){
+            stop();android.widget.Toast.makeText(activity,"Time limit reached · "+summary(),android.widget.Toast.LENGTH_LONG).show();return;
+        }
         NearbyFeeds feeds=NearbyFeeds.get(activity);
         if(stops&&travel!=Travel.LOCAL&&!feeds.kecleonReady()){
             cancelLeg();travel=Travel.LOCAL;report("LivePokeMap signed out · local only");return;
@@ -295,8 +298,8 @@ final class SmartHunt {
         }
         if(automatic&&target==null){
             boolean fresh=!goal.needsStats()||SessionStats.updateGoal(goal,now);
-            if(goal.expired(now)||goal.reached()||run.finished()){
-                String why=goal.medalReached()?"Collector target reached":goal.reached()?"Stardust goal reached":goal.expired(now)?"Time limit reached":"Hunt finished";
+            if(goal.reached()||run.finished()){
+                String why=goal.medalReached()?"Collector target reached":goal.reached()?"Stardust goal reached":"Hunt finished";
                 stop();android.widget.Toast.makeText(activity,why+" · "+summary(),android.widget.Toast.LENGTH_LONG).show();return;
             }
             if(!fresh){cancelLeg();report(goal.collecting()?"Waiting for current game counters":"Waiting for a fresh Stardust reading");return;}

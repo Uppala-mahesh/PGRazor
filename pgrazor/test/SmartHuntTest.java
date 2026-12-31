@@ -221,7 +221,8 @@ public final class SmartHuntTest {
         runTravel(SmartHunt.Travel.TELEPORT);
         SmartHunt.start(Control.nearbyHunt,true,SmartHunt.Travel.TELEPORT,0,0,0,new HuntGoal(SystemClock.now,100,1,0,0,0));
         int jumps=Control.jumps;depart();check(jumps==Control.jumps,"outside user radius");
-        SystemClock.now+=60000;tick();check(!SmartHunt.running(),"timer stops automatically");
+        Control.ready=false;SystemClock.now+=60000;tick();check(!SmartHunt.running(),"timer stops while waiting for readiness");
+        Control.ready=true;
         start(Hunt.SHINY,true);
         SmartHunt.start(Control.nearbyHunt,true,SmartHunt.Travel.LOCAL,0,0,0,new HuntGoal(SystemClock.now,0,0,100,0,0));
         snapshot(local);tick();check(SmartHunt.config()==null,"wait for baseline");
