@@ -30,6 +30,7 @@
 - **Discord GPX attachments** (PokéStop Tour): Copy a Discord GPX attachment link into Import Discord GPX in PokéStop Tours. Use a fresh link if it expires.
 - **Nearby search** (Nearby): Search by name and check a result before moving. If the sighting expired or the session changed, pick a fresh result.
 - Open a PoGoCoordinates sighting for base stats, maximum CP and move counts when available.
+- **Encounter history** (Nearby): Open History in Nearby to see recent confirmed encounters stored on this device for the current account.
 
 - **Auto Gym** and **Gym Slotter** now place favorites with your defender tag. Untagged favorites stay out of the lowest-CP fallback.
 - **Daily Incense Session** and **EZ Button Dailies** now share a saved walking heading. Drag the compass arrow over a zoomable map, type 0–359°, or choose Auto to use your direction when the walk starts.

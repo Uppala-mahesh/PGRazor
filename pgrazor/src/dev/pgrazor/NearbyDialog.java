@@ -104,6 +104,9 @@ final class NearbyDialog {
             disclosure.setPadding(0, dp(4), 0, dp(8));
             root.addView(disclosure);
 
+            Button history = button("History");
+            history.setOnClickListener(v -> EncounterHistoryDialog.show(ui, feeds, children));
+            root.addView(history);
             LinearLayout search = line();
             search.setBackground(SettingsUi.fieldBackground(ui));
             query = new EditText(ui);

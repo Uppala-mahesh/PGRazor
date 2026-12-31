@@ -29,6 +29,7 @@ Find feature guides, support answers and release notes here.
 **Unreleased:** **Discord GPX attachments** — Copy a Discord GPX attachment link into Import Discord GPX in PokéStop Tours. Use a fresh link if it expires.
 **Unreleased:** **Nearby search** — Search Nearby by name and check a result before moving. If the sighting has expired or the session changed, choose a fresh result.
 **Unreleased:** **PoGoCoordinates** can fetch species details from pogoapi.net.
+**Unreleased:** **Encounter history** — Open History in Nearby to see recent confirmed encounters stored on this device for the current account.
 
 **Unreleased:** In **Automation → Auto Gym → Gym list**, paste one `lat,lon[,name]` per line. Choose a gym to see the distance and estimated cooldown before walking or teleporting. Settings backups include gym coordinates.
 

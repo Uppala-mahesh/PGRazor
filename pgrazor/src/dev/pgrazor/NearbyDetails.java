@@ -126,7 +126,7 @@ final class NearbyDetails {
         }
     }
 
-    private static void track(List<AlertDialog> children, AlertDialog d) {
+    static void track(List<AlertDialog> children, AlertDialog d) {
         if (children == null || d == null || children.contains(d)) return;
         children.add(d);
         d.getWindow().getDecorView().addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
