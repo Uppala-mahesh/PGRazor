@@ -26,6 +26,7 @@ Find feature guides, support answers and release notes here.
 **Unreleased:** **Settings restore preview** — Review a settings backup and select which sections to restore before applying it.
 **Unreleased:** **Running automations** — Check Running now in Settings to see active tasks and open their controls.
 **Unreleased:** Open **Battles → Gyms → My gym defenders** to check time in each gym and estimated coins on return. Tap **Refresh** to check for returns.
+**Unreleased:** **Discord GPX attachments** — Copy a Discord GPX attachment link into Import Discord GPX in PokéStop Tours. Use a fresh link if it expires.
 
 **Unreleased:** In **Automation → Auto Gym → Gym list**, paste one `lat,lon[,name]` per line. Choose a gym to see the distance and estimated cooldown before walking or teleporting. Settings backups include gym coordinates.
 
