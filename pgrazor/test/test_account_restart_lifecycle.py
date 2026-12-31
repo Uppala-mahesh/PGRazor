@@ -79,6 +79,12 @@ static void checkHistory()throws Exception{
     require(RoutePerformanceStore.record(RoutePerformance.make(now-60000,now,true,1,RoutePerformance.MODE_ROUTE,null)));
     require(routes.disk.isEmpty());flush.invoke(null);
     require(!routes.disk.isEmpty()&&routes.disk.equals(routes.memory));
+    Prefs cells=new Prefs();DailyCellsStore.prepare(cells);
+    require(DailyCellsStore.todayLine().contains("0 of 3"));
+    DailyCellsStore.confirmCell();
+    require(DailyCellsStore.todayLine().contains("1 of 3"));
+    require(cells.disk.isEmpty());flush.invoke(null);
+    require(!cells.disk.isEmpty()&&cells.disk.equals(cells.memory));
     Prefs encounters=new Prefs();EncounterHistoryStore.prepare(encounters);
     Field lock=EncounterHistoryStore.class.getDeclaredField("LOCK");lock.setAccessible(true);
     synchronized(lock.get(null)){
@@ -136,7 +142,7 @@ class AccountRestartLifecycleTests(unittest.TestCase):
                 path.write_text(content, encoding='utf-8')
                 sources.append(path)
             sources += [ROOT / 'src/dev/pgrazor/AccountProfiles.java', ROOT / 'src/dev/pgrazor/AccountCommandState.java']
-            sources += [ROOT / 'src/dev/pgrazor' / (name + '.java') for name in ['SessionStatsHistory', 'RoutePerformance', 'RoutePerformanceStore', 'EncounterHistory', 'EncounterHistoryStore']]
+            sources += [ROOT / 'src/dev/pgrazor' / (name + '.java') for name in ['SessionStatsHistory', 'RoutePerformance', 'RoutePerformanceStore', 'EncounterHistory', 'EncounterHistoryStore', 'DailyCells', 'DailyCellsStore']]
             result = subprocess.run([str(javac), '-encoding', 'UTF-8', '-d', directory, *map(str, sources)], capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             result = subprocess.run([str(java), '-cp', directory, 'dev.pgrazor.RestartLifecycleTest'], capture_output=True, text=True, timeout=20)

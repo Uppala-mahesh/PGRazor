@@ -6,8 +6,8 @@ import java.util.TimeZone;
 
 /**
  * Per-account storage for {@link DailyCells}, in its own preferences file outside the settings backup.
- * Only the signed-in account's confirmations are loaded; switching accounts saves the old set and loads
- * the new one. Nothing here is shared, exported or uploaded.
+ * Only the signed-in account's confirmations are loaded; each confirmation is saved immediately and
+ * committed before an account-switch restart. Nothing here is shared, exported or uploaded.
  */
 public final class DailyCellsStore {
     private DailyCellsStore() {}
@@ -15,7 +15,6 @@ public final class DailyCellsStore {
     private static final DailyCells cells = new DailyCells();
     private static SharedPreferences store;
     private static String account = "";
-    private static boolean dirty;
 
     private static String key() {
         String id = AccountProfiles.currentId();
@@ -28,6 +27,7 @@ public final class DailyCellsStore {
             if (store != null) return;
             try { store = context.getApplicationContext().getSharedPreferences("pgrazor-daily-cells", Context.MODE_PRIVATE); }
             catch (RuntimeException unavailable) { return; }
+            AccountProfiles.trackPreferences(store);
             account = "";
             follow(System.currentTimeMillis());
         }
@@ -37,10 +37,8 @@ public final class DailyCellsStore {
     private static void follow(long now) {
         String current = key();
         if (current.equals(account)) return;
-        if (store != null && !account.isEmpty() && dirty) store.edit().putString(account, cells.save()).apply();
         account = current;
         cells.load(store == null ? "" : store.getString(current, ""), now, TimeZone.getDefault());
-        dirty = false;
     }
 
     /** Records one player-confirmed Zygarde Cell for today and saves it right away. */
@@ -49,10 +47,7 @@ public final class DailyCellsStore {
         synchronized (LOCK) {
             follow(now);
             cells.record(now, TimeZone.getDefault());
-            if (store != null) {
-                store.edit().putString(account, cells.save()).apply();
-                dirty = false;
-            }
+            if (store != null) store.edit().putString(account, cells.save()).apply();
         }
     }
 

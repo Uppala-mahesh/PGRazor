@@ -48,6 +48,14 @@ public final class GameRoutesDetailsDialog {
         note.setPadding(0, MapTheme.dp(ctx, 8), 0, 0);
         layout.addView(note);
 
+        TextView cells = label(ctx, DailyCellsStore.todayLine(), 13);
+        cells.setPadding(0, MapTheme.dp(ctx, 8), 0, MapTheme.dp(ctx, 4));
+        layout.addView(cells);
+        Button cellButton = new Button(ctx);
+        cellButton.setText("I collected a Zygarde Cell");
+        cellButton.setTextSize(13);
+        layout.addView(cellButton);
+
         AlertDialog dialog = new AlertDialog.Builder(ctx)
             .setTitle("Route run")
             .setView(layout)
@@ -55,7 +63,7 @@ public final class GameRoutesDetailsDialog {
             .setNeutralButton("Stop", null)
             .create();
 
-        Controller controller = new Controller(activity, dialog, name, meta, path, note);
+        Controller controller = new Controller(activity, dialog, name, meta, path, note, cells, cellButton);
         DialogLifecycle.bind(activity, dialog, controller::close);
         dialog.setOnShowListener(d -> { MapTheme.style(layout); MapTheme.styleButtons(dialog); controller.attach(); });
         dialog.show();
@@ -64,17 +72,25 @@ public final class GameRoutesDetailsDialog {
 
     private static final class Controller {
         private final Activity activity; private final AlertDialog dialog;
-        private final TextView name, meta, note; private final GameRoutesPathView path;
+        private final TextView name, meta, note, cells; private final GameRoutesPathView path;
+        private final Button cellButton;
         private final Handler main = new Handler(Looper.getMainLooper());
         private final Runnable poll = this::poll;
         private boolean closed;
 
-        Controller(Activity a, AlertDialog d, TextView name, TextView meta, GameRoutesPathView path, TextView note) {
+        Controller(Activity a, AlertDialog d, TextView name, TextView meta, GameRoutesPathView path, TextView note,
+                   TextView cells, Button cellButton) {
             this.activity = a; this.dialog = d; this.name = name; this.meta = meta; this.path = path; this.note = note;
+            this.cells = cells; this.cellButton = cellButton;
         }
 
         void attach() {
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> stop());
+            cellButton.setOnClickListener(v -> {
+                DailyCellsStore.confirmCell();
+                Toast.makeText(activity, "Zygarde Cell recorded for today.", Toast.LENGTH_SHORT).show();
+                poll();
+            });
             poll();
         }
 
@@ -88,6 +104,7 @@ public final class GameRoutesDetailsDialog {
 
         /** Never throws on bad data; a missing route just shows the status line and an empty preview. */
         private void render(String json) {
+            cells.setText(DailyCellsStore.todayLine());
             boolean running = false;
             try {
                 JSONObject o = new JSONObject(json == null ? "{}" : json);
