@@ -23,6 +23,7 @@ Find feature guides, support answers and release notes here.
 
 **Unreleased:** **Search by map link** — Paste a map link or coordinates in World Map search, or find a saved place by name.
 **Unreleased:** **S2 grid layers** — Switch level 14 and level 17 grid lines on or off independently on the World Map.
+**Unreleased:** **Settings restore preview** — Review a settings backup and select which sections to restore before applying it.
 
 **Unreleased:** In **Automation → Auto Gym → Gym list**, paste one `lat,lon[,name]` per line. Choose a gym to see the distance and estimated cooldown before walking or teleporting. Settings backups include gym coordinates.
 
