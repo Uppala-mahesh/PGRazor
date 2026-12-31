@@ -47,7 +47,11 @@ final class SettingsPanel {
     private final java.util.List<AlertDialog> itemDialogs = new java.util.ArrayList<>();
     private final LinearLayout panel, content, body, home, results;
     private final ScrollView bodyScroll;
-    private TextView coords, speedReadout, homeStatus;
+    private TextView coords, speedReadout, homeStatus, readiness;
+    private int accountsPage;
+    private String lastWait="";
+    private long waitingSince;
+    private static final long READINESS_GRACE_MS=8000;
     private View closeIcon, themeIcon, backIcon;
     private TextView title, versionLabel, discord;
     private SettingsUi.Dot homeDot;
@@ -521,6 +525,11 @@ final class SettingsPanel {
         card.addView(top);
         coords=text(String.format(Locale.US,"%.6f, %.6f",Control.engine.latitude,Control.engine.longitude),(int)Theme.TYPE_META,ink());coords.setTypeface(Theme.mono());coords.setLineSpacing(0,1.15f);coords.setMaxLines(2);coords.setEllipsize(android.text.TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams coordsParams=new LinearLayout.LayoutParams(-1,-2);coordsParams.topMargin=dp(8);card.addView(coords,coordsParams);
+        readiness=text("",13,accent());readiness.setTypeface(Theme.medium());
+        readiness.setVisibility(View.GONE);readiness.setMinHeight(dp(48));
+        readiness.setGravity(Gravity.CENTER_VERTICAL);readiness.setFocusable(true);
+        readiness.setOnClickListener(v->jumpTo(accountsPage,state));
+        card.addView(readiness,new LinearLayout.LayoutParams(-1,-2));
         activeTasks=text("",13,accent());activeTasks.setTypeface(Theme.medium());
         activeTasks.setVisibility(View.GONE);activeTasks.setMinHeight(dp(48));
         activeTasks.setPadding(dp(12),dp(6),dp(12),dp(6));activeTasks.setGravity(Gravity.CENTER_VERTICAL);
@@ -1252,6 +1261,7 @@ final class SettingsPanel {
     }
 
     private void buildAccountsPage() {
+        accountsPage=pages.size();
         LinearLayout page = page(MenuIcon.ACCOUNTS, "Accounts & Backup");
         LinearLayout data = group(page, "Account & data");
         launch(data, "Accounts", () -> AccountsDialog.show(activity));
@@ -1708,6 +1718,11 @@ final class SettingsPanel {
         set(homeStatus,!Control.desiredEnabled()?"Device location":movement);
         if(homeDot!=null)homeDot.setColor(telemetryColor());
         String waiting=Control.automationWait();
+        long now=android.os.SystemClock.elapsedRealtime();
+        if(!waiting.equals(lastWait)){lastWait=waiting;waitingSince=now;}
+        boolean blocked=!waiting.isEmpty()&&!Control.preview()&&now-waitingSince>=READINESS_GRACE_MS;
+        readiness.setVisibility(blocked?View.VISIBLE:View.GONE);
+        if(blocked)set(readiness,waiting+"  ·  View diagnostics");
         set(state,Control.connection + "\n" + (waiting.isEmpty()?"Location, account and inventory ready":waiting) + "\n" + movement + "  ·  coordinate reads " + Control.latitudeReads + "/" + Control.longitudeReads);
         set(steeringStatus,Control.cameraSteeringConfigured() ? Control.cameraSteeringStatus() : "Joystick follows the camera");
     }
