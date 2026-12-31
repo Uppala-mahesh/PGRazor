@@ -54,6 +54,9 @@
 - Skip cutscenes can bring stalled reward screens back for manual dismissal.
 - PTC sign-in submits once per dialog and pauses on recognized errors.
 - Background training shows awarded Stardust and items.
+- **EZ Button Dailies** and the **Buddy Emotion Engine** now display awarded Stardust and items when a background training battle grants the daily reward.
+- **EZ Button Dailies** buddy cycling now reports unconfirmed heart categories separately instead of counting them as done, and **Settings backups** save and restore the new background battle options.
+- **Auto-catch research encounters** keeps the catch screen closed while catching research rewards in the background.
 
 ## v0.3.33
 
