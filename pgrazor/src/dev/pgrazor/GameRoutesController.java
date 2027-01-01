@@ -232,6 +232,7 @@ final class GameRoutesController {
             JSONObject o = new JSONObject();
             try {
                 o.put("running", running);
+                if (cells != null) o.put("dailyRoutes", cells.rewardedToday());
                   o.put("lastReward", lastReward);
                 o.put("status", status);
                 o.put("phase", phase.name());
@@ -441,18 +442,33 @@ final class GameRoutesController {
     }
 
     /** Begin automation; refuses if support is not ready or a game Route is already active. */
-    void start(int max) {
+    void start(int max) { start(max, null); }
+
+    interface CellPlan {
+        String stopReason();
+        int rewardedToday();
+        boolean visitedToday(String id);
+        void rewarded(String id);
+    }
+    private CellPlan cells;
+
+    void start(int max, CellPlan plan) {
         synchronized (lock) {
             if (running) return;
             if (!ready) { status = "Route support is not ready yet."; return; }
             if(!fresh(currentAt)||!fresh(listAt)) { status="Waiting for a fresh Route list."; return; }
             if(engine.walking) { status="Stop the current walk first."; return; }
             if(engine.speedKmh<=0) { status="Choose a walking speed first."; return; }
+            if (plan != null) {
+                String reason = plan.stopReason();
+                if (!reason.isEmpty()) { status = reason; return; }
+            }
             if (hasCurrent && !current.acquiredReward) {
                 // Explicit Start can recover a completed walk that still needs its end/reward.
                 if(current.started && current.completedWalk && !current.paused && !current.isCompleting) {
                     for(RouteInfo r:routes) if(r.id.equals(current.id)) {
                         maxCompletions=max<=0?DEFAULT_MAX_COMPLETIONS:Math.min(max,MAX_COMPLETIONS_CAP);
+                        cells = plan;
                         pending.clear();completions=0;visited.clear();running=true;selectedId=r.id;selectedReversed=current.reversed;
                         resetMateoState();
                         selectedPoints=current.reversed?reversed(r.points):copy(r.points);
@@ -463,6 +479,7 @@ final class GameRoutesController {
                 status = "A game Route is already active. Finish or cancel it first."; return;
             }
             maxCompletions = max <= 0 ? DEFAULT_MAX_COMPLETIONS : Math.min(max, MAX_COMPLETIONS_CAP);
+            cells = plan;
             pending.clear(); completions = 0; visited.clear(); running = true; selectedId = null; selectedPoints = null;
             status = "Selecting a route…";
             selectNext();
@@ -521,6 +538,10 @@ final class GameRoutesController {
     // --- phases -------------------------------------------------------------
 
     private void selectNext() {
+        if (cells != null) {
+            String reason = cells.stopReason();
+            if (!reason.isEmpty()) { finish(reason); return; }
+        }
         if (incense == null && completions >= maxCompletions) { finish("Done: " + completions + " route(s) completed."); return; }
         if (!fresh(listAt)) {
             ownedToken = engine.routeGeneration();
@@ -533,7 +554,7 @@ final class GameRoutesController {
         long now = wallClock.getAsLong();
         RouteInfo best = null; boolean bestReversed = false, tooFar = false; double bestDistance = Double.MAX_VALUE, bestWalk = 0, nearest = Double.MAX_VALUE;
         for (RouteInfo r : routes) {
-            if (visited.contains(r.id)) continue;
+            if (visited.contains(r.id) || (cells != null && cells.visitedToday(r.id))) continue;
             if (r.cooldownFinishMs > now) continue; // still cooling down
             double routeLength=Math.max(0,r.distanceMeters);
             double walk = distance(r.points[0]);
@@ -563,6 +584,10 @@ final class GameRoutesController {
             case WALKING: return;
             case LOST: halt("Stopped before reaching the route start."); return;
             case ARRIVED:
+                if (cells != null) {
+                    String reason = cells.stopReason();
+                    if (!reason.isEmpty()) { finish(reason); return; }
+                }
                 queue("start", selectedId, selectedReversed);
                 requestDeadline = monotonic.getAsLong() + REQUEST_TIMEOUT_MS;
                 status = "Requesting the game to start the route…";
@@ -670,6 +695,7 @@ final class GameRoutesController {
         pending.clear();
         outstandingSeq=-1;
         completions++; visited.add(selectedId);
+        if (cells != null) cells.rewarded(selectedId);
         RouteInfo rewardedRoute = routeById(selectedId);
         lastReward = rewardedRoute == null ? "Route" : label(rewardedRoute);
         pendingReward = "Route rewards received: " + lastReward;
@@ -776,6 +802,7 @@ final class GameRoutesController {
     }
 
     private void halt(String message) {
+        cells = null;
         recoveryUntil=0;
         if (incense != null) {
             incense.result = message;

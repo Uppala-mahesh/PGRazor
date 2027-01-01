@@ -3,6 +3,7 @@ package dev.pgrazor;
 import android.content.Context;
 import android.content.SharedPreferences;
 import java.util.TimeZone;
+import java.util.HashSet;
 
 /**
  * Per-account storage for {@link DailyCells}, in its own preferences file outside the settings backup.
@@ -44,16 +45,49 @@ public final class DailyCellsStore {
     }
 
     /** Records one player-confirmed Zygarde Cell for today and saves it right away. */
-    static void confirmCell() {
+    static boolean confirmCell() {
         long now = System.currentTimeMillis();
         synchronized (LOCK) {
             follow(now);
+            if (store == null || cells.goalMet(now, TimeZone.getDefault())) return false;
             cells.record(now, TimeZone.getDefault());
-            if (store != null) {
-                store.edit().putString(account, cells.save()).apply();
-                dirty = false;
-            }
+            store.edit().putString(account, cells.save()).apply();
+            dirty = false;
+            return true;
         }
+    }
+
+    static boolean goalMet() {
+        synchronized (LOCK) {
+            long now = System.currentTimeMillis();
+            follow(now);
+            return cells.goalMet(now, TimeZone.getDefault());
+        }
+    }
+
+    static GameRoutesController.CellPlan plan(Context context, int limit) {
+        prepare(context);
+        String owner = key();
+        String day = DailyCells.dayKey(System.currentTimeMillis(), TimeZone.getDefault());
+        SharedPreferences prefs = AccountProfiles.preferences(context, "pgrazor-cell-routes");
+        HashSet<String> done = new HashSet<>();
+        if (day.equals(prefs.getString("day", ""))) done.addAll(prefs.getStringSet("done", new HashSet<>()));
+        return new GameRoutesController.CellPlan() {
+            private boolean valid() {
+                return owner.equals(key()) && day.equals(DailyCells.dayKey(System.currentTimeMillis(), TimeZone.getDefault()));
+            }
+            public String stopReason() {
+                if (!valid()) return "Day or profile changed. Start a new Cell run.";
+                if ("unknown".equals(owner)) return "Wait for a verified profile.";
+                return done.size() >= limit ? "Daily Route limit reached · " + done.size() + " rewarded today" : "";
+            }
+            public int rewardedToday() { return done.size(); }
+            public boolean visitedToday(String id) { return done.contains(id); }
+            public void rewarded(String id) {
+                if (valid() && done.add(id))
+                    prefs.edit().putString("day", day).putStringSet("done", new HashSet<>(done)).apply();
+            }
+        };
     }
 
     /** Today's confirmed count against the daily goal, for the signed-in account. */

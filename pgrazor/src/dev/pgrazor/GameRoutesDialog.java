@@ -7,6 +7,7 @@ import android.text.InputFilter;
 import android.text.InputType;
 import android.view.Gravity;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -56,6 +57,12 @@ public final class GameRoutesDialog {
         countRow.addView(countField, new LinearLayout.LayoutParams(Theme.dp(ctx, 72), -2));
         layout.addView(countRow);
 
+        CheckBox cellRun = new CheckBox(ctx);
+        cellRun.setText("Daily distinct Routes · Zygarde");
+        layout.addView(cellRun);
+        layout.addView(label(ctx, "Automatically walk distinct Routes up to the daily limit above. Only confirmed Route rewards count. "
+            + "The game still requires tapping Cells. No Cell confirmation is needed here.", 13));
+
         TextView status = label(ctx, "Waiting for Route support…", 13);
         status.setPadding(0, Theme.dp(ctx, 10), 0, 0);
         layout.addView(status);
@@ -73,43 +80,53 @@ public final class GameRoutesDialog {
         cellButton.setText("I collected a Zygarde Cell");
         cellButton.setTextSize(13);
         layout.addView(cellButton);
+        cellRun.setOnCheckedChangeListener((v, daily) -> {
+            cells.setVisibility(daily ? android.view.View.GONE : android.view.View.VISIBLE);
+            cellButton.setVisibility(daily ? android.view.View.GONE : android.view.View.VISIBLE);
+        });
 
         AlertDialog dialog = Theme.builder(ctx)
             .setTitle("Walk Routes")
-            .setView(layout)
+            .setView(Theme.scrollable(layout))
             .setNegativeButton("Close", null)
             .setNeutralButton("Stop", null)
             .setPositiveButton("Start walking routes", null)
             .create();
 
-        Controller controller = new Controller(activity, dialog, countField, status, nearby, history, cells, cellButton);
+        Controller controller = new Controller(activity, dialog, countField, status, nearby, history, cells, cellButton, cellRun);
         DialogLifecycle.bindRetained(activity, dialog, controller::pause, controller::resume);
         dialog.setOnShowListener(d -> { Theme.applyPanelMinimumWidth(dialog); Theme.style(layout); Theme.chrome(dialog); controller.attach(); });
         dialog.show();
         return dialog;
     }
 
+    static void confirm(Activity activity, Button button) {
+        button.setEnabled(false);
+        boolean saved = DailyCellsStore.confirmCell();
+        Toast.makeText(activity, saved ? DailyCellsStore.todayLine() : "Daily goal reached or history unavailable.", Toast.LENGTH_SHORT).show();
+    }
+
     private static final class Controller {
         private final Activity activity; private final AlertDialog dialog;
         private final EditText countField; private final TextView status, nearby, history, cells;
         private final Button cellButton;
+        private final CheckBox cellRun;
         private final Handler main = new Handler(Looper.getMainLooper());
         private final Runnable poll = this::poll;
         private boolean paused;
 
         Controller(Activity a, AlertDialog d, EditText countField, TextView status, TextView nearby, TextView history,
-                   TextView cells, Button cellButton) {
+                   TextView cells, Button cellButton, CheckBox cellRun) {
             this.activity = a; this.dialog = d; this.countField = countField; this.status = status; this.nearby = nearby; this.history = history;
-            this.cells = cells; this.cellButton = cellButton;
+            this.cells = cells; this.cellButton = cellButton; this.cellRun = cellRun;
         }
 
         void attach() {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> start());
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> stop());
             cellButton.setOnClickListener(v -> {
-                DailyCellsStore.confirmCell();
-                Toast.makeText(activity, "Zygarde Cell recorded for today.", Toast.LENGTH_SHORT).show();
-                poll();
+                confirm(activity, cellButton);
+                cells.setText(DailyCellsStore.todayLine());
             });
             poll();
         }
@@ -139,6 +156,7 @@ public final class GameRoutesDialog {
             nearby.setText(describeNearby(Control.gameRoutesSnapshot()));
             history.setText(describeHistory());
             cells.setText(DailyCellsStore.todayLine());
+            cellButton.setEnabled(!DailyCellsStore.goalMet());
             Button start = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
             if (start != null) start.setEnabled(ready && !running);
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setEnabled(running);
@@ -152,7 +170,7 @@ public final class GameRoutesDialog {
             try { count = Integer.parseInt(countField.getText().toString().trim()); }
             catch (NumberFormatException e) { countField.setError("Enter 1–" + MAX_COMPLETIONS); return; }
             if (count < 1 || count > MAX_COMPLETIONS) { countField.setError("Enter 1–" + MAX_COMPLETIONS); return; }
-            try { Control.startGameRoutes(count); }
+            try { Control.startGameRoutes(count, cellRun.isChecked() ? DailyCellsStore.plan(activity, count) : null); }
             catch(IllegalArgumentException e){Toast.makeText(activity,e.getMessage(),Toast.LENGTH_SHORT).show();}
             // Dismiss only once a run truly began; otherwise keep the dialog so validation/errors stay visible.
             if (Control.gameRoutesRunning()) { dialog.dismiss(); }

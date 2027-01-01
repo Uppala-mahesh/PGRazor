@@ -137,9 +137,10 @@ public final class Control {
         }
     }
     public static void gameRoutesAction(String value) { gameRoutes.acceptAction(value); }
-    public static void startGameRoutes(int count) {
+    public static void startGameRoutes(int count) { startGameRoutes(count,null); }
+    static void startGameRoutes(int count,GameRoutesController.CellPlan plan) {
         if(!hostLive()||!canEnable())throw new IllegalArgumentException("Location adapter is not ready");
-        gameRoutes.start(count); saveState();
+        gameRoutes.start(count,plan); saveState();
         if(gameRoutes.running()){gameRoutesRunStartedAt=System.currentTimeMillis();gameRoutesWasRunning=true;}
     }
     public static void stopGameRoutes() { gameRoutes.stop("Stopped"); saveState(); }

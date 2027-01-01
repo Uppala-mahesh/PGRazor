@@ -34,6 +34,7 @@ public final class GameRoutesTest {
 
     public static void main(String[] args) throws Exception {
         happyPathReversedAndNoDuplicate();
+        dailyCellRoutes();
         malformedSnapshotKept();
         cooldownBlocksSelection();
         farRoutesNotPicked();
@@ -46,6 +47,41 @@ public final class GameRoutesTest {
         mateoEarlyEligibilityWaitsForEndpointAndMultiRouteReset();
         mateoFailureAndInterruptConditions();
         System.out.println("PASS: game-routes lifecycle, reversal, cooldown, malformed, takeover, host, active, timeout, mateo");
+    }
+
+    private static void dailyCellRoutes() throws Exception {
+        class Plan implements GameRoutesController.CellPlan {
+            boolean goal;
+            java.util.Set<String> done = new java.util.HashSet<>();
+            public String stopReason() { return goal ? "Daily goal" : ""; }
+            public int rewardedToday() { return done.size(); }
+            public boolean visitedToday(String id) { return done.contains(id); }
+            public void rewarded(String id) { check(done.add(id), "No duplicate Route credit"); }
+        }
+        Plan plan = new Plan();
+        MotionEngine engine = new MotionEngine();
+        engine.position(0, 0); engine.speed(30);
+        GameRoutesController c = new GameRoutesController(engine, () -> 0L, () -> 0L);
+        c.setReady(true); c.acceptSnapshot(snap(null));
+        c.start(5, plan);
+        check(new JSONObject(c.details()).optInt("dailyRoutes", -1) == 0, "Details flag for daily run");
+        c.tick(true); lastCommand(c);
+        c.acceptSnapshot(snap(STARTED)); c.tick(true);
+        plan.goal = true;
+        stepUntilIdle(engine);
+        c.acceptSnapshot(snap(ELIGIBLE)); c.tick(true);
+        check("complete".equals(lastCommand(c).optString("action")), "Finish active Route after goal");
+        check(plan.done.isEmpty(), "Never infer a reward from endpoint arrival");
+        c.acceptSnapshot(snap(REWARD)); c.tick(true);
+        check(plan.done.contains("A") && !c.running() && c.status().equals("Daily goal"), "Stop after confirmed reward");
+        c.acceptSnapshot(snap(null)); c.start(5, plan);
+        check(!c.running(), "Goal blocks new daily walk");
+        plan.goal = false;
+        engine.position(0, 0);
+        c.start(5, plan);
+        check("B".equals(new JSONObject(c.details()).optString("id")), "Skip completed Route in either direction on restart");
+        c.stop("Stop"); engine.position(0, 0); c.start(1);
+        check("A".equals(new JSONObject(c.details()).optString("id")), "Ordinary run independent of daily list");
     }
 
     /** Full lifecycle with a reversed selection, one bounded completion and no double counting. */
