@@ -39,7 +39,9 @@ final class SessionStatsCard {
     private final Activity activity;
     private final Context context;
     private final LinearLayout root, body;
-    private final TextView title, summary;
+    private final TextView title, summary, resources;
+    private final SessionResources resourceReads = new SessionResources();
+    private String shownProfile;
     private final View chevron;
     private final FrameLayout pager;
     private final Page[] pages = new Page[PAGES];
@@ -123,6 +125,10 @@ final class SessionStatsCard {
             pages[i].view.setVisibility(i == page ? View.VISIBLE : View.INVISIBLE);
         }
         body.addView(pager);
+        resources = text("", (int)Theme.TYPE_META, Theme.muted());
+        resources.setPadding(0, dp(12), 0, 0);
+        resources.setLineSpacing(dp(3), 1f);
+        body.addView(resources);
         LinearLayout tabRow = new LinearLayout(context);
         for (int i = 0; i < PAGES; i++) {
             final int target = i;
@@ -224,19 +230,56 @@ final class SessionStatsCard {
     /** Use the session clock so periodic refreshes never accumulate timer drift. */
     void refresh(boolean now) {
         long seconds = SessionStats.sessionSeconds();
-        if (!now && seconds == refreshedSecond) return;
+        String owner = AccountProfiles.currentId();
+        if (!now && seconds == refreshedSecond && java.util.Objects.equals(owner, shownProfile)) return;
+        shownProfile = owner;
         refreshedSecond = seconds;
         String clock = String.format(Locale.US, "%d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60);
         SessionStatsHistory.Change selected = page == 0 ? SessionStats.session() : SessionStats.change(WINDOWS[page]);
         String period = page == 0 && !expanded ? clock : TITLES[page].toLowerCase(Locale.US);
-        summary.setText(selected == null ? "Collecting… · " + period :
+        double balance = page == 0 ? SessionStats.liveBalance(android.os.SystemClock.elapsedRealtime()) : Double.NaN;
+        boolean dustKnown = page != 0 || Double.isFinite(balance);
+        summary.setText(selected == null ? "Collecting… · " + period : !dustKnown
+                ? String.format(Locale.US, "+%,d XP · %s", (long) selected.get(SessionStatsHistory.XP), period) :
                 String.format(Locale.US, "+%,d XP · +%,d dust · %s", (long) selected.get(SessionStatsHistory.XP),
                         (long) selected.get(SessionStatsHistory.DUST), period));
         if (expanded || now) {
             fill(pages[page], selected, WINDOWS[page]);
-            if (page == 0) pages[0].note.setText(clock);
+            resources.setVisibility(page == 0 ? View.VISIBLE : View.GONE);
+            if (page == 0) {
+                pages[0].note.setText(clock);
+                if (expanded) {
+                    updateResources(owner, selected, balance);
+                    if (selected != null && !dustKnown)
+                        pages[0].values[1].setText("–");
+                }
+            }
         }
     }
+    private void updateResources(String owner, SessionStatsHistory.Change session, double balance) {
+        long elapsed = android.os.SystemClock.elapsedRealtime();
+        long wall = System.currentTimeMillis();
+        Hunt.Inventory bag = PokemonDumpSettings.inventory();
+        boolean current = bag != null && !PokemonDumpSettings.snapshotStale() && SessionResources.fresh(wall, bag.captured);
+        boolean visible = root.isShown() && root.getGlobalVisibleRect(new android.graphics.Rect());
+        boolean ready = visible && !current && Control.automationReady() && AutomationPanel.runningCount() == 0 && !MultiAccount.running()
+            && !BatchEvolutionSettings.enabled() && !Control.catchScreenVisible();
+        if (resourceReads.request(owner, elapsed, visible, ready, current) && owner.equals(AccountProfiles.currentId()))
+            PokemonDumpSettings.ensureScan(activity);
+        String storage;
+        if (current) {
+            storage = String.format(Locale.US, "%,d Pokémon · %,d species · %,d perfect IV", bag.total, bag.size(), bag.perfect);
+        } else {
+            storage = PokemonDumpSettings.scanStatus();
+            if (storage.isEmpty()) storage = "Waiting for fresh Pokémon storage";
+        }
+        String pace = SessionResources.pace(session);
+        String info = SessionResources.balance(balance, session)
+            + (pace.isEmpty() ? "" : "\n" + pace) + "\n" + storage;
+        if (owner == null || owner.isEmpty() || !owner.equals(AccountProfiles.currentId())) info = "Waiting for current profile";
+        if (!info.contentEquals(resources.getText())) resources.setText(info);
+    }
+
     private void fill(Page p, SessionStatsHistory.Change c, long window) {
         if (c == null) {
             for (TextView v : p.values) v.setText("–");
@@ -272,6 +315,7 @@ final class SessionStatsCard {
     void applyTheme() {
         root.setBackground(SettingsUi.cardBackground(context));
         Theme.selected(reset, false);
+        resources.setTextColor(Theme.muted());
         title.setTextColor(Theme.ink()); summary.setTextColor(Theme.muted()); chevron.invalidate();
         for (Page p : pages) {
             p.heading.setTextColor(Theme.accent()); p.note.setTextColor(Theme.faint());

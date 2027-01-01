@@ -17,6 +17,7 @@ public final class SessionStatsHistoryTest {
         h.record(now, v(1000, 20, 30, 5, 40, 1, 200));
         h.record(now + minute, v(1250, 21, 32, 6, 41, 2, 400));
         h.record(now + 2 * minute, v(1500, 22, 33, 6, 41, 2, 100));
+        check(SessionResources.balance(100, h.session()).equals("100 Stardust · 300 spent · -100 net"), "balance and net spend");
         near(500, h.session().get(SessionStatsHistory.XP), "current run XP");
         near(200, h.session().get(SessionStatsHistory.DUST), "spent dust does not reduce earnings");
         String saved = h.save();
@@ -58,6 +59,17 @@ public final class SessionStatsHistoryTest {
         SessionStatsHistory.Change measured=run.during(T0+2*MIN,T0+8*MIN);
         check(measured.coveredMs==MIN&&measured.get(SessionStatsHistory.XP)==50,"only measured interval");
         sessionReset(T0);
+        SessionResources reads = new SessionResources();
+        check(!reads.request("A", 0, false, true, false), "hidden panel idle");
+        check(!reads.request("A", 0, true, false, false), "busy automation keeps reader");
+        check(reads.request("A", 0, true, true, false), "visible storage scan");
+        check(!reads.request("A", MIN, true, true, false), "retry throttled");
+        check(reads.request("B", MIN, true, true, false), "profile change ignores old throttle");
+        check(!reads.request("B", 3*MIN, true, true, true), "reuse current snapshot");
+        check(reads.request("B", 3*MIN, true, true, false), "expired scan refresh");
+        check(!SessionResources.fresh(T0, -1) && !SessionResources.fresh(T0, T0+1), "unknown and future readings");
+        check(SessionResources.pace(measured).isEmpty(), "short intervals do not project rates");
+        check(SessionResources.balance(Double.NaN, measured).contains("Waiting"), "no fake zero balance");
         SessionStatsHistory h = new SessionStatsHistory();
         check(h.change(SessionStatsHistory.HOUR_MS) == null, "no reading yet");
         check(!h.record(T0, v(0, 0, 0, 0, 0, 0)), "an empty proto is not a reading");
@@ -69,6 +81,7 @@ public final class SessionStatsHistoryTest {
         for (int m = 0; m <= 180; m++)
             check(h.record(T0 + m * MIN, v(1_000_000 + 100.0 * m, 5000 + m, 8000 + 2 * m, 3000 + m / 10, 1234.5 + 0.01 * m, 700, 50_000 + 100.0 * m)), "record " + m);
         SessionStatsHistory.Change hour = h.change(SessionStatsHistory.HOUR_MS);
+        check(SessionResources.pace(hour).equals("60 catches/h · 6,000 XP/h"), "measured rates");
         near(6000, hour.get(SessionStatsHistory.XP), "hour XP");
         near(60, hour.get(SessionStatsHistory.CAUGHT), "hour caught");
         near(120, hour.get(SessionStatsHistory.SEEN), "hour seen");

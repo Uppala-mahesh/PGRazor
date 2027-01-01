@@ -101,8 +101,17 @@ public final class SessionStats {
     static SessionStatsHistory.Change session() {
         synchronized (LOCK) { follow(System.currentTimeMillis()); return history.session(); }
     }
+    static double liveBalance(long elapsed) {
+        synchronized (LOCK) {
+            follow(System.currentTimeMillis());
+            return SessionResources.fresh(elapsed, dustReadAt) ? history.latest(SessionStatsHistory.BALANCE) : Double.NaN;
+        }
+    }
     static long sessionSeconds() {
-        synchronized (LOCK) { return Math.max(0, SystemClock.elapsedRealtime() - sessionStarted) / 1000; }
+        synchronized (LOCK) {
+            follow(System.currentTimeMillis());
+            return Math.max(0, SystemClock.elapsedRealtime() - sessionStarted) / 1000;
+        }
     }
     static void resetSession() {
         synchronized (LOCK) {
