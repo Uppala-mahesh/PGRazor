@@ -46,7 +46,8 @@ final class SmartHunt {
     private static final java.util.BitSet completed=new java.util.BitSet();
     private static int collectionSize;
     static synchronized boolean collecting(){return running&&collectionSize>0;}
-    private static long walkToken,arrived;
+    private static long walkToken,arrived,progressAt;
+    private static double closest;
     private static double originLat,originLon;
     static Travel travel(){return running&&automatic?travel:Travel.LOCAL;}
     private static final int LIMIT=HuntRun.MAX_CHECKS;
@@ -190,7 +191,14 @@ final class SmartHunt {
             if(walkToken==0||Control.engine.activeRouteToken()!=walkToken){
                 cancelLeg();travel=Travel.LOCAL;report("Movement changed · local only");return true;
             }
-            if(duration(left)>=remaining||Cooldown.remainingAt(destination.lat,destination.lon)>=remaining){cancelLeg();report("Cannot reach before expiry");return true;}
+            long budget=Math.min(remaining,goal.remaining(now))-MAP_LOAD_MS;
+            if(duration(left)>=budget||Cooldown.remainingAt(destination.lat,destination.lon)>=budget){
+                cancelLeg();report("Not enough time to reach target");return true;
+            }
+            if(left<closest){closest=left;progressAt=now;}
+            else if(now-progressAt>=ARRIVAL_MS){
+                run.empty(pin(destination),now);cancelLeg();report("Walk stalled · searching for another target");return true;
+            }
             report("Walking to "+name+" · "+Math.round(left)+" m");return true;
         }
         if(arrived==0)arrived=now;
@@ -212,7 +220,9 @@ final class SmartHunt {
         double lat=Control.currentLatitude(),lon=Control.currentLongitude(),best=Double.POSITIVE_INFINITY;
         NearbyItem pick=null;
         long wait=Long.MAX_VALUE,clock=SystemClock.elapsedRealtime();
-        int fewest=Integer.MAX_VALUE,priority=-1;
+        int fewest=Integer.MAX_VALUE;
+        double priority=-1;
+        long earliest=Long.MAX_VALUE;
         for(NearbyItem item:view.items){
             boolean stop=stops&&item.fort!=null&&item.fort.type==NearbyItem.Fort.Type.STOP&&item.fort.kecleonActive(now);
             if(!stop){
@@ -224,17 +234,22 @@ final class SmartHunt {
             double meters=NearbyData.distanceMeters(lat,lon,item.lat,item.lon);
             if((!stop&&meters<=Hunt.RANGE)||!Double.isFinite(meters)
                 ||NearbyData.distanceMeters(originLat,originLon,item.lat,item.lon)>NearbyController.RADIUS_KM*1000)continue;
-            long budget=(stop?item.fort.kecleonUntil:item.endsAt(now))-now-MAP_LOAD_MS;
+            long expiry=stop?item.fort.kecleonUntil:item.endsAt(now);
+            long budget=Math.min(expiry-now,goal.remaining(clock))-MAP_LOAD_MS;
             if(budget<=0||tried.contains(encounter(item)))continue;
             int attempts=run.attempts(pin(item),clock);
-            int rank=stop?0:goal.priority(item.dexId());
-            if(attempts<0||attempts>fewest||attempts==fewest&&(rank<priority||rank==priority&&meters>=best))continue;
+            if(attempts<0||attempts>fewest)continue;
             long eta=meters>Hunt.RANGE&&walk(meters)?duration(meters):0;
             if(eta>=budget)continue;
             long cooldown=Cooldown.remainingAt(item.lat,item.lon);
             if(cooldown>=budget)continue;
             if(cooldown>eta){wait=Math.min(wait,cooldown-eta);continue;}
-            fewest=attempts;priority=rank;best=meters;pick=item;
+            double rank=stop?0:goal.priority(item.dexId())/(double)(MAP_LOAD_MS+eta);
+            if(attempts==fewest){
+                if(rank<priority)continue;
+                if(rank==priority&&(meters>best||meters==best&&expiry>=earliest))continue;
+            }
+            fewest=attempts;priority=rank;best=meters;earliest=expiry;pick=item;
         }
         if(pick==null){
             pending=null;
@@ -258,6 +273,7 @@ final class SmartHunt {
             synchronized(Control.engine){
                 Control.engine.walkRoute(new double[][]{{pick.lat,pick.lon}});
                 movement=walkToken=Control.engine.activeRouteToken();
+                closest=best;progressAt=clock;
             }
             report("Walking to "+name+" · "+Math.round(best)+" m");
         }else{

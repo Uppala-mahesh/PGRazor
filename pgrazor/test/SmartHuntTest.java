@@ -165,6 +165,33 @@ public final class SmartHuntTest {
         depart();check(Control.currentLatitude()==1.004,"prefer a fresh reachable target over an empty pin");
         SmartHunt.stop();
     }
+    static void farming(){
+        runTravel(SmartHunt.Travel.WALK);
+        SmartHunt.start(Control.nearbyHunt,true,SmartHunt.Travel.WALK,0,0,0,new HuntGoal(SystemClock.now,0,1,0,0,0));
+        depart();check(!Control.engine.walking,"do not depart if run ends before arrival");
+        runTravel(SmartHunt.Travel.WALK);depart();
+        SystemClock.now+=16000;Control.engine.step(.25);snapshot("");tick();
+        check(Control.engine.walking,"a progressing walk survives the stall window");
+        SystemClock.now+=16000;snapshot("");tick();
+        check(!Control.engine.walking&&SmartHunt.status().contains("stalled"),"release stalled walk");
+        snapshot("");feed(1.002,300000);depart();
+        check(!Control.engine.walking,"stalled pin backs off");
+        snapshot("");feed(1.003,300000,"89");depart();
+        check(Control.engine.walking&&Control.engine.targetLatitude==1.003,"automatic recovery chooses a new pin "+SmartHunt.status());
+        SmartHunt.stop();
+        runTravel(SmartHunt.Travel.WALK);
+        SessionStats.earned=400;
+        SmartHunt.start(Control.nearbyHunt,true,SmartHunt.Travel.WALK,0,0,0,new HuntGoal(SystemClock.now,0,0,100,0,0));
+        long expiry=System.currentTimeMillis()+1200000;
+        NearbyData.ProviderRecord far=new NearbyData.ProviderRecord("Test","far","88",415,null,null,1.011,2,
+            NearbyData.Accuracy.EXACT,expiry,SystemClock.now,null);
+        NearbyData.ProviderRecord close=new NearbyData.ProviderRecord("Test","close","89",2,null,null,1.001,2,
+            NearbyData.Accuracy.EXACT,expiry,SystemClock.now,null);
+        check(Control.nearby.acceptProvider(new NearbyData.ProviderSnapshot("Test",Control.nearby.session(),
+            SystemClock.now,1,2,2,null,java.util.Arrays.asList(far,close))),"dust candidates accepted");
+        depart();check(Control.engine.walking&&Control.engine.targetLatitude==1.001,"prefer more bonus dust per travel time");
+        SmartHunt.stop();SessionStats.earned=Double.NaN;
+    }
     static void delayedStorage(String local)throws Exception{
         Control.engine.position(1,2);Control.nearby.clearProvider();
         start(Hunt.SHINY|Hunt.PERFECT|Hunt.SKIP_SHUNDO,true);
@@ -300,7 +327,7 @@ public final class SmartHuntTest {
         SmartHunt.publish(event(req,"shiny"));Control.ready=false;tick();Control.ready=true;
         snapshot(local.replace("88","89"));tick();
         check(!SmartHunt.automatic()&&SmartHunt.config()==null,"readiness loss during throw must not authorize another catch");
-        travel();kecleon();limits(local);retries();priority();presets();delayedStorage(local);goals(local);traits(local);
+        travel();kecleon();limits(local);retries();priority();farming();presets();delayedStorage(local);goals(local);traits(local);
         System.out.println("PASS Smart Hunt encounter selection, validation, confirmed catches, stop and recovery");
     }
 }
@@ -333,7 +360,7 @@ class NearbyFeeds {
     boolean kecleonReady(){return true;}
     static NearbyFeeds get(Object a){return new NearbyFeeds();}
     NearbyController.View huntView(boolean reports){Control.nearby.touch();return Control.nearby.view(Control.currentLatitude(),Control.currentLongitude());}
-    boolean huntSpecies(int dex){return dex==25;}
+    boolean huntSpecies(int dex){return dex==25||dex==2||dex==415;}
     String speciesName(int dex){return "Pikachu";}
     void notifyMatches(NearbyController.View v,List<NearbyItem> items){}
 }

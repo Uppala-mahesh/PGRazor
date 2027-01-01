@@ -55,7 +55,8 @@ final class HuntGoal {
         return (form==0||actualForm!=null&&actualForm==form)&&(costume==0||actualCostume!=null&&actualCostume==costume);
     }
     boolean contains(double meters){return Double.isFinite(meters)&&meters>=0&&meters<=(radius==0?MAX_RADIUS:radius);}
-    boolean expired(long now){return minutes>0&&now-started>=minutes*60000L;}
+    long remaining(long now){return minutes==0?Long.MAX_VALUE:Math.max(0,minutes*60000L-(now-started));}
+    boolean expired(long now){return remaining(now)==0;}
     boolean reached(){return medalReached()||dust>0&&gained>=dust;}
     boolean observe(long now,long at,double earned){
         if(dust==0)return true;
