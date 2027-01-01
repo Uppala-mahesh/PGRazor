@@ -177,6 +177,51 @@ final class CollectionData {
         for (Species s : speciesList) if (!s.hasShundo) out.add(s.dex);
         return out;
     }
+    int showcaseSpecies(String search) {
+        String q = search.trim();
+        if (q.isEmpty() || q.startsWith("#")) return 0;
+        int match = 0;
+        for (Map.Entry<Integer, String> row : names.entrySet()) {
+            int dex = row.getKey();
+            if (!q.equals(String.valueOf(dex)) && !q.equalsIgnoreCase(row.getValue())) continue;
+            if (match != 0 && match != dex) return 0;
+            match = dex;
+        }
+        return match;
+    }
+
+    enum Candidate { PRESENT, UNKNOWN, ABSENT }
+
+    private static Candidate showcaseCandidate(PokemonDump.Entry e, boolean large) {
+        if (bool(e, D_CONTEST) || bool(e, D_DEPLOYED)) return Candidate.ABSENT;
+        String size = text(e, D_SIZE);
+        if (size.isEmpty() || size.equalsIgnoreCase("UNSET")) return Candidate.UNKNOWN;
+        if (!(large ? isXXL(e) : isXXS(e))) return Candidate.ABSENT;
+        if (e.details.length <= D_CONTEST || !Boolean.FALSE.equals(e.details[D_CONTEST])
+                || !Boolean.FALSE.equals(e.details[D_DEPLOYED])) return Candidate.UNKNOWN;
+        return Candidate.PRESENT;
+    }
+
+    Candidate showcaseCandidate(int dex, boolean large) {
+        Species group = byDex.get(dex);
+        Candidate result = Candidate.ABSENT;
+        if (group != null) for (int index : group.indices) {
+            Candidate state = showcaseCandidate(entries.get(index), large);
+            if (state == Candidate.PRESENT) return state;
+            if (state == Candidate.UNKNOWN) result = state;
+        }
+        return result;
+    }
+
+    List<Integer> showcaseIndices(boolean large) {
+        List<Integer> out = new ArrayList<>();
+        for (int i = 0; i < entries.size(); i++) {
+            PokemonDump.Entry e = entries.get(i);
+            if ((large ? isXXL(e) : isXXS(e)) && showcaseCandidate(e, large) == Candidate.PRESENT) out.add(i);
+        }
+        return out;
+    }
+
     List<Integer> enteredIndices() {
         List<Integer> out = new ArrayList<>();
         for (int i = 0; i < entries.size(); i++) if (bool(entries.get(i), D_CONTEST)) out.add(i);

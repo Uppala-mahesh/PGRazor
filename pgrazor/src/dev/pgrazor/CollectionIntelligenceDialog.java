@@ -903,7 +903,7 @@ final class CollectionIntelligenceDialog {
     private void renderShowcases() {
         addCaption("Storage refreshes automatically while this tab is open on the map. Reads wait for hunts, account rotation and exports.");
         if (data == null) return;
-        addCaption("Entries and sizes come from storage. The game does not report future eligibility or scores here.");
+        addCaption("Search by exact species name or Pokédex number to hunt one missing XXL or XXS. Entered, deployed and unconfirmed candidates are hidden from the shortlists.");
         final EditText search = searchField("Filter species, #dex or #entry", showcaseQuery);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(48));
         lp.topMargin = dp(4);
@@ -927,17 +927,59 @@ final class CollectionIntelligenceDialog {
         if (data == null) return;
         String q = showcaseQuery == null ? "" : showcaseQuery.trim().toLowerCase(Locale.ROOT);
         List<Integer> entered = filterShowcase(data.enteredIndices(), q);
-        List<Integer> xxl = filterShowcase(data.xxlIndices(), q);
-        List<Integer> xxs = filterShowcase(data.xxsIndices(), q);
+        int dex = data.showcaseSpecies(q);
+        if (dex > 0 && dex <= PogoFeedFilters.MAX_SPECIES_ID) {
+            showcaseHunt(container, dex, true);
+            showcaseHunt(container, dex, false);
+        }
+        List<Integer> xxl = filterShowcase(data.showcaseIndices(true), q);
+        List<Integer> xxs = filterShowcase(data.showcaseIndices(false), q);
         showcaseSection(container, "Currently entered (inContest)", entered,
             "No Pokémon marked inContest in this snapshot" + (q.isEmpty() ? "." : " match this filter."));
-        showcaseSection(container, "Available XXL in storage", xxl,
+        showcaseSection(container, "XXL shortlist", xxl,
             "No XXL entries" + (q.isEmpty() ? " in this snapshot." : " match this filter."));
-        showcaseSection(container, "Available XXS in storage", xxs,
+        showcaseSection(container, "XXS shortlist", xxs,
             "No XXS entries" + (q.isEmpty() ? " in this snapshot." : " match this filter."));
         addListingLine(container, "Eligibility: unknown\n"
             + "The snapshot only records the current inContest flag. It does not say which Pokémon qualify for an upcoming showcase, "
             + "the showcase category, or any score. No entry is made automatically.", null);
+    }
+
+    private void showcaseHunt(LinearLayout container, int dex, boolean large) {
+        String target = (large ? "XXL " : "XXS ") + data.name(dex);
+        CollectionData.Candidate state = data.showcaseCandidate(dex, large);
+        if (state == CollectionData.Candidate.PRESENT) return;
+        if (state == CollectionData.Candidate.UNKNOWN) {
+            addListingLine(container, target + " · incomplete storage data", null);
+            return;
+        }
+        final CollectionData reviewed = data;
+        addListingLine(container, "Hunt one " + target, () -> {
+            if (!sameProfile() || !dialog.isShowing()) return;
+            AlertDialog review = new AlertDialog.Builder(ui).setTitle("Hunt one " + target)
+                .setMessage("Auto-teleport worldwide via PoGoCoordinates. Uses lookups, balls and possibly berries. "
+                    + "Stops after one catch. Feed size can be wrong. Check eligibility and enter in game. "
+                    + "Stop early in Automation → Medals.")
+                .setNegativeButton("Cancel", null).setPositiveButton("Start hunt", null).create();
+            trackChild(review);
+            review.show();
+            MapTheme.styleButtons(review);
+            review.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+                if (!canStartFeed()) return;
+                long age = System.currentTimeMillis() - reviewed.capturedAt;
+                if (PokemonDumpSettings.collection() != reviewed || reviewed.stale || age < 0 || age >= SHOWCASE_FRESH_MS) {
+                    review.dismiss();
+                    toast("Wait for a fresh storage read and review again");
+                    return;
+                }
+                java.util.BitSet targets = new java.util.BitSet();
+                targets.set(dex);
+                HuntGoal plan = new HuntGoal(SystemClock.elapsedRealtime(), 0, 0, 0, 0, 0);
+                plan.medal(target, targets, large ? HuntGoal.XXL : HuntGoal.XXS);
+                if (SmartHunt.startMedal(plan, 1)) dialog.dismiss();
+                else toast("Could not start size hunt");
+            });
+        });
     }
 
     private List<Integer> filterShowcase(List<Integer> source, String q) {

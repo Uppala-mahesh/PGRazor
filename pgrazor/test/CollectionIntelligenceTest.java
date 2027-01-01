@@ -96,6 +96,24 @@ public final class CollectionIntelligenceTest {
         rows.add(entry(133, "Eevee", 600, 12, 12, 12, true,
             details("NONE", "NONE", "NONE", "NONE", false, false, false, -1, -1), null));
         CollectionData d = new CollectionData(rows, names(), 1000L, false, "A");
+        equal(25, d.showcaseSpecies("pikachu"), "species by name");
+        equal(4, d.showcaseSpecies("4"), "species outside storage");
+        equal(0, d.showcaseSpecies("#1"), "ambiguous entry number");
+        equal(0, d.showcaseSpecies("Pika"), "partial match cannot start travel");
+        equal(Collections.emptyList(), d.showcaseIndices(true), "already entered hidden");
+        equal(Arrays.asList(2), d.showcaseIndices(false), "known free XXS");
+        equal(CollectionData.Candidate.ABSENT, d.showcaseCandidate(25, true), "entered does not count as free");
+        equal(CollectionData.Candidate.PRESENT, d.showcaseCandidate(1, false), "available size skips hunt");
+        Object[] missing = details("NONE", "NONE", "XXL", "NONE", false, false, false, 0, 0);
+        missing[16] = null;
+        Object[] busy = missing.clone();
+        busy[11] = true;
+        CollectionData incomplete = new CollectionData(Arrays.asList(
+            entry(1, "Bulbasaur", 500, 10, 10, 10, false, missing, null),
+            entry(25, "Pikachu", 500, 10, 10, 10, false, busy, null)), names(), 1000L, false, "A");
+        equal(CollectionData.Candidate.UNKNOWN, incomplete.showcaseCandidate(1, true), "missing contest blocks hunt");
+        equal(CollectionData.Candidate.ABSENT, incomplete.showcaseCandidate(25, true), "deployed unavailable");
+        equal(Collections.emptyList(), incomplete.showcaseIndices(true), "missing and deployed hidden");
         equal(4, d.total(), "total rows");
         equal(3, d.speciesCount(), "species count");
         equal(2, d.shinyCount(), "shiny count");
