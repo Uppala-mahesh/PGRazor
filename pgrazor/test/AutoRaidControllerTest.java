@@ -588,18 +588,38 @@ public final class AutoRaidControllerTest {
         }
     }
 
+    private static void testAccountLimits() {
+        java.util.Properties p=new java.util.Properties();
+        p.setProperty("cap.first","2");
+        for(MultiAccount.Kind kind:new MultiAccount.Kind[]{MultiAccount.Kind.GYM,MultiAccount.Kind.ROCKET,MultiAccount.Kind.MAX}){
+            String key=kind==MultiAccount.Kind.GYM?"autoGymMaxGyms":kind==MultiAccount.Kind.MAX?"autoMaxMaxBattles":"autoRocketMaxBattles";
+            p.setProperty(key,"5");
+            require(MultiAccount.limited(kind,p,"second").getProperty(key).equals("5"),"uncapped account uses common limit");
+            require(MultiAccount.limited(kind,p,"first").getProperty(key).equals("2"),"trainer limit "+kind);
+        }
+        p.setProperty("autoGymTeamOnly","true");p.setProperty("autoGymPlacements","6");
+        require(MultiAccount.limited(MultiAccount.Kind.GYM,p,"first").getProperty("autoGymPlacements").equals("2"),"team only caps placements");
+        p.setProperty("cap.first","0");
+        requireThrows(()->MultiAccount.limited(MultiAccount.Kind.GYM,p,"first"),"account limits","invalid limit cannot start");
+    }
+
     private static void testDeferredRotation() throws Exception {
         setup();
         MultiAccount.Kind raid=MultiAccount.Kind.RAID;
         MultiAccount.setSelected(raid,java.util.Arrays.asList("first","second"));
         MultiAccount.setSwitchedOn(raid,true);
         MultiAccount.setCooldownMode(raid,MultiAccount.COOLDOWN_DEFER);
+        java.util.Properties caps=new java.util.Properties();
+        caps.setProperty("first","15");caps.setProperty("second","2");
+        require(MultiAccount.saveSelection(raid,MultiAccount.selected(raid),caps),"save limits");
+        require(MultiAccount.caps(raid).equals(caps)&&MultiAccount.caps(MultiAccount.Kind.GYM).isEmpty(),"per-activity persistence");
         java.util.Properties p=new java.util.Properties();
         prefs().write(p);
         AccountSwitcher.account="first";AccountSwitcher.switches=0;
         Cooldown.remaining=90000;
         MultiAccount.start(raid,p);
         MultiAccount.setCooldownMode(raid,MultiAccount.COOLDOWN_WAIT);
+        MultiAccount.saveSelection(raid,MultiAccount.selected(raid),new java.util.Properties());
         pollRun();pollRun();
         require(AccountSwitcher.target.equals("second")&&TrainerTeam.pending()==null,"defer before team selection with frozen mode");
         require(AccountSwitcher.store.getString("ids","").equals("second,first")&&AccountSwitcher.store.getInt("deferred",0)==1,"persist reordered run");
@@ -612,6 +632,7 @@ public final class AutoRaidControllerTest {
         Cooldown.remaining=0;pollRun();
         TrainerTeam.publish(TrainerTeam.pending().token+"|RED");pollRun();
         require(AutoRaid.running()&&MultiAccount.raidAccount().equals("second"),"first ready account starts");
+        require(config()[4].equals("2"),"trainer cap survives restart, reordering and editing the next run");
         AutoRaid.publish("{\"token\":"+token()+",\"phase\":\"error\",\"outcome\":\"lost\",\"message\":\"check game\"}");
         pollRun();pollRun();
         require(AccountSwitcher.target.equals("first")&&AccountSwitcher.switches==2,"return to deferred trainer");
@@ -620,9 +641,14 @@ public final class AutoRaidControllerTest {
         Cooldown.remaining=0;pollRun();
         TrainerTeam.publish(TrainerTeam.pending().token+"|RED");pollRun();
         require(AutoRaid.running()&&MultiAccount.raidAccount().equals("first"),"deferred account starts only after cooldown");
+        require(config()[4].equals("5")&&p.getProperty("autoRaidMaxRaids").equals("5"),"trainer limit never increases shared maximum");
         AutoRaid.publish("{\"token\":"+token()+",\"phase\":\"error\",\"outcome\":\"lost\",\"message\":\"check game\"}");
         pollRun();pollRun();
         require(!MultiAccount.running()&&AccountSwitcher.switches==2,"finish once back home");
+        MultiAccount.start(raid,p);
+        AccountSwitcher.store.edit().putString("settings","cap.first=broken").commit();
+        loaded.setBoolean(null,false);pollRun();
+        require(!MultiAccount.running()&&TrainerTeam.pending()==null,"invalid restored cap stops before team selection");
         MultiAccount.start(raid,p);
         AccountSwitcher.store.edit().putInt("index",100).putInt("raidAccounts",-1).commit();
         loaded.setBoolean(null,false);pollRun();
@@ -706,6 +732,7 @@ public final class AutoRaidControllerTest {
         testInvalidTravelDoesNotConsumeSerial();
         testTrainerTeams();
         testAccountRotation();
+        testAccountLimits();
         testDeferredRotation();
         testBirdRotation();
         System.out.println("PASS AutoRaid: " + checks + " checks");
