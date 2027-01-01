@@ -29,6 +29,7 @@ final class HuntDialog {
     private final List<AlertDialog> children;
     static void show(Activity activity){
         if(SmartHunt.huntingStops()){KecleonDialog.show(activity);return;}
+        if(SmartHunt.queued()){HuntQueueDialog.running(activity);return;}
         if(activity.isFinishing()||activity.isDestroyed())return;
         NearbyFeeds feeds=NearbyFeeds.get(activity);
         feeds.reloadTargets();
@@ -81,6 +82,16 @@ final class HuntDialog {
         live=SettingsUi.caption(ui,"");body.addView(live);
         Button presets=button("Hunt presets");body.addView(presets,-1,-2);
         presets.setOnClickListener(v->presets());
+        if(!editing){
+            Button queue=button("Run presets in sequence");
+            queue.setOnClickListener(v->{
+                if(!automatic.isChecked()){message("Enable automatic catching first.");return;}
+                int tasks=0;
+                for(EzDailies.Step step:followUp.keySet())if(followUp.get(step).isChecked())tasks|=step.bit();
+                new HuntQueueDialog(activity,dialog,children,profile,mode,tasks).choose();
+            });
+            body.addView(queue,-1,-2);
+        }
         automatic=check("Catch matches automatically",!SmartHunt.running()||SmartHunt.automatic());
         note("May spend Golden Razz Berries and Ultra Balls. Uncheck to monitor without moving or catching.");
         section("Travel for this run");
@@ -469,7 +480,7 @@ final class HuntDialog {
         if(automatic.isChecked()&&(!SniperAccess.signedIn(activity)||!SmartHunt.conflict().isEmpty())){
             message("Check sign-in and stop conflicting automations first.");return;
         }
-        if(editing!=SmartHunt.running()||SmartHunt.huntingStops()){message("Hunt changed. Reopen Smart Hunt.");dialog.dismiss();return;}
+        if(editing!=SmartHunt.running()||SmartHunt.huntingStops()||SmartHunt.queued()){message("Hunt changed. Reopen Smart Hunt.");dialog.dismiss();return;}
         if(SmartHunt.busy()){message("Wait for this encounter to finish.");return;}
         int checks,catches;
         try{checks=automatic.isChecked()?readLimit(checkLimit):0;catches=automatic.isChecked()?readLimit(catchLimit):0;}

@@ -104,7 +104,7 @@ final class NearbyFeeds {
     void setDustMinutes(int minutes){prefs().edit().putInt(KEY_DUST_MINUTES,Hunt.sanitizeDustMinutes(minutes)).apply();}
 
     void notifyMatches(NearbyController.View current,List<NearbyItem> shown){
-        if((Control.nearbyHunt&Hunt.ALERT)==0||!Control.nearbyLive())return;
+        if(!Control.nearbyLive())return;
         List<NearbyItem> fresh=alerts.fresh(shown,System.currentTimeMillis(),current.state==NearbyController.NativeState.READY);
         if(fresh.isEmpty())return;
         NearbyItem first=fresh.get(0);

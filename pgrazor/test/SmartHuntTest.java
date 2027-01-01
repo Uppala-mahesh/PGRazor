@@ -314,6 +314,38 @@ public final class SmartHuntTest {
             catch(IllegalArgumentException expected){}
         }
     }
+    static void queues(String local)throws Exception{
+        SmartHunt.stop();Control.engine.position(1,2);Control.nearby.clearProvider();
+        int original=Control.nearbyHunt,starts=EzDailies.starts;
+        java.util.LinkedHashMap<String,HuntPreset> stages=new java.util.LinkedHashMap<>();
+        stages.put("Absent",new HuntPreset("7","",true,false,Hunt.ACTIVE,0,1));
+        stages.put("Pikachu",new HuntPreset("25","",true,true,Hunt.ACTIVE,0,0));
+        HuntQueue plan=new HuntQueue(AccountProfiles.id,stages,1,0,SmartHunt.Travel.LOCAL,1);
+        stages.clear();
+        check(SmartHunt.startQueue(plan),"start preset queue");
+        snapshot(local);tick();check(SmartHunt.config()==null&&SmartHunt.status().contains("1/2"),"first stage uses saved species");
+        SystemClock.now+=60000;tick();snapshot(local);tick();
+        check(SmartHunt.status().contains("2/2")&&Control.nearbyHunt==original,"timeout advances without changing saved rules");
+        long id=request();SmartHunt.publish(event(id,"keep"));SmartHunt.publish(event(id,"caught"));tick();tick();
+        check(!SmartHunt.running()&&EzDailies.starts==starts+1&&SmartHunt.summary().contains("Stage timed out"),"one-per-species hands off once");
+        stages.put("One",new HuntPreset("25","",true,false,Hunt.ACTIVE,1,0));
+        stages.put("Two",new HuntPreset("25","",true,false,Hunt.ACTIVE,1,0));
+        HuntQueue second=new HuntQueue(AccountProfiles.id,stages,2,0,SmartHunt.Travel.LOCAL,1);
+        check(SmartHunt.startQueue(second),"start second queue");
+        SmartHunt.stopQueue(plan);snapshot(local);tick();id=request();
+        SmartHunt.publish(event(id,"checked"));tick();snapshot(local);tick();
+        check(SmartHunt.queued()&&SmartHunt.config()==null&&SmartHunt.status().contains("2/2"),"completed stage never rechecks encounter");
+        String owner=AccountProfiles.id;AccountProfiles.id="rotated";tick();AccountProfiles.id=owner;
+        check(!SmartHunt.queued()&&EzDailies.starts==starts+1,"profile switch discards queue");
+        check(SmartHunt.startQueue(new HuntQueue(owner,stages,2,0,SmartHunt.Travel.LOCAL,1)),"queue for failure");
+        snapshot(local);tick();id=request();SmartHunt.publish(event(id,"failed"));tick();
+        check(!SmartHunt.running()&&EzDailies.starts==starts+1,"uncertain response cancels subsequent work");
+        stages.put("Unlimited",new HuntPreset("","",false,false,Hunt.ACTIVE,0,0));
+        try{new HuntQueue(owner,stages,1,0,SmartHunt.Travel.TELEPORT,0);throw new AssertionError("unrestricted travel");}
+        catch(IllegalArgumentException expected){}
+        try{new HuntQueue(owner,stages,0,0,SmartHunt.Travel.LOCAL,0);throw new AssertionError("no stage deadline");}
+        catch(IllegalArgumentException expected){}
+    }
     static void retries(){
         HuntRun run=new HuntRun(0,0);
         check(HuntRun.RETRY_MS>NearbyController.PROVIDER_FRESH_MS,"requires refreshed provider");
@@ -365,7 +397,7 @@ public final class SmartHuntTest {
         SmartHunt.publish(event(req,"shiny"));Control.ready=false;tick();Control.ready=true;
         snapshot(local.replace("88","89"));tick();
         check(!SmartHunt.automatic()&&SmartHunt.config()==null,"readiness loss during throw must not authorize another catch");
-        travel();kecleon();limits(local);retries();priority();farming();cluster();presets();delayedStorage(local);goals(local);traits(local);
+        travel();kecleon();limits(local);retries();priority();farming();cluster();presets();delayedStorage(local);goals(local);traits(local);queues(local);
         System.out.println("PASS Smart Hunt encounter selection, validation, confirmed catches, stop and recovery");
     }
 }
