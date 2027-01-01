@@ -86,7 +86,7 @@ Permission permission(){Permission p;auto tr=static_cast<const PgrRuntimeTranspo
  tr->get_bool(9,&live);tr->get_bool(16,&ready);
  if(tr->sample(&z)||!z.snapshot_fresh||z.snapshot_seq!=a.snapshot_seq)return p;p.valid=true;p.allowed=live&&ready&&p.cmd.mode!=0;return p;
 }
-struct Batch {uint64_t token=0,tag_id=0,started=0,last_event=0,next=0,since=0;std::string tag,account,phase="idle";Root bag,gm,buddy,player,itembag,rows,promise,tag_service,tag_proto;int index=0,scan_index=0,total_rows=0,skipped=0,completed=0;int64_t xp=0,candy_cost=0,item_count=0;Budget budget;std::vector<Candidate> candidates;std::set<uint64_t> seen;std::vector<std::string> skipped_details;Candidate sending;int candy_before=0,item_before=0,candy_awarded=0,pending_xp=0;uint64_t result_id=0;bool canceled=false,await_inventory=false,remove_tag=false,tag_pending=false,await_tag=false;};Batch batch;
+struct Batch {uint64_t token=0,tag_id=0,started=0,last_event=0,next=0,since=0;std::string tag,account,phase="idle";Root bag,gm,buddy,player,itembag,rows,promise,tag_service,tag_proto;int index=0,scan_index=0,total_rows=0,skipped=0,completed=0;int64_t xp=0,candy_cost=0,item_count=0;int keep_candy=0,keep_item=0;Budget budget;std::vector<Candidate> candidates;std::set<uint64_t> seen;std::vector<std::string> skipped_details;Candidate sending;int candy_before=0,item_before=0,candy_awarded=0,pending_xp=0;uint64_t result_id=0;bool canceled=false,await_inventory=false,remove_tag=false,tag_pending=false,await_tag=false;};Batch batch;
 std::set<uint64_t> uncertain;
 std::string escape(const std::string&s){std::string out;for(unsigned char c:s){if(c=='"'||c=='\\')out+='\\';if(c>=32)out+=char(c);}return out;}
 void publish(const std::string &phase,const std::string &message){batch.phase=phase;batch.last_event=clock_ms();
@@ -127,7 +127,7 @@ bool candidate(Root &p,Candidate &c,std::string *reason=nullptr){
 bool same(const Candidate&a,const Candidate&b){return a.id==b.id&&a.species==b.species&&a.target==b.target&&a.form==b.form&&a.family==b.family&&a.item==b.item&&a.item_count==b.item_count&&a.candy==b.candy;}
 void validate_tag_removal();
 void prepare(const Command &cmd){
- batch=Batch{};batch.token=cmd.token;batch.tag=cmd.tag;batch.remove_tag=cmd.remove_tag;
+ batch=Batch{};batch.token=cmd.token;batch.tag=cmd.tag;batch.remove_tag=cmd.remove_tag;batch.keep_candy=cmd.keep_candy;batch.keep_item=cmd.keep_item;
  batch.bag=resolve("Niantic.Holoholo","IPokemonBag");batch.player=resolve("Niantic.Holoholo","IPlayerService");batch.buddy=resolve("Niantic.Holoholo.Buddy","IBuddyPokemonService");batch.itembag=resolve("Niantic.Holoholo","IItemBag");require(batch.bag&&batch.player&&batch.buddy&&batch.itembag,"inventory services unavailable");batch.gm=reference(batch.bag.get(),PGR_GAME_BATCH_EVOLUTION_CPP_ERIK_NAME,"IGameMasterData");require(bool(batch.gm),"game settings unavailable");batch.account=string(call(batch.player.get(),"get_PlayerId"));require(!batch.account.empty(),"account identity unavailable");
  Root tags=resolve("Niantic.Holoholo.Tagging","ITaggingRpcService");require(bool(tags),"tag service unavailable");Root ready(call(tags.get(),"WaitForTagCacheInitialized"));require(ready&&field<bool>(ready.get(),"completeCalled","System.Boolean")&&!field<bool>(ready.get(),"errorCalled","System.Boolean"),"tag cache not ready; preview again");
  int n=boxed<int>(call(tags.get(),"get_NumberOfTags"),"System.Int32");require(n>=0&&n<=1000,"tag count");for(int i=0;i<n;i++){void *a[]={&i};Root row(call(tags.get(),"GetCachedTagToPokemonBindingForIndex",1,a));if(!row)continue;Root tag(field<void*>(row.get(),"TagProto","Holoholo.Rpc.PokemonTagProto"));if(normalize_tag(string(field<void*>(tag.get(),"Name","System.String")))!=normalize_tag(cmd.tag))continue;
@@ -140,7 +140,7 @@ void scan(){
   if(count(batch.rows,25000)!=batch.total_rows)throw Failure{"tag changed while scanning; preview again"};Root row=item(batch.rows,batch.scan_index);Candidate c;
   std::string reason;bool eligible=candidate(row,c,&reason);
   if(eligible&&!batch.seen.insert(c.id).second){eligible=false;reason="Duplicate tag entry";}
-  if(eligible){int candy=candy_stock(c.family),items=item_stock(c.item);auto used=batch.budget.candy.find(c.family);int64_t reserved_candy=used==batch.budget.candy.end()?0:used->second;
+  if(eligible){int candy=available(candy_stock(c.family),batch.keep_candy),items=available(item_stock(c.item),batch.keep_item);auto used=batch.budget.candy.find(c.family);int64_t reserved_candy=used==batch.budget.candy.end()?0:used->second;
    if(!batch.budget.reserve(c,candy,items)){eligible=false;reason=int64_t(candy)-reserved_candy<c.candy?"Not enough candy for this batch (needs "+std::to_string(c.candy)+", remaining "+std::to_string(std::max<int64_t>(0,int64_t(candy)-reserved_candy))+")":"Not enough evolution items for this batch";}}
   if(!eligible){++batch.skipped;std::string label="#"+std::to_string(c.species);if(row){auto nickname=string(field<void*>(row.get(),"nickname_","System.String"));if(!nickname.empty())label=nickname+" ("+label+")";}std::string detail=label+": "+reason;
    __android_log_print(ANDROID_LOG_INFO,"PGRazorEvolution","Preview skip id=%llu %s",(unsigned long long)c.id,detail.c_str());if(batch.skipped_details.size()<12)batch.skipped_details.push_back(detail);continue;}
@@ -149,13 +149,14 @@ void scan(){
  if(batch.scan_index==batch.total_rows){batch.rows.reset();std::string summary=batch.candidates.empty()?"No eligible Pokemon with available resources":"Preview ready; each Pokemon will evolve once";for(const auto &detail:batch.skipped_details)summary+="; Skipped "+detail;if(batch.skipped>int(batch.skipped_details.size()))summary+="; more skipped entries in logs";publish("ready",summary);}
  else if(clock_ms()>batch.last_event+1000)publish("scanning","Checking tagged Pokemon and available candy/items");
 }
-bool authorized(const Permission &p){return p.valid&&p.allowed&&p.cmd.token==batch.token&&p.cmd.tag==batch.tag&&p.cmd.remove_tag==batch.remove_tag&&p.cmd.mode==2&&!batch.canceled;}
+bool matches_batch(const Command &cmd){return cmd.token==batch.token&&cmd.tag==batch.tag&&cmd.remove_tag==batch.remove_tag&&cmd.keep_candy==batch.keep_candy&&cmd.keep_item==batch.keep_item;}
+bool authorized(const Permission &p){return p.valid&&p.allowed&&matches_batch(p.cmd)&&p.cmd.mode==2&&!batch.canceled;}
 void start_request(){
  if(pgr_evolve_transfer_busy())return;
  if(batch.index>=int(batch.candidates.size())){publish("done","Batch complete");return;}
  Candidate expected=batch.candidates[batch.index++],fresh;Root current=pokemon(expected.id);
  if(!candidate(current,fresh)||!same(expected,fresh)){++batch.skipped;publish("running","Skipped changed or unavailable Pokemon");return;}
- int candy=candy_stock(fresh.family),items=item_stock(fresh.item);Budget budget;if(!budget.reserve(fresh,candy,items)){++batch.skipped;publish("running","Skipped: candy or item stock changed");return;}
+ int candy=candy_stock(fresh.family),items=item_stock(fresh.item);Budget budget;if(!budget.reserve(fresh,available(candy,batch.keep_candy),available(items,batch.keep_item))){++batch.skipped;publish("running","Skipped: candy or item stock changed");return;}
  Root req(fn<void*(*)(void*)>(boot.runtime.object_new)(cls("Holoholo.Rpc","EvolvePokemonProto")));require(bool(req),"request allocation");call(req.get(),".ctor");put(req.get(),"PokemonId","System.UInt64",fresh.id);put_enum(req.get(),"TargetPokemonId",fresh.target);put_enum(req.get(),"TargetPokemonForm",fresh.form);put_enum(req.get(),"EvolutionItemRequirement",fresh.item);put(req.get(),"EvolutionItemRequirementCount","System.Int32",fresh.item_count);
  auto final=permission();if(!authorized(final))return;
  batch.sending=fresh;batch.candy_before=candy;batch.item_before=items;batch.since=clock_ms();batch.next=batch.since+1500;uncertain.insert(fresh.id);
@@ -262,7 +263,7 @@ void pgr_evolution_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata){
  if(!initialized){if(!p.allowed)return;auto api=static_cast<const PgrBootApi*>(pgrazor_runtime_bootstrap_api(1));boot.version=1;boot.size=sizeof(boot);require(api&&api->snapshot(&boot)==0,"runtime bootstrap");md=metadata;require(md,"shared metadata");owner=tid;initialized=true;}
  require(fn<void*(*)()>(boot.runtime.thread_current)()!=nullptr,"owner not attached");
  if(batch.token&&batch.phase!="idle"&&batch.phase!="done"&&batch.phase!="stopped"&&batch.phase!="error"){
-  if(!p.allowed||p.cmd.token!=batch.token||p.cmd.tag!=batch.tag||p.cmd.remove_tag!=batch.remove_tag||p.cmd.mode==0)batch.canceled=true;
+  if(!p.allowed||!matches_batch(p.cmd)||p.cmd.mode==0)batch.canceled=true;
   Root player=resolve("Niantic.Holoholo","IPlayerService");if(!player||string(call(player.get(),"get_PlayerId"))!=batch.account)batch.canceled=true;
  }
  if(batch.promise||batch.await_inventory||batch.await_tag){poll_request();return;}

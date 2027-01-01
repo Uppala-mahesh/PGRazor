@@ -329,6 +329,9 @@ int main(){
     Permission p=permission();assert(p.valid&&p.allowed&&p.cmd.token==42&&p.cmd.mode==2&&p.cmd.tag=="Evolve");
     assert(slot11_reads==1&&slot9_reads==1&&slot16_reads==1);
     assert(authorized(p));p.cmd.token=43;assert(!authorized(p));p.cmd.token=42;
+    p.cmd.keep_item=1;assert(!authorized(p));batch.keep_item=1;assert(authorized(p));
+    p.cmd.keep_candy=12;assert(!authorized(p));batch.keep_candy=12;assert(authorized(p));
+    p.cmd.keep_candy=batch.keep_candy=p.cmd.keep_item=batch.keep_item=0;
     p.cmd.tag="Other";assert(!authorized(p));p.cmd.tag="Evolve";
     p.cmd.mode=1;assert(!authorized(p));p.cmd.mode=2;
     batch.canceled=true;assert(!authorized(p));batch.canceled=false;

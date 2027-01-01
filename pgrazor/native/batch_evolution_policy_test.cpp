@@ -25,6 +25,12 @@ int main() {
     check(command.token==42&&command.mode==1&&!command.remove_tag&&command.tag=="Evolve","v2 removal off fields");
     check(parse("2|42|2|1|#Evolve",16,command),"v2 removal on");
     check(command.token==42&&command.mode==2&&command.remove_tag&&command.tag=="#Evolve","v2 removal on fields");
+    std::string limits="3|42|2|1|125|3|Evolve";
+    check(parse(limits.data(),limits.size(),command)&&command.keep_candy==125&&command.keep_item==3
+          &&command.tag=="Evolve"&&command.remove_tag,"protected batch");
+    check(!accepts("3|1|1|1|1|Evolve")&&!accepts("3|1|1|1|-1|2|Evolve")
+        &&!accepts("3|1|1|1|1|2147483648|Evolve")&&!accepts("3|1|1|1||1|Evolve"),"invalid reserves");
+    check(parse("2|42|1|0|Evolve",15,command)&&!command.keep_candy&&!command.keep_item,"legacy clears reserves");
     check(accepts("2|0|0|0|Evolve"),"v2 idle token zero");
     check(!accepts("2|0|2|1|Evolve"),"v2 active token zero");
     check(!accepts("2|1|1|Evolve")&&!accepts("2|1|1||Evolve"),"v2 missing flag");
@@ -64,6 +70,12 @@ int main() {
     Candidate first;first.id=1;first.species=1;first.target=2;first.family=10;first.candy=12;
     first.item=5;first.item_count=1;
     Candidate second=first;second.id=2;second.species=2;second.target=3;second.candy=8;
+    Budget guarded;
+    check(guarded.reserve(first,available(32,12),available(3,2)),"reserve one item and candy");
+    check(!guarded.reserve(second,available(32,12),available(3,2)),"last two items protected");
+    check(!guarded.reserve(second,available(31,12),available(4,2)),"last twelve candy protected");
+    check(guarded.reserve(second,available(32,12),available(4,2)),"exact floor allowed");
+    check(available(3,10)==0&&available(-1,10)<0,"low and unknown balances");
     check(budget.reserve(first,20,2),"first reservation");
     check(budget.reserve(second,20,2),"shared family and item stocks");
     check(budget.candy.at(10)==20&&budget.items.at(5)==2,"combined usage");

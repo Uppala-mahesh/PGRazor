@@ -14,6 +14,7 @@ struct Command {
     int mode=0;
     bool remove_tag=false;
     std::string tag;
+    int keep_candy=0,keep_item=0;
 };
 
 // Accept well-formed UTF-8, excluding Unicode control code points and the wire delimiter.
@@ -45,7 +46,7 @@ inline bool valid_tag(const char* data,size_t size) {
 inline bool parse(const char* data,size_t size,Command& out) {
     if(!data||size<7)return false;
     const char* end=data+size;
-    if((data[0]!='1'&&data[0]!='2')||data[1]!='|')return false;
+    if((data[0]!='1'&&data[0]!='2'&&data[0]!='3')||data[1]!='|')return false;
     const char* cursor=data+2;
     if(cursor==end||*cursor<'0'||*cursor>'9')return false;
     uint64_t token=0;
@@ -62,13 +63,25 @@ inline bool parse(const char* data,size_t size,Command& out) {
     int mode=*cursor-'0';
     cursor+=2;
     bool remove_tag=false;
-    if(data[0]=='2') {
+    if(data[0]!='1') {
         if(end-cursor<3||(cursor[0]!='0'&&cursor[0]!='1')||cursor[1]!='|')return false;
         remove_tag=cursor[0]=='1';cursor+=2;
     }
+    Command parsed;
+    if(data[0]=='3') {
+        auto floor=[&](int& value) {
+            if(cursor==end||*cursor<'0'||*cursor>'9')return false;
+            while(cursor<end&&*cursor>='0'&&*cursor<='9') {
+                int digit=*cursor++-'0';
+                if(value>(std::numeric_limits<int>::max()-digit)/10)return false;
+                value=value*10+digit;
+            }
+            return cursor<end&&*cursor++=='|';
+        };
+        if(!floor(parsed.keep_candy)||!floor(parsed.keep_item))return false;
+    }
     size_t tag_size=static_cast<size_t>(end-cursor);
     if(!valid_tag(cursor,tag_size)||(mode!=0&&token==0))return false;
-    Command parsed;
     parsed.token=token;parsed.mode=mode;parsed.remove_tag=remove_tag;parsed.tag.assign(cursor,tag_size);
     out=parsed;
     return true;
@@ -95,6 +108,11 @@ struct Candidate {
     uint64_t id=0;
     int species=0,target=0,form=0,family=0,candy=0,item=0,item_count=0;
 };
+
+inline int available(int stock,int keep) {
+    if(stock<0||keep<0)return -1;
+    return stock>keep?stock-keep:0;
+}
 
 struct Budget {
     std::map<int,int64_t> candy,items;
