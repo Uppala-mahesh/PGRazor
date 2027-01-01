@@ -12,7 +12,7 @@ final class AccountSessions {
     static void switchPending(Context context) throws IOException {run(context,1);}
     static void cancelSwitch(Context context) throws IOException {run(context,2);}
     static void clearHistory(Context context,String id)throws IOException{
-        for(String scope:new String[]{"pgrazor-encounter-history","pgrazor-route-performance","pgrazor-daily-cells"}){
+        for(String scope:new String[]{"pgrazor-encounter-history","pgrazor-route-performance","pgrazor-daily-cells","pgrazor-kecleon-outcomes"}){
             if(!context.getSharedPreferences(scope,Context.MODE_PRIVATE).edit().remove(id).commit())
                 throw new IOException("Could not remove account history");
         }

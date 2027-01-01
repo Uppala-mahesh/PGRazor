@@ -27,7 +27,10 @@ final class SmartHunt {
     }
     static synchronized boolean atStop(){return huntingStops()&&destination!=null&&destination.fort!=null;}
     static synchronized void skipStop(){
-        if(atStop()){cancelLeg();report("Stop skipped");}
+        if(atStop()){
+            KecleonOutcomeStore.remember(stopIdentity(destination),destination.fort.kecleonUntil,KecleonOutcomes.Outcome.SKIPPED);
+            cancelLeg();report("Stop skipped");
+        }
     }
     private static volatile Travel travel=Travel.LOCAL;
     private static final HashSet<String> visited=new HashSet<>();
@@ -39,6 +42,8 @@ final class SmartHunt {
     static synchronized boolean collecting(){return running&&collectionSize>0;}
     private static long walkToken,arrived;
     private static double originLat,originLon;
+    private static String targetStop="";
+    private static long targetStopExpiry;
     static Travel travel(){return running&&automatic?travel:Travel.LOCAL;}
     private static final int LIMIT=4096;
     private static final HashSet<String> tried=new HashSet<>();
@@ -90,7 +95,7 @@ final class SmartHunt {
         resetTarget();mask=rules;automatic=auto;running=true;
         report(!auto?"Monitoring matches":travel==Travel.LOCAL?"Looking for local targets":"Checking feeds");
     }
-    private static void resetTarget(){target=null;throwing=false;next=0;}
+    private static void resetTarget(){target=null;throwing=false;next=0;targetStop="";targetStopExpiry=0;}
     static synchronized void stop(){
         cancelLeg();visited.clear();running=false;stops=false;refreshStorage=false;resetTarget();previous=null;tried.clear();status="";
     }
@@ -123,11 +128,12 @@ final class SmartHunt {
         if(item.fort!=null)return null;
         return item.row!=null?item.row.base.encounterId:item.feed.encounterId;
     }
+    private static String stopIdentity(NearbyItem item){
+        String id=item.fort.stopId();
+        return id.isEmpty()?item.key():id;
+    }
     private static String pin(NearbyItem item){
-        if(item.fort!=null){
-            String id=item.fort.stopId();
-            return "stop:"+(id.isEmpty()?item.key():id)+"@"+item.fort.kecleonUntil;
-        }
+        if(item.fort!=null)return "stop:"+stopIdentity(item)+"@"+item.fort.kecleonUntil;
         return item.dexId()+"@"+Math.round(item.lat*100000)+","+Math.round(item.lon*100000);
     }
     private static boolean sameSpawn(NearbyItem item){
@@ -162,7 +168,10 @@ final class SmartHunt {
         if(arrived==0)arrived=now;
         if(stop){
             long wait=Math.min(remaining,STOP_WAIT_MS-(now-arrived));
-            if(wait<=0){cancelLeg();report("No Kecleon loaded · searching");return true;}
+            if(wait<=0){
+                KecleonOutcomeStore.remember(stopIdentity(destination),destination.fort.kecleonUntil,KecleonOutcomes.Outcome.NO_SPAWN);
+                cancelLeg();report("No Kecleon loaded · searching");return true;
+            }
             report("Tap Kecleon off "+name+" · "+((wait+999)/1000)+"s");
             return false;
         }
@@ -190,7 +199,8 @@ final class SmartHunt {
             if((!stop&&meters<=Hunt.RANGE)||meters>=best||!Double.isFinite(meters)
                 ||NearbyData.distanceMeters(originLat,originLon,item.lat,item.lon)>NearbyController.RADIUS_KM*1000)continue;
             long budget=(stop?item.fort.kecleonUntil:item.endsAt(now))-now-MAP_LOAD_MS;
-            if(budget<=0||tried.contains(encounter(item))||visited.contains(pin(item)))continue;
+            if(budget<=0||tried.contains(encounter(item))||visited.contains(pin(item))
+                ||(stop&&KecleonOutcomeStore.remembered(stopIdentity(item),item.fort.kecleonUntil)))continue;
             long eta=meters>Hunt.RANGE&&walk(meters)?duration(meters):0;
             if(eta>=budget)continue;
             long cooldown=Cooldown.remainingAt(item.lat,item.lon);
@@ -288,7 +298,10 @@ final class SmartHunt {
         }
         if(nearest==null){report(view.state==NearbyController.NativeState.READY?"Searching within "+Hunt.RANGE+" m":"Waiting for wild Pokémon");return;}
         if(tried.size()>=LIMIT){automatic=false;report("Session full · monitoring only");return;}
+        String stopTarget="";long stopUntil=0;
+        if(destination!=null&&destination.fort!=null){stopTarget=stopIdentity(destination);stopUntil=destination.fort.kecleonUntil;}
         cancelLeg();target=nearest;session=view.session;id=nearest.encounterId;tried.add(id);
+        targetStop=stopTarget;targetStopExpiry=stopUntil;
         request++;started=now;name=feeds.speciesName(nearest.speciesId);
         report("Checking "+name);
     }
@@ -299,6 +312,10 @@ final class SmartHunt {
             resetTarget();report("Conditions changed · checking again");return null;
         }
         return "S1|"+request+"|"+id+"|"+(throwing?1:0)+"|1|0|0";
+    }
+    private static void rememberTarget(KecleonOutcomes.Outcome outcome){
+        if(targetStop!=null&&!targetStop.isEmpty()&&targetStopExpiry>0)
+            KecleonOutcomeStore.remember(targetStop,targetStopExpiry,outcome);
     }
     static synchronized boolean publish(JSONObject event){
         if(target==null||event.optLong("request")!=request)return false;
@@ -312,6 +329,7 @@ final class SmartHunt {
                 if(iv==null||iv.length()!=3||event.optBoolean("zorua")||event.optInt("species")!=target.speciesId
                         ||!Hunt.confirmed(mask,target.speciesId,"shiny".equals(phase),iv.optInt(0,-1),iv.optInt(1,-1),iv.optInt(2,-1),PokemonDumpSettings.inventory())
                         ||config()==null||!conflict().isEmpty()){
+                    rememberTarget(KecleonOutcomes.Outcome.FAILED);
                     report("Skipped "+name);break;
                 }
                 throwing=true;report("Catching "+name);return true;
@@ -319,12 +337,13 @@ final class SmartHunt {
                 if(!throwing)return true;
                 if(collectionSize>0)completed.set(target.speciesId);
                 caught++;report("Caught "+name);
+                rememberTarget(KecleonOutcomes.Outcome.CAUGHT);
                 if(Hunt.usesStorage(mask)||collectionSize>0){previous=PokemonDumpSettings.inventory();refreshStorage=true;}
                 break;
-            case "checked":checked++;report("Skipped "+name);break;
-            case "fled":case "missing":report(name+" got away");break;
+            case "checked":checked++;report("Skipped "+name);rememberTarget(KecleonOutcomes.Outcome.FAILED);break;
+            case "fled":case "missing":report(name+" got away");rememberTarget(KecleonOutcomes.Outcome.FAILED);break;
             case "failed":case "error":
-                automatic=false;report("Monitoring only · "+event.optString("message","Catch failed"));break;
+                automatic=false;report("Monitoring only · "+event.optString("message","Catch failed"));rememberTarget(KecleonOutcomes.Outcome.FAILED);break;
             default:return true;
         }
         resetTarget();next=SystemClock.elapsedRealtime()+POLL_MS;
