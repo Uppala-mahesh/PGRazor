@@ -71,6 +71,8 @@ final class HuntDialog {
     private String targets=Control.nearbyTargets,excluded;
     private Button exclusions;
     private RadioGroup choices;
+    private LinearLayout advanced;
+    private final Map<SmartHunt.Travel,Integer> travelIds=new LinkedHashMap<>();
     private EditText radius,minutes,dustStop,formId,costumeId;
     private final boolean lockedGoal=SmartHunt.automatic();
     private final boolean prefillMode;
@@ -117,6 +119,7 @@ final class HuntDialog {
             "Walk up to "+(int)NearbyController.TELEPORT_METERS+" m, otherwise teleport","PoGoCoordinates feed · auto-teleport"};
         for(SmartHunt.Travel option:SmartHunt.Travel.values()){
             RadioButton row=new RadioButton(ui);row.setId(View.generateViewId());
+            travelIds.put(option,row.getId());
             row.setText(labels[option.ordinal()]);row.setMinHeight(dp(48));
             choices.addView(row,option==SmartHunt.Travel.FEED?0:choices.getChildCount(),new RadioGroup.LayoutParams(-1,-2));
             if(mode==option)choices.check(row.getId());
@@ -131,7 +134,7 @@ final class HuntDialog {
         HuntGoal current=SmartHunt.goal();
         Button extras=button("Run goals, filters and follow-up tasks");
         limits.addView(extras,-1,-2);
-        LinearLayout advanced=new LinearLayout(ui);advanced.setOrientation(LinearLayout.VERTICAL);
+        advanced=new LinearLayout(ui);advanced.setOrientation(LinearLayout.VERTICAL);
         limits.addView(advanced,-1,-2);
         collector=new CheckBox(ui);collector.setText("Stop at the next Collector catch tier");
         collector.setChecked(current.collecting());collector.setEnabled(!lockedGoal);
@@ -146,7 +149,7 @@ final class HuntDialog {
         dustStop=option(advanced,"Stop after measured Stardust",current.dust,Hunt.MAX_DUST_GOAL);
         formId=option(advanced,"Only form ID",current.form,Integer.MAX_VALUE);
         costumeId=option(advanced,"Only costume ID",current.costume,Integer.MAX_VALUE);
-        advanced.addView(SettingsUi.caption(ui,"This run only. With travel enabled, Stardust and Collector runs favor groups of reachable matches. Stardust runs weigh bonus species against travel time and wait for a fresh balance. Other rewards count. Spending between samples can hide gains. Unknown variants are skipped when an ID is set. Stop to change these options."));
+        advanced.addView(SettingsUi.caption(ui,"With travel enabled, Stardust and Collector runs favor groups of reachable matches. Stardust runs weigh bonus species against travel time and wait for a fresh balance. Other rewards count. Spending between samples can hide gains. Unknown variants are skipped when an ID is set. Stop to change these options."));
         advanced.addView(SettingsUi.caption(ui,"After a check, catch, collection or Stardust goal, run unfinished dailies here. No extra travel. Training runs once. Stop or timeout cancels the queue."));
         for(EzDailies.Step step:EzDailies.AFTER_HUNT)
             followUp.put(step,runSwitch(advanced,step.label,(current.dailies&step.bit())!=0));
@@ -367,13 +370,20 @@ final class HuntDialog {
     private void savePreset(android.content.SharedPreferences store){
         if(!canEdit())return;
         final HuntPreset draft;
-        try{draft=new HuntPreset(targets,excluded,focus.isChecked(),oneEach.isChecked(),selectedRules(),
-            readLimit(checkLimit),readLimit(catchLimit));}
-        catch(IllegalArgumentException invalid){message("Review species, one-per-species mode and run limits first.");return;}
+        try{
+            int tasks=0;
+            for(EzDailies.Step step:followUp.keySet())if(followUp.get(step).isChecked())tasks|=step.bit();
+            HuntPreset.Options options=new HuntPreset.Options(mode,automatic.isChecked(),collector.isChecked(),background.isChecked(),
+                mighty.isChecked(),adaptiveBerries.isChecked(),number(radius),number(minutes),number(dustStop),
+                number(formId),number(costumeId),tasks,number(goalInput),number(dustInput),number(dustMinutesInput));
+            draft=new HuntPreset(targets,excluded,focus.isChecked(),oneEach.isChecked(),selectedRules(),
+                readLimit(checkLimit),readLimit(catchLimit),options);
+        }
+        catch(IllegalArgumentException invalid){message("Review species, run limits and goal values first.");return;}
         EditText name=new EditText(ui);name.setHint("Preset name");name.setSingleLine(true);
         name.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(HuntPreset.MAX_NAME)});
-        showChild(new AlertDialog.Builder(ui).setTitle("Save targeting rules")
-            .setMessage("Saves species, exclusions, conditions and run limits for this profile. Travel, automatic catching and goal windows stay separate.")
+        showChild(new AlertDialog.Builder(ui).setTitle("Save hunt preset")
+            .setMessage("Saves this profile’s filters, travel, automatic catching, goals, limits and follow-up tasks. Loading never starts a run.")
             .setView(name).setNegativeButton("Cancel",null).setPositiveButton("Save",(d,w)->{
                 if(!canEdit())return;
                 String key=name.getText().toString().trim();
@@ -399,19 +409,34 @@ final class HuntDialog {
         try{
             HuntPreset saved=HuntPreset.decode(store.getString(key,null));
             Hunt.Species list=new Hunt.Species(saved.targets,saved.focus,saved.excluded);
+            HuntPreset.Options o=saved.options;
+            String detail=o==null?"Legacy preset · monitoring only":(o.automatic?HuntQueue.movement(o.mode):"Monitoring only")
+                +o.summary()+(o.dailies==0?"":" · "+Integer.bitCount(o.dailies)+" follow-up tasks");
             choice.setMessage((saved.focus?list.count()+" eligible targets":"All species")+" · "+list.excluded+" excluded\n"
-                +"Loads for review with catching off and travel set to Stay here. Your current run continues until you apply changes.")
+                +detail+"\nReview changes before starting.")
                 .setPositiveButton("Load",(d,w)->{
                     if(!canEdit())return;
+                    if(lockedGoal||SmartHunt.automatic()){message("Stop automatic catching before loading a preset.");return;}
                     targets=saved.targets;excluded=saved.excluded;focus.setChecked(saved.focus);targetLabel();
                     oneEach.setChecked(saved.each);
                     for(CheckBox box:rules.values())box.setChecked(false);
                     for(Map.Entry<Integer,CheckBox> rule:rules.entrySet())if((saved.mask&rule.getKey())!=0)rule.getValue().setChecked(true);
                     checkLimit.setText(saved.checks==0?"":String.valueOf(saved.checks));
                     catchLimit.setText(saved.catches==0?"":String.valueOf(saved.catches));
-                    automatic.setChecked(false);mode=SmartHunt.Travel.LOCAL;
-                    choices.check(choices.getChildAt(1).getId());
-                    message("Loaded for review. Enable automatic catching to use run limits.");
+                    mode=o==null?SmartHunt.Travel.LOCAL:o.mode;
+                    choices.check(travelIds.get(mode));
+                    automatic.setChecked(o!=null&&o.automatic);
+                    collector.setChecked(o!=null&&o.collector);
+                    background.setChecked(o!=null&&o.background);
+                    mighty.setChecked(o!=null&&o.mighty);
+                    adaptiveBerries.setChecked(o!=null&&o.adaptive);
+                    for(EzDailies.Step step:followUp.keySet())followUp.get(step).setChecked(o!=null&&(o.dailies&step.bit())!=0);
+                    restore(radius,o==null?0:o.radius);restore(minutes,o==null?0:o.minutes);restore(dustStop,o==null?0:o.dust);
+                    restore(formId,o==null?0:o.form);restore(costumeId,o==null?0:o.costume);
+                    restore(goalInput,o==null?feeds.huntGoal():o.catchWindow);restore(dustInput,o==null?feeds.dustGoal():o.dustWindow);
+                    restore(dustMinutesInput,o==null?feeds.dustMinutes():o.windowMinutes);
+                    advanced.setVisibility(o!=null&&(!o.summary().isEmpty()||o.dailies!=0)?View.VISIBLE:View.GONE);
+                    message("Preset loaded for review.");
                 });
         }catch(IllegalArgumentException|ClassCastException invalid){choice.setMessage("This preset is damaged or unsupported.");}
         showChild(choice.create());
@@ -430,6 +455,9 @@ final class HuntDialog {
         if(!Control.nearbyLive()){message("Return to the game map before starting.");return;}
         if(automatic.isChecked()){
             if(!SniperAccess.signedIn(activity)){message("Sign in first or uncheck automatic catching.");return;}
+            if(mode==SmartHunt.Travel.FEED&&!LiveFeedSession.pogoCoordinates(activity).signedIn()){
+                message("Sign in to PoGoCoordinates, then return to start.");PogoFeedDialog.show(activity);return;
+            }
             String busy=SmartHunt.conflict();
             if(!busy.isEmpty()){message("Stop "+busy+" first.");return;}
         }
@@ -437,9 +465,6 @@ final class HuntDialog {
             &&(mask&~(Hunt.ACTIVE|Hunt.ALERT|Hunt.LOADED|Hunt.SKIP_SHUNDO|Hunt.SKIP_PERFECT))==0;
         if(automatic.isChecked()&&mode!=SmartHunt.Travel.LOCAL){
             if(mode==SmartHunt.Travel.FEED&&(mask&Hunt.LOADED)!=0){message("Uncheck the loaded-only rule for a feed hunt.");return;}
-            String block=SmartHunt.travelBlock();
-            if(!block.isEmpty()){message(block);return;}
-            if(mode==SmartHunt.Travel.WALK&&Control.engine.speedKmh<=0){message("Set a walking speed first.");return;}
             try{
                 if(unrestricted&&!collector.isChecked()&&number(dustStop)<=0&&number(formId)<=0&&number(costumeId)<=0){
                     message("Choose a species, matching rule or farming goal before travelling.");return;
@@ -488,6 +513,7 @@ final class HuntDialog {
         field.setHint(maximum==Integer.MAX_VALUE?"0 = any":"0 – "+maximum);
         field.setEnabled(!lockedGoal);return field;
     }
+    private static void restore(EditText field,int value){field.setText(value==0?"":String.valueOf(value));}
     private int number(EditText field){
         String value=field.getText().toString().trim();
         return value.isEmpty()?0:Integer.parseInt(value);
@@ -505,7 +531,14 @@ final class HuntDialog {
         if(automatic.isChecked()&&(!SniperAccess.signedIn(activity)||!SmartHunt.conflict().isEmpty())){
             message("Check sign-in and stop conflicting automations first.");return;
         }
-        if(editing!=SmartHunt.running()||SmartHunt.huntingStops()||SmartHunt.queued()){message("Hunt changed. Reopen Smart Hunt.");dialog.dismiss();return;}
+        if(editing!=SmartHunt.running()||SmartHunt.huntingStops()||SmartHunt.queued()||SmartHunt.goal().medalRun()){message("Hunt changed. Reopen Smart Hunt.");dialog.dismiss();return;}
+        if(automatic.isChecked()&&mode!=SmartHunt.Travel.LOCAL){
+            String block=SmartHunt.travelBlock();
+            if(!block.isEmpty()){message(block);return;}
+            if((mode==SmartHunt.Travel.WALK||mode==SmartHunt.Travel.MIXED)&&Control.engine.speedKmh<=0){
+                message("Set a walking speed first.");return;
+            }
+        }
         if(SmartHunt.busy()){message("Wait for this encounter to finish.");return;}
         int checks,catches;
         try{checks=automatic.isChecked()?readLimit(checkLimit):0;catches=automatic.isChecked()?readLimit(catchLimit):0;}

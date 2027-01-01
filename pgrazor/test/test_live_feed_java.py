@@ -209,7 +209,7 @@ class LiveFeedJavaTests(unittest.TestCase):
             sources.append(ROOT / 'test/NearbyTest.java')
             sources.append(ROOT / 'test/FieldGuideTest.java')
             sources.append(ROOT / 'test/HuntTest.java')
-            sources.extend([ROOT / 'src/dev/pgrazor/HuntGoal.java', ROOT / 'src/dev/pgrazor/HuntPreset.java', ROOT / 'src/dev/pgrazor/HuntQueue.java', ROOT / 'src/dev/pgrazor/HuntRun.java', ROOT / 'src/dev/pgrazor/SmartHunt.java', ROOT / 'test/SmartHuntTest.java'])
+            sources.extend([ROOT / 'src/dev/pgrazor/HuntGoal.java', ROOT / 'src/dev/pgrazor/HuntPreset.java', ROOT / 'src/dev/pgrazor/HuntQueue.java', ROOT / 'src/dev/pgrazor/HuntRun.java', ROOT / 'src/dev/pgrazor/SmartHunt.java', ROOT / 'test/SmartHuntTest.java', ROOT / 'test/HuntPresetTest.java'])
             for stub, body in {
                 'Activity': 'package android.app; public class Activity {}',
                 'SystemClock': 'package android.os; public class SystemClock {public static long now=1; public static long elapsedRealtime(){return now;}}',
@@ -220,7 +220,7 @@ class LiveFeedJavaTests(unittest.TestCase):
                 sources.append(source)
             result = subprocess.run([str(compiler), '-encoding', 'UTF-8', '-d', str(work), *map(str, sources)], capture_output=True, text=True, timeout=30)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            for name in ('NearbyTest', 'FieldGuideTest', 'HuntTest', 'SmartHuntTest'):
+            for name in ('NearbyTest', 'FieldGuideTest', 'HuntTest', 'SmartHuntTest', 'HuntPresetTest'):
                 result = subprocess.run([str(runtime), '-cp', str(work), 'dev.pgrazor.' + name], capture_output=True, text=True, timeout=30)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 

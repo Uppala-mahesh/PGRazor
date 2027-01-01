@@ -615,11 +615,25 @@ public final class Control {
         if(changed)event("gameplay-readiness","component=item-bag ready="+ready);
     }
     public static void setItemStatus(String status){itemStatus=status==null?"":status;}
+    private static volatile long ballsSeenAt=-1;
+    private static volatile String ballsOwner;
+    static boolean ballsAvailableAfter(long after){
+        long at=ballsSeenAt;
+        return at>after&&at<=SystemClock.elapsedRealtime()&&AccountProfiles.currentId().equals(ballsOwner);
+    }
     public static void setItemCatalog(String value){
         if(value==null||value.length()>100000)return;
         TreeMap<Integer,String> rows=new TreeMap<>();
         for(String row:itemCatalog.split("\n")){String[] bits=row.split("\\|",-1);try{if(bits.length==3)rows.put(Integer.parseInt(bits[0]),bits[0]+"|"+bits[1]+"|0");}catch(NumberFormatException ignored){}}
         for(String row:value.split("\n")){String[] bits=row.split("\\|",-1);try{if(bits.length==3&&Integer.parseInt(bits[0])>0&&Integer.parseInt(bits[2])>=0)rows.put(Integer.parseInt(bits[0]),row);}catch(NumberFormatException ignored){}}
+        // Only a live response can release a paused hunt. IDs match PGR_SMART_BALL_*.
+        boolean usable=false;
+        for(int id=1;id<=3;id++){
+            String row=rows.get(id);
+            if(row!=null&&Integer.parseInt(row.substring(row.lastIndexOf('|')+1))>0)usable=true;
+        }
+        ballsOwner=AccountProfiles.currentId();
+        ballsSeenAt=usable?SystemClock.elapsedRealtime():-1;
         itemCatalog=String.join("\n",rows.values());itemStatus="Ready: "+rows.size()+" recyclable item types";
     }
     private static boolean validItemRules(String value){

@@ -25,6 +25,17 @@ public final class ControlItemCatalogTest {
         android.os.SystemClock.now+=5001;Control.renewLease();check(Control.itemCatalogMode()==0,"Closed settings demand expires");
         Control.requestBerryCatalog();check(Control.itemCatalogMode()==1,"Buddy controls request only berry quantities");
         android.os.SystemClock.now+=5001;Control.renewLease();check(Control.itemCatalogMode()==0,"Berry UI demand expires");
+        long empty=android.os.SystemClock.now;
+        Control.setItemCatalog("1|PokeBall|10");
+        check(!Control.ballsAvailableAfter(empty),"Pre-failure catalog ignored");
+        android.os.SystemClock.now++;
+        Control.setItemCatalog("4|MasterBall|1\n3|UltraBall|0");
+        check(!Control.ballsAvailableAfter(empty),"No use of Master Ball or saved counts");
+        Control.setItemCatalog("2|GreatBall|1");
+        check(Control.ballsAvailableAfter(empty),"Fresh ordinary ball stock");
+        AccountProfiles.id="other";
+        check(!Control.ballsAvailableAfter(empty),"Wrong profile blocked");
+        AccountProfiles.id="test";
         Control.setBerryReady(true);Control.setRaidPremiumCatch(true);Control.setAutoBerry(0);
         Control.setEncounterBerryEnabled(false);
         check(!Control.berriesAllowed(),"Raid premium catch respects the berry master switch");

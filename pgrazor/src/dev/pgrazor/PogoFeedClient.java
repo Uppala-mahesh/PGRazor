@@ -265,7 +265,7 @@ public final class PogoFeedClient {
         if (!(raw instanceof JSONObject)) throw new FeedException("The search service returned an unexpected response.");
         JSONObject resp = (JSONObject) raw;
         JSONArray results = resp.optJSONArray("results");
-        if (results == null) results = new JSONArray();
+        if (results == null) throw new FeedException("The search service returned no result list.");
 
         JSONArray normalized = new JSONArray();
         for (int i = 0; i < results.length(); i++) {
@@ -411,6 +411,7 @@ public final class PogoFeedClient {
         if (!form.isEmpty()) name = name + " (" + form + ")";
         if (!costume.isEmpty()) name = name + " [" + costume + "]";
         o.put("pokemon_name", name);
+        PogoFeedData.copyVariants(r, o);
         if (ll != null) {
             o.put("lat", ll[0]);
             o.put("lon", ll[1]);

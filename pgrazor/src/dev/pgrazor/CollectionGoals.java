@@ -28,6 +28,15 @@ final class CollectionGoals {
         Type(String label, String description) { this.label = label; this.description = description; }
     }
 
+    static int feedRules(Type type) {
+        switch (type) {
+            case SELECTED_SPECIES: return Hunt.ACTIVE | Hunt.MISSING;
+            case KANTO_SHINY: return Hunt.ACTIVE | Hunt.SHINY | Hunt.MISSING_SHINY;
+            case MISSING_SHUNDOS: return Hunt.ACTIVE | Hunt.SHINY | Hunt.PERFECT | Hunt.SKIP_SHUNDO;
+            default: return 0;
+        }
+    }
+
     static final class Goal {
         final String id;
         final Type type;

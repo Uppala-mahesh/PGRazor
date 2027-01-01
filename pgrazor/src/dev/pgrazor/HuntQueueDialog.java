@@ -21,12 +21,29 @@ final class HuntQueueDialog {
     private final List<AlertDialog> children;
     private final String owner;
     private final SmartHunt.Travel travel;
+    private final SharedPreferences recovery;
+    private static final class Checkpoint implements HuntQueue.Recovery {
+        private final SharedPreferences prefs;
+        Checkpoint(SharedPreferences prefs){this.prefs=prefs;}
+        public void clear(){prefs.edit().clear().apply();}
+        public void save(HuntQueue plan){
+            SharedPreferences.Editor write=prefs.edit().clear().putString("owner",plan.owner)
+                .putString("mode",plan.travel.name()).putInt("minutes",plan.minutes).putInt("radius",plan.radius);
+            int count=0;
+            for(java.util.Map.Entry<String,HuntPreset> entry:plan.remaining().entrySet()){
+                write.putString("name"+count,entry.getKey()).putString("stage"+count,entry.getValue().encode());
+                count++;
+            }
+            write.putInt("count",count).apply();
+        }
+    }
     private final int dailies;
     private final LinkedHashMap<String,HuntPreset> picks=new LinkedHashMap<>();
 
     HuntQueueDialog(Activity activity,AlertDialog parent,List<AlertDialog> children,String owner,SmartHunt.Travel travel,int dailies){
         this.activity=activity;this.ui=MapTheme.wrap(activity);this.parent=parent;
         this.children=children;this.owner=owner;this.travel=travel;this.dailies=dailies;
+        recovery=AccountProfiles.preferences(activity,"pgrazor-queue-recovery");
     }
     private boolean valid(){
         return parent.isShowing()&&!activity.isFinishing()&&!activity.isDestroyed()&&owner!=null&&
@@ -56,6 +73,31 @@ final class HuntQueueDialog {
     }
     void choose(){
         if(!valid())return;
+        if(!recovery.contains("count")){chooseNew();return;}
+        show(new AlertDialog.Builder(ui).setTitle("Interrupted hunt queue")
+            .setMessage("Restart the interrupted preset from the beginning, then continue with remaining presets. Prior completed stages are skipped. Run counts, timers and search origin reset. Previously attempted targets can repeat. Review travel and follow-up tasks before starting.")
+            .setPositiveButton("Review restart",(d,w)->restart())
+            .setNegativeButton("Cancel",null)
+            .setNeutralButton("Discard",(d,w)->{if(valid()){new Checkpoint(recovery).clear();chooseNew();}}).create());
+    }
+    private void restart(){
+        if(!valid())return;
+        try{
+            int count=recovery.getInt("count",0);
+            if(count<1||count>HuntPreset.MAX_COUNT||!owner.equals(recovery.getString("owner",null)))throw new IllegalArgumentException();
+            picks.clear();
+            for(int i=0;i<count;i++){
+                String name=recovery.getString("name"+i,null);
+                if(!HuntPreset.validName(name)||picks.put(name,HuntPreset.decode(recovery.getString("stage"+i,null)))!=null)
+                    throw new IllegalArgumentException();
+            }
+            int minutes=recovery.getInt("minutes",0),radius=recovery.getInt("radius",-1);
+            if(minutes<1||minutes>Hunt.MAX_DUST_MINUTES/count||radius<0||radius>HuntGoal.MAX_RADIUS)throw new IllegalArgumentException();
+            review(null,SmartHunt.Travel.valueOf(recovery.getString("mode","")),minutes,radius);
+        }catch(IllegalArgumentException|ClassCastException e){message("Checkpoint unavailable. Discard it to create a new queue.");}
+    }
+    private void chooseNew(){
+        if(!valid())return;
         SharedPreferences store=AccountProfiles.preferences(activity,"pgrazor-hunt-presets");
         ArrayList<String> names=new ArrayList<>(store.getAll().keySet());
         java.util.Collections.sort(names,String.CASE_INSENSITIVE_ORDER);
@@ -75,25 +117,35 @@ final class HuntQueueDialog {
         picker.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
             if(!valid())return;
             if(picks.isEmpty()){message("Select at least one preset.");return;}
-            review(picker);
+            review(picker,travel,0,0);
         });
     }
-    private void review(AlertDialog picker){
+    private void review(AlertDialog picker,SmartHunt.Travel fallback,int savedMinutes,int savedRadius){
+        int[] levels=null;
+        for(HuntPreset p:picks.values())if(p.options!=null&&p.options.collector){
+            try{
+                for(MedalCatalog.Medal m:MedalCatalog.load(activity).medals)
+                    if(m.exact()&&"caught".equals(m.metric)){levels=m.tiers;break;}
+            }catch(Exception error){message("Collector thresholds unavailable.");return;}
+            break;
+        }
+        final int[] tiers=levels;
         HuntQueue preview;
-        try{preview=new HuntQueue(owner,picks,1,0,travel,dailies);}
+        try{preview=new HuntQueue(owner,picks,1,0,fallback,dailies,tiers);}
         catch(IllegalArgumentException e){message(e.getMessage());return;}
         LinearLayout body=new LinearLayout(ui);body.setOrientation(LinearLayout.VERTICAL);
         int pad=Theme.dp(ui,18);body.setPadding(pad,pad,pad,pad);
         body.addView(SettingsUi.caption(ui,preview.review()));
-        boolean feed=travel==SmartHunt.Travel.FEED;
-        String movement=feed?"PoGoCoordinates · auto-teleport":travel==SmartHunt.Travel.LOCAL?"Stay here":travel==SmartHunt.Travel.MIXED?
-            "Walk up to "+(int)NearbyController.TELEPORT_METERS+" m, otherwise teleport":
-            travel==SmartHunt.Travel.WALK?"Walk":"Teleport";
-        body.addView(SettingsUi.caption(ui,movement+" · Automatic catches may use balls and berries."+
-            (feed?" Uses coordinate lookups. Radius searches send your starting location.":travel==SmartHunt.Travel.LOCAL?"":" Nearby feeds receive your map location.")+
-            " Each preset uses its saved rules and limits. Unsaved filters and goals do not apply. A time limit advances to the next preset. Stop cancels the whole queue."));
+        boolean feed=preview.uses(SmartHunt.Travel.FEED);
+        boolean regional=preview.uses(SmartHunt.Travel.WALK)||preview.uses(SmartHunt.Travel.MIXED)||preview.uses(SmartHunt.Travel.TELEPORT);
+        body.addView(SettingsUi.caption(ui,"Automatic catches may use balls and berries."+
+            (feed?" Feed stages use coordinate lookups. Radius searches send your starting location.":"")+
+            (regional?" Regional feeds receive your map location.":"")+
+            " Each preset uses the movement shown above. The smaller of the preset and queue limits applies. Only the current follow-up selection applies after the final stage. Stop cancels the queue."));
         EditText time=field(body,"Minutes per preset (required)");
         EditText radius=field(body,feed?"Radius in metres (blank or 0 = worldwide)":"Radius from start in metres (blank = "+HuntGoal.MAX_RADIUS+")");
+        if(savedMinutes>0)time.setText(String.valueOf(savedMinutes));
+        if(savedRadius>0)radius.setText(String.valueOf(savedRadius));
         if(dailies!=0){
             StringBuilder text=new StringBuilder("After the last preset reaches a goal, skip completed dailies and run");
             for(EzDailies.Step step:EzDailies.AFTER_HUNT)if((dailies&step.bit())!=0)text.append("\n• ").append(step.label);
@@ -110,17 +162,21 @@ final class HuntQueueDialog {
             }
             String busy=SmartHunt.conflict();
             if(!busy.isEmpty()){message("Stop "+busy+" first.");return;}
-            if(travel!=SmartHunt.Travel.LOCAL){
+            if(feed&&!LiveFeedSession.pogoCoordinates(activity).signedIn()){
+                message("Sign in to PoGoCoordinates, then return to start.");PogoFeedDialog.show(activity);return;
+            }
+            if(preview.moves()){
                 String block=SmartHunt.travelBlock();
                 if(!block.isEmpty()){message(block);return;}
-                if(travel==SmartHunt.Travel.WALK&&Control.engine.speedKmh<=0){message("Set a walking speed first.");return;}
+                if((preview.uses(SmartHunt.Travel.WALK)||preview.uses(SmartHunt.Travel.MIXED))&&Control.engine.speedKmh<=0){message("Set a walking speed first.");return;}
             }
             try{
                 String distance=radius.getText().toString().trim();
                 HuntQueue plan=new HuntQueue(owner,picks,Integer.parseInt(time.getText().toString().trim()),
-                    distance.isEmpty()?0:Integer.parseInt(distance),travel,dailies);
+                    distance.isEmpty()?0:Integer.parseInt(distance),fallback,dailies,tiers);
                 if(!SmartHunt.startQueue(plan)){message("Hunt unavailable. Reopen Smart Hunt.");return;}
-                confirm.dismiss();picker.dismiss();parent.dismiss();
+                if(SmartHunt.activeQueue()==plan)plan.track(new Checkpoint(recovery));
+                confirm.dismiss();if(picker!=null)picker.dismiss();parent.dismiss();
             }catch(NumberFormatException e){message("Enter whole minutes and an optional radius.");}
             catch(IllegalArgumentException e){message(e.getMessage());}
         });

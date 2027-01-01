@@ -53,8 +53,14 @@ public final class CollectionIntelligenceTest {
         if (args.length > 0) {
             byte[] bytes = java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(args[0]));
             MedalCatalog bundled = MedalCatalog.parse(new String(bytes, java.nio.charset.StandardCharsets.UTF_8));
-            int runs = 0, walks = 0;
+            int runs = 0, walks = 0, regions = 0;
+            Set<Integer> covered = new HashSet<>();
             for (MedalCatalog.Medal medal : bundled.medals) {
+                if ("pokedex_region".equals(medal.metric)) {
+                    regions++;
+                    equal(medal.tiers[3], medal.region().size(), "bundled region size");
+                    for (int id : medal.region()) expect(covered.add(id), "unique regional target");
+                }
                 if (medal.walkable()) walks++;
                 if (!medal.huntable()) continue;
                 runs++;
@@ -62,6 +68,7 @@ public final class CollectionIntelligenceTest {
                 if ("type_catch".equals(medal.metric)) expect(!medal.targets.isEmpty(), "target species required");
                 for (int tier : medal.tiers) expect(tier > 0, "no unknown catch goal");
             }
+            equal(10, regions, "regional storage hunts");
             equal(3, walks, "bundled automatic medal walks");
             equal(22, runs, "bundled automatic medal hunts");
         }

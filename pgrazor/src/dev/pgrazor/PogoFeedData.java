@@ -667,11 +667,36 @@ public final class PogoFeedData {
         return ts * 1000L;
     }
 
-    /** Raw id-like field (form/costume/gender/size): kept when present and non-negative, else -1. */
+    /** Preserve numeric variants through search normalization. Labels alone never identify a game enum. */
+    public static void copyVariants(JSONObject raw, JSONObject normalized) throws JSONException {
+        copyVariant(raw, normalized, "form", "form_id");
+        copyVariant(raw, normalized, "costume", "costume_id");
+    }
+
+    private static void copyVariant(JSONObject raw, JSONObject normalized, String key, String idKey) throws JSONException {
+        int value = optRawId(raw, key);
+        if (!raw.isNull(idKey)) {
+            int explicit = optRawId(raw, idKey);
+            if (explicit < 0 || value >= 0 && value != explicit) return;
+            value = explicit;
+        }
+        if (value >= 0) normalized.put(key, value);
+    }
+
+    /** Keep only integral, non-negative ids. optInt truncates fractions and can wrap large ids. */
     private static int optRawId(JSONObject o, String key) {
-        if (!o.has(key) || o.isNull(key)) return -1;
-        int v = o.optInt(key, -1);
-        return v >= 0 ? v : -1;
+        Object raw = o.opt(key);
+        if (raw instanceof Number) {
+            double value = ((Number) raw).doubleValue();
+            return value >= 0 && value <= Integer.MAX_VALUE && value == Math.rint(value) ? (int) value : -1;
+        }
+        if (!(raw instanceof String)) return -1;
+        String digits = ((String) raw).trim();
+        if (digits.isEmpty() || digits.length() > 10) return -1;
+        for (int i = 0; i < digits.length(); i++)
+            if (digits.charAt(i) < '0' || digits.charAt(i) > '9') return -1;
+        long value = Long.parseLong(digits);
+        return value <= Integer.MAX_VALUE ? (int) value : -1;
     }
 
     /** Individual IV component (0..15); -1 when absent or out of range. */

@@ -506,6 +506,13 @@ final class CollectionIntelligenceDialog {
                 Button delete = button("Delete");
                 delete.setOnClickListener(v -> confirmDelete(goal));
                 List<Button> actions = new ArrayList<>();
+                int rules = CollectionGoals.feedRules(goal.type);
+                if (rules != 0) {
+                    Button direct = button("Auto hunt");
+                    direct.setOnClickListener(v -> reviewDirectGoal(goal.type.label, goal.targets, rules, false));
+                    actions.add(direct);
+                    open.setText("Customize");
+                }
                 actions.add(open);
                 actions.add(delete);
                 addCard(goal.type.label + " · " + goal.targets.size() + " target species", body, actions);
@@ -639,6 +646,52 @@ final class CollectionIntelligenceDialog {
         return CollectionData.join(names, ", ");
     }
 
+    private void reviewDirectGoal(String title, List<Integer> ids, int rules, boolean regional) {
+        if (!sameProfile() || !dialog.isShowing()) return;
+        java.util.BitSet targets = new java.util.BitSet();
+        for (int id : ids) {
+            if (id < 1 || id > PogoFeedFilters.MAX_SPECIES_ID) {
+                toast("This list includes species outside feed coverage.");
+                return;
+            }
+            targets.set(id);
+        }
+        if (targets.isEmpty()) { toast("No targets remaining"); return; }
+        AlertDialog review = new AlertDialog.Builder(ui).setTitle(title)
+            .setMessage("Read storage and hunt one missing match per species across " + targets.cardinality()
+                + " targets. Already owned matches are skipped. Some species may never appear in the wild."
+                + (regional ? "\n\nThis checks storage. Transferred Pokémon can already be registered in the Pokédex." : "")
+                + "\n\nAuto-teleport worldwide via PoGoCoordinates. Uses lookups, balls and possibly berries. Stop in Automation → Medals.")
+            .setNegativeButton("Cancel", null).setPositiveButton("Start hunt", null).create();
+        trackChild(review);
+        review.show();
+        MapTheme.styleButtons(review);
+        review.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            if (!canStartFeed()) return;
+            HuntGoal plan = new HuntGoal(SystemClock.elapsedRealtime(), 0, 0, 0, 0, 0);
+            plan.medal(title, targets, 0);
+            if (SmartHunt.startCollection(plan, rules)) dialog.dismiss();
+            else toast("Could not start collection hunt");
+        });
+    }
+
+    private boolean canStartFeed() {
+        if (!sameProfile() || !dialog.isShowing()) return false;
+        if (SmartHunt.running()) { toast("Stop the active hunt first"); return false; }
+        if (!SniperAccess.signedIn(activity)) { SniperAccess.signIn(activity); return false; }
+        if (!LiveFeedSession.pogoCoordinates(activity).signedIn()) {
+            toast("Sign in to PoGoCoordinates, then return to start");
+            PogoFeedDialog.show(activity);
+            return false;
+        }
+        if (!Control.nearbyLive() || !Control.automationReady()) { toast("Wait for the game map"); return false; }
+        String conflict = SmartHunt.conflict();
+        if (!conflict.isEmpty()) { toast("Stop " + conflict + " first"); return false; }
+        String block = SmartHunt.travelBlock();
+        if (!block.isEmpty()) { toast(block); return false; }
+        return true;
+    }
+
     private void reviewGoal(CollectionGoals.Goal goal) {
         if (!sameProfile()) { dialog.dismiss(); return; }
         // Constructing the shared NearbyFeeds restores this profile's saved hunt rules before merging.
@@ -717,7 +770,8 @@ final class CollectionIntelligenceDialog {
                 final MedalCatalog.Medal medal = m;
                 final MedalCatalog.Progress p = catalog.progress(m, data, hasReading, caught, km, hatched, stops);
                 String status = p.status;
-                if (medal.unavailable()) {
+                if ("pokedex_region".equals(medal.metric)) status = "Hunt missing species · storage only";
+                else if (medal.unavailable()) {
                     status = "Unavailable — " + (medal.missingDependencies.isEmpty() ? "no verified game field exposed"
                         : medal.missingDependencies.get(0));
                 }
@@ -744,6 +798,19 @@ final class CollectionIntelligenceDialog {
         if (!m.notes.isEmpty()) b.append("Notes: ").append(m.notes).append('\n');
         if (!m.evidence.isEmpty()) b.append("Evidence: ").append(m.evidence).append('\n');
         b.append("Source: ").append(m.source);
+        List<Integer> region = m.region();
+        if (!region.isEmpty()) {
+            AlertDialog details = new AlertDialog.Builder(ui).setTitle(m.name)
+                .setMessage("Hunt missing storage species #" + region.get(0) + "–" + region.get(region.size() - 1)
+                    + ". Pokédex registrations are unavailable.\n\n" + m.requirement)
+                .setPositiveButton("Hunt missing", (d, w) -> reviewDirectGoal(m.name, region, Hunt.ACTIVE | Hunt.MISSING, true))
+                .setNeutralButton("Details", (d, w) -> showMessage(m.name, b.toString()))
+                .setNegativeButton("Cancel", null).create();
+            trackChild(details);
+            details.show();
+            MapTheme.styleButtons(details);
+            return;
+        }
         if (!m.huntable() && !m.walkable()) { showMessage(m.name, b.toString()); return; }
         String[] options = new String[m.tiers.length];
         for (int i = 0; i < options.length; i++) {
@@ -791,14 +858,19 @@ final class CollectionIntelligenceDialog {
         String rule = m.task.replace("___", String.valueOf(target));
         if (size != 0) rule += " Size comes from the feed and can be wrong.";
         if ("type_catch".equals(m.metric)) rule += " Includes " + m.targets.cardinality() + " species whose listed forms share this type.";
+        android.content.SharedPreferences progressStore = AccountProfiles.preferences(activity, "medal-catches-v1");
+        int previous = m.exact() ? 0 : progressStore.getInt(m.id, 0);
         String progress = m.exact() ? "Wait for a fresh lifetime count, then stop at " + target + "."
             : "Game progress unavailable. Enter your in-game count to hunt the remainder, or leave blank for " + target
                 + " new catches. Only confirmed catches count here. Check medal credit in game.";
+        if (previous > 0) progress += "\n\nSaved count on this profile · " + previous
+            + " (starting count + successful catches). Check it against your medal before continuing.";
         AlertDialog.Builder builder = new AlertDialog.Builder(ui).setTitle(title)
-            .setMessage(rule + "\n\n" + progress + "\n\nAuto-teleport worldwide using PoGoCoordinates. This run replaces your usual filters temporarily and can spend lookups, balls and berries. Stop from Automation → Medals. Each run is limited to " + HuntRun.MAX_CHECKS + " destinations.");
+            .setMessage(rule + "\n\n" + progress + "\n\nAuto-teleport worldwide using PoGoCoordinates. This run replaces your usual filters temporarily and can spend lookups, balls and berries. Stop from Automation → Medals. Expired reports are cleared as you go.");
         EditText count = new EditText(ui);
         if (!m.exact()) {
             count.setHint("Current medal count (optional)");
+            if (previous > 0) count.setText(String.valueOf(previous));
             count.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
             builder.setView(count);
         }
@@ -813,22 +885,15 @@ final class CollectionIntelligenceDialog {
             try { current = input.isEmpty() ? 0 : Integer.parseInt(input); }
             catch (NumberFormatException invalid) { count.setError("Enter a whole number"); return; }
             if (current < 0 || current >= target) { count.setError("Enter 0–" + (target - 1) + " or choose a higher tier"); return; }
-            if (SmartHunt.running()) { toast("Stop the active hunt first"); return; }
-            if (!SniperAccess.signedIn(activity)) { SniperAccess.signIn(activity); return; }
-            if (!LiveFeedSession.pogoCoordinates(activity).signedIn()) {
-                toast("Sign in to PoGoCoordinates, then return to start");
-                PogoFeedDialog.show(activity);
-                return;
-            }
-            if (!Control.nearbyLive() || !Control.automationReady()) { toast("Wait for the game map"); return; }
-            String conflict = SmartHunt.conflict();
-            if (!conflict.isEmpty()) { toast("Stop " + conflict + " first"); return; }
-            String block = SmartHunt.travelBlock();
-            if (!block.isEmpty()) { toast(block); return; }
+            if (!canStartFeed()) return;
             HuntGoal plan = new HuntGoal(SystemClock.elapsedRealtime(), 0, 0, 0, 0, 0);
             plan.medal(title, m.targets, size);
             if (m.exact()) plan.collector(new int[]{target});
-            if (SmartHunt.startMedal(plan, m.exact() ? 0 : target - current)) dialog.dismiss();
+            else plan.checkpoint(current, value -> progressStore.edit().putInt(m.id, value).apply());
+            if (SmartHunt.startMedal(plan, m.exact() ? 0 : target - current)) {
+                if (!m.exact()) progressStore.edit().putInt(m.id, current).apply();
+                dialog.dismiss();
+            }
             else toast("Could not start medal hunt");
         });
     }

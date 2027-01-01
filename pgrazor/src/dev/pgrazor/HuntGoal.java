@@ -19,6 +19,7 @@ final class HuntGoal {
     }
     boolean medalRun(){return !medalName.isEmpty();}
     String medalName(){return medalName;}
+    int speciesCount(){return species==null?0:species.cardinality();}
     boolean targetSpecies(int dex){return species==null||species.isEmpty()||dex>0&&species.get(dex);}
     int feedSize(){return size;}
     boolean targetSize(int actual){return size==0||size==actual;}
@@ -46,7 +47,16 @@ final class HuntGoal {
     }
     boolean collecting(){return tiers!=null;}
     boolean needsStats(){return dust>0||collecting();}
-    void caught(){if(initial>=0)confirmed++;}
+    private java.util.function.IntConsumer saveCount;
+    private int priorCount,runCatches;
+    void checkpoint(int count,java.util.function.IntConsumer save){
+        if(!medalRun()||collecting()||count<0||save==null)throw new IllegalArgumentException();
+        priorCount=count;saveCount=save;
+    }
+    void caught(){
+        if(initial>=0)confirmed++;
+        if(saveCount!=null)saveCount.accept(priorCount+(++runCatches));
+    }
     private long progress(){return Math.max(lifetime,initial+confirmed);}
     boolean medalReached(){return threshold>=0&&progress()>=threshold;}
     boolean observeCaught(long now,long at,double count){

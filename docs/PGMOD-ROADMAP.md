@@ -18,13 +18,13 @@ New Smart Hunt runs offer **PoGoCoordinates feed · auto-teleport** first. The c
 
 Smart Hunt searches the existing PoGoCoordinates client on a worker and rotates selected species in groups of up to 100. It checks expiry, filters and storage before attempting up to three locked coordinate lookups per refresh. It respects the provider refresh interval, rate limits and local cooldown. Missing encounter IDs or expiry times are skipped. A local spawn cannot replace an empty feed. After arrival the loaded map must confirm the target species, encounter ID and position. A feed report never authorizes a throw on its own.
 
-Stay here, Walk, Teleport and mixed regional travel remain separate choices. Loading an individual preset still resets travel to Stay here and turns catching off. Choose the feed again before starting, or use Run presets in sequence with the feed selected. Feed hunts reject the loaded-only rule.
+Stay here, Walk, Teleport and mixed regional travel remain separate choices. Feed hunts reject the loaded-only rule. Exact form and costume filters require numeric IDs. Names alone or conflicting values cannot confirm a match. The feed checks cached coordinates first.
 
 ### Current player workflow
 
 1. In **Automation → Smart Hunt**, use **Choose species** to restrict targets, or leave **Only saved targets** off and use **Exclude species** to skip a few. Exclusions win if both lists contain a species. With a target list, the eligible count subtracts the overlap. Ordinary Nearby browsing is unchanged.
 2. **Choose missing collection** offers missing shinies, Hundos and Shundos. Missing Hundos permits a species with no stored specimen and requires perfect IVs before throwing. The Shundo option selects shiny, perfect IVs and skip-owned together. It clears incompatible collection and IV rules. Review any remaining conditions and species restrictions. A shiny and a separate perfect specimen do not count as a Shundo. An existing perfect specimen with unknown shiny status blocks that species until a reliable read. The rule is per species, not per costume or form.
-3. **Hunt presets** stores up to 20 named sets per profile on the device. Save current records species, exclusions, rules, one-per-species and run limits. Loading fills the form with automatic catching off and travel reset to Stay here. An existing run continues under its old rules until Apply. Named presets are local only. The selected exclusion list and active filter flags are included in settings backups.
+3. **Hunt presets** stores up to 20 named sets per profile on the device. New presets remember catching, travel, targeting rules, forms, costumes, radius, goals, berry choices and follow-ups. Older individual presets open with catching off and Stay here selected. Loading fills the form. Review it before starting or applying changes. Named presets are local only. The selected exclusion list and active filter flags are included in settings backups.
 4. Choose travel, limits and automatic catching explicitly. Storage-dependent automatic hunts request a local read at startup and after catches. They wait for exports and never use partial storage. Automatic hunts retry a missing or stale read after a minute. They join an active read and wait behind an export. Monitoring still needs a current snapshot for storage rules.
 5. Confirmed shiny, Hundo and Shundo catches stay excluded under their respective missing-collection rules during this run, even if the next inventory read lags behind. Apply retains that protection. Stop clears it. The next automatic storage hunt requests a fresh read.
 6. If the app loses inventory readiness or the map session changes during a throw, automatic catching pauses in monitoring mode. Check the game before explicitly enabling it again. A disconnected host or a changed profile stops the run. No catch credit is inferred from a missing response.
@@ -57,11 +57,17 @@ The same queue can follow a confirmed catch limit, one-per-species completion, C
 ### Running a sequence
 
 1. Save each set of targeting rules under **Automation → Smart Hunt → Hunt presets**. Set the desired check or catch limits in each preset. A preset without either limit can still run on a timer.
-2. Choose a travel mode in Smart Hunt. Select any optional follow-up dailies under **Run goals, filters and follow-up tasks**. Leave automatic catching enabled.
+2. Review each preset’s travel mode. Older queue entries use the current travel selection. Choose any final follow-up dailies under **Run goals, filters and follow-up tasks**. Leave automatic catching enabled.
 3. Tap **Run presets in sequence**. Select presets in the order you want them to run. Uncheck and recheck a preset to move it to the end. Review the actual species counts, rules, travel mode and limits. Enter minutes per preset and an optional radius from the original starting point. Tap **Start queue** once.
 4. Tap the movable automation status to see the queue or stop it. A completed stage or its timer advances to the next stage when the map is available. Only a final goal completion can launch dailies. A final timeout ends the run. A profile change, loss of sign-in, an uncertain catch or movement takeover during travel cancels the queue. A subsequent run requires a new start.
 
-Each stage reads a snapshot of its preset. Unsaved form, costume, berry and farming options from the single-run screen are excluded. Storage rules request a fresh read. Checked encounters and confirmed collection catches carry over between stages, while stage counters start at zero. The queue lasts at most 10,080 scheduled minutes in total, plus any outstanding throw or map handoff. The last summary is in memory for the same profile.
+Each stage uses its saved rules and the tighter applicable time and radius limits. Storage rules request a fresh read. Checked encounters and confirmed collection catches carry over between stages, while stage counters start at zero. Only the follow-ups reviewed for this queue can run at the end.
+
+After an unexpected exit, open **Run presets in sequence** to review the remaining stages. The interrupted stage restarts from zero with a new search origin. Travel and item use can repeat. Stop clears recovery.
+
+When the catcher reports no ordinary balls left, Smart Hunt requests inventory every 15 seconds. A fresh reading of Poké, Great or Ultra Balls lets the active hunt continue. Timers still apply. The app buys nothing.
+
+Visit-only GPX tours save progress on arrival. Resume the remaining stops from the tour screen. Older totals without recorded locations require restarting the tour. Opening the app never starts travel.
 
 ### Other automatic behaviors
 
@@ -84,7 +90,7 @@ No verified game action was found for releasing Kecleon, joining a party, enteri
 | Change profile while waiting for the map, or press Stop during a handoff | No further travel, throws or dailies on either account |
 | Defer a cooling trainer whose limit is lower than the shared limit | The lower limit is still enforced after switching back |
 | Open Session Stats and Showcases during a storage export | The export completes undisturbed and current-profile data refreshes after it finishes |
-| Save a preset with two targets, one exclusion, and a limit of one catch | Load the preset with automatic catching off. Verify only one eligible target and no movement. Cancel must leave the active hunt unchanged. Switch profiles and verify isolation. |
+| Save a preset with two targets, one exclusion, and a limit of one catch | Verify that loading restores the saved mode without starting a catch. Verify only one eligible target and no movement. Cancel must leave the active hunt unchanged. Switch profiles and verify isolation. |
 | Start a missing-Shundo hunt with an export in progress | The export finishes normally. No travel or item use before a complete inventory snapshot. Confirm one result against the game, then confirm the same species is skipped. |
 | Trigger a map session change while checking and again during a throw | A pending check is discarded. An uncertain throw cannot authorize a new catch. Inspect diagnostics for the actual readiness transition. |
 | Close the hunt and browse Nearby | Ordinary Nearby filters remain independent. Only the Matches view uses hunt restrictions. Verify exclusions survive relaunch and settings restore. |

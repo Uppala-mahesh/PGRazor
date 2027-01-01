@@ -16,11 +16,18 @@ final class SmartHunt {
     private static Moonani moonani;
     private static void releaseFeed(){if(moonani!=null){moonani.close();moonani=null;}if(feed!=null){feed.close();feed=null;}}
     private static final long ARRIVAL_MS=15000, MAP_LOAD_MS=8000, PREVIEW_MS=2000;
+    static long feedMinLife(){return PREVIEW_MS+MAP_LOAD_MS;}
     private static final double PIN_METERS=20;
     private static final int KECLEON=352;
     private static final long STOP_WAIT_MS=45000;
     private static volatile boolean stops;
     static boolean huntingStops(){return running&&stops;}
+    static synchronized boolean startCollection(HuntGoal plan,int rules){
+        if(running||!Control.automationReady()||!conflict().isEmpty()||!travelBlock().isEmpty()
+                ||!plan.medalRun()||plan.speciesCount()==0||!Hunt.usesStorage(rules)||(rules&Hunt.ACTIVE)==0)return false;
+        start(rules,true,Travel.FEED,plan.speciesCount(),0,0,plan);
+        return true;
+    }
     static synchronized boolean startMedal(HuntGoal plan,int catches){
         if(running||!Control.automationReady()||!conflict().isEmpty()||!travelBlock().isEmpty()
             ||!plan.medalRun()||catches<0||catches>HuntRun.MAX_CHECKS||plan.collecting()!=(catches==0))return false;
@@ -76,6 +83,9 @@ final class SmartHunt {
     private static Hunt.Inventory previous;
     private static final long STORAGE_RETRY_MS=60000;
     private static long retryStorageAt,followUntil;
+    private static final long BAG_RETRY_MS=15000;
+    private static long outOfBalls=-1,nextBagRead;
+    private static final String NO_BALLS="No Poké, Great or Ultra Balls left";
 
     private static HuntQueue queue;
     static synchronized boolean queued(){return queue!=null;}
@@ -89,12 +99,12 @@ final class SmartHunt {
     private static void beginStage(long now){
         HuntQueue.Stage stage=queue.current();
         HuntPreset p=stage.preset;
-        HuntGoal nextGoal=new HuntGoal(now,queue.radius,queue.minutes,0,0,0);
+        HuntGoal nextGoal=queue.goal(now);
         if(!queue.more())nextGoal.dailies=queue.dailies;
         run=new HuntRun(0,0);followUntil=retryStorageAt=0;
         refreshStorage=Hunt.usesStorage(p.mask);
         if(refreshStorage)previous=PokemonDumpSettings.inventory();
-        start(p.mask,true,queue.travel,p.each?stage.species.count():0,p.checks,p.catches,nextGoal);
+        start(p.mask,true,queue.mode(),p.each?stage.species.count():0,p.checks,p.catches,nextGoal);
     }
     static boolean running(){return running;}
     static boolean automatic(){return running&&automatic;}
@@ -153,6 +163,8 @@ final class SmartHunt {
             lastProfile=profile;
             lastReport=(queue==null?"":queue.history()+queue.title()+" · ")+run.progress()+collectionProgress()+goal.status(SystemClock.elapsedRealtime())+" · "+run.size()+" destinations";
         }
+        if(queue!=null)queue.clearRecovery();
+        outOfBalls=-1;nextBagRead=0;
         releaseFeed();reviewed=null;queue=null;goal=new HuntGoal(0,0,0,0,0,0);
         cancelLeg();run=new HuntRun(0,0);running=false;stops=false;refreshStorage=false;retryStorageAt=followUntil=0;resetTarget();previous=null;tried.clear();status="";
     }
@@ -184,6 +196,7 @@ final class SmartHunt {
         walkToken=arrived=0;destination=null;
     }
     private static boolean selected(NearbyFeeds feeds,int dex){
+        if(goal.medalRun())return goal.targetSpecies(dex);
         return queue==null?feeds.huntSpecies(dex):queue.current().species.accepts(dex);
     }
     private static void reviewCollection(NearbyFeeds feeds,Hunt.Inventory bag){
@@ -204,7 +217,7 @@ final class SmartHunt {
             +(ownedSkips==0?"":" · "+ownedSkips+" already owned");
     }
     private static boolean wanted(NearbyFeeds feeds,int dex){
-        return stops?dex==KECLEON:(goal.medalRun()?goal.targetSpecies(dex):selected(feeds,dex))
+        return stops?dex==KECLEON:selected(feeds,dex)
             &&((mask&Hunt.MISSING)==0||!caughtSpecies.get(dex))
             &&((mask&Hunt.SKIP_SHUNDO)==0||!caughtShundos.get(dex))
             &&((mask&Hunt.SKIP_PERFECT)==0||!caughtPerfect.get(dex))
@@ -214,7 +227,12 @@ final class SmartHunt {
         if(item.fort!=null)return null;
         return item.row!=null?item.row.base.encounterId:item.feed.encounterId;
     }
+    private static void visit(NearbyItem item,long wall){
+        if(goal.medalRun())run.visit(pin(item),encounter(item),item.endsAt(wall));
+        else run.visit(pin(item));
+    }
     private static String pin(NearbyItem item){
+        if(goal.medalRun()&&item.feed!=null)return "encounter:"+encounter(item);
         if(item.fort!=null){
             String id=item.fort.stopId();
             return "stop:"+(id.isEmpty()?item.key():id)+"@"+item.fort.kecleonUntil;
@@ -285,7 +303,12 @@ final class SmartHunt {
         if(view.state!=NearbyController.NativeState.READY&&view.state!=NearbyController.NativeState.EMPTY){
             pending=null;report("Waiting for the game map");return;
         }
-        if(run.size()>=LIMIT||tried.size()>=LIMIT){if(travel==Travel.FEED){stop();return;}travel=Travel.LOCAL;report("Travel limit reached");return;}
+        if(goal.medalRun()){
+            if(!run.space(now,tried)){pending=null;report("Waiting for old feed reports to expire");return;}
+        }else if(run.size()>=LIMIT||tried.size()>=LIMIT){
+            if(travel==Travel.FEED){stop();return;}
+            travel=Travel.LOCAL;report("Travel limit reached");return;
+        }
         double lat=Control.currentLatitude(),lon=Control.currentLongitude(),best=Double.POSITIVE_INFINITY;
         NearbyItem pick=null;
         long wait=Long.MAX_VALUE,clock=SystemClock.elapsedRealtime();
@@ -371,12 +394,12 @@ final class SmartHunt {
         if(direct&&!stops){
             name+=" · PoGoCoordinates";
             if(best<=Hunt.RANGE){
-                pending=null;destination=pick;run.visit(pin(pick));arrived=clock;
+                pending=null;destination=pick;visit(pick,now);arrived=clock;
                 report("Checking "+name+" on the map");return;
             }
         }
         if(pick.fort!=null&&best<=Hunt.RANGE){
-            pending=null;destination=pick;run.visit(pin(pick));arrived=SystemClock.elapsedRealtime();
+            pending=null;destination=pick;visit(pick,now);arrived=SystemClock.elapsedRealtime();
             report("Tap Kecleon off "+name);return;
         }
         String key=pin(pick)+"/"+encounter(pick);
@@ -385,7 +408,7 @@ final class SmartHunt {
             report((walk(best)?"Walk to ":"Teleport to ")+name+" · "+Math.round(best)+" m · "+((departAt-clock+999)/1000)+"s");
             return;
         }
-        pending=null;destination=pick;run.visit(pin(pick));
+        pending=null;destination=pick;visit(pick,now);
         if(walk(best)){
             synchronized(Control.engine){
                 Control.engine.walkRoute(new double[][]{{pick.lat,pick.lon}});
@@ -436,7 +459,9 @@ final class SmartHunt {
         next=now+POLL_MS;
         if(!current()||!Control.nearbyLive()){stop();return;}
         if(goal.medalRun()&&!automatic){
-            stop();lastReport+=" · Medal hunt interrupted";return;
+            String detail=status;
+            stop();lastReport+=" · Medal hunt interrupted";
+            android.widget.Toast.makeText(activity,"Medal hunt stopped · "+detail,android.widget.Toast.LENGTH_LONG).show();return;
         }
         if(queue!=null&&!automatic){
             stop();lastReport+=" · Automatic catching interrupted, queue cancelled";
@@ -466,6 +491,13 @@ final class SmartHunt {
         }
         if(automatic&&!throwing&&queue!=null&&queue.more()&&goal.expired(now)){
             resetTarget();finish(activity,"Stage timed out",now);return;
+        }
+        if(automatic&&outOfBalls>=0){
+            if(!Control.ballsAvailableAfter(outOfBalls)){
+                if(now>=nextBagRead){Control.requestItemCatalog();nextBagRead=now+BAG_RETRY_MS;}
+                report("Out of balls · paused until restocked");return;
+            }
+            outOfBalls=-1;nextBagRead=0;
         }
         if(automatic&&target==null){
             boolean fresh=!goal.needsStats()||SessionStats.updateGoal(goal,now);
@@ -583,6 +615,10 @@ final class SmartHunt {
             case "checked":if(throwing)return true;run.checked();report("Skipped "+name);break;
             case "fled":case "missing":report(name+" got away");break;
             case "failed":case "error":
+                if("failed".equals(phase)&&NO_BALLS.equals(event.optString("message"))){
+                    outOfBalls=SystemClock.elapsedRealtime();nextBagRead=0;
+                    cancelLeg();releaseFeed();report("Out of balls · paused until restocked");break;
+                }
                 automatic=false;report("Monitoring only · "+event.optString("message","Catch failed"));break;
             default:return true;
         }

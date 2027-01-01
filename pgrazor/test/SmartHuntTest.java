@@ -84,6 +84,39 @@ public final class SmartHuntTest {
         check(Control.jumps==4,"stop during countdown cancels departure");
         SmartHunt.stop();
     }
+    static void stockPause()throws Exception{
+        SmartHunt.stop();Control.engine.position(1,2);
+        start(0,true);snapshot("{species:25,id:'88',lat:1,lon:2}");tick();
+        long req=request();SmartHunt.publish(event(req,"keep"));
+        SmartHunt.publish(event(req,"failed").put("message","No Poké, Great or Ultra Balls left"));
+        snapshot("{species:25,id:'188',lat:1,lon:2}");tick();tick();
+        check(SmartHunt.automatic()&&SmartHunt.config()==null&&Control.bagReads==1,"pause, throttle inventory and do not throw");
+        Control.restock=SystemClock.now;tick();
+        check(SmartHunt.config()!=null&&SmartHunt.config().contains("|188|"),"fresh stock resumes matching");
+        SmartHunt.stop();
+    }
+    static void longRuns()throws Exception{
+        HuntRun run=new HuntRun(0,0);
+        java.util.HashSet<String> tried=new java.util.HashSet<>();
+        for(int i=0;i<HuntRun.MAX_CHECKS;i++){
+            String id="id"+i;
+            run.visit(id,id,2000+i);tried.add(id);run.caught();
+        }
+        check(!run.space(1999,tried),"keep active reports at capacity");
+        check(run.space(2000,tried)&&!tried.contains("id0")&&tried.contains("id1"),"only expired reports retire");
+        run.visit("next","next",9999);
+        check(run.size()==4097&&run.progress().contains("4096 caught"),"continue past 4096 without losing counts");
+        SmartHunt.stop();Control.engine.position(1,2);
+        java.util.BitSet targets=new java.util.BitSet();targets.set(7);
+        HuntGoal goal=new HuntGoal(SystemClock.now,0,0,0,0,0);
+        goal.medal("Storage",targets,0);
+        check(SmartHunt.startCollection(goal,Hunt.ACTIVE|Hunt.MISSING),"direct collection start");
+        Hunt.Inventory inventory=new Hunt.Inventory();
+        check(inventory.accept(0,1,true,new org.json.JSONArray("[{dex:7,atk:1,def:1,hp:1}]")),"owned target");
+        inventory.captured=14;PokemonDumpSettings.bag=inventory;
+        snapshot("");tick();
+        check(!SmartHunt.running()&&SmartHunt.summary().contains("1 already owned"),"no lookup when storage already covers collection");
+    }
     static void medals()throws Exception{
         SmartHunt.stop();Control.engine.position(1,2);
         Control.nearbyHunt=Hunt.MISSING;
@@ -91,6 +124,8 @@ public final class SmartHuntTest {
         species.set(25);
         HuntGoal fan=new HuntGoal(SystemClock.now,0,0,0,0,0);
         fan.medal("Pikachu Fan · Bronze",species,0);
+        int[] saved={2};
+        fan.checkpoint(2,n->saved[0]=n);
         species.clear();
         check(fan.targetSpecies(25)&&!fan.targetSpecies(2),"independent medal targets");
         check(SmartHunt.startMedal(fan,1)&&!SmartHunt.startMedal(fan,1),"single medal run");
@@ -101,7 +136,9 @@ public final class SmartHuntTest {
         long req=Long.parseLong(SmartHunt.config().split("[|]")[1]);
         SmartHunt.publish(event(req,"keep"));tick();
         check(SmartHunt.running()&&SmartHunt.status().contains("Pikachu Fan"),"encounter alone never credits medal");
-        SmartHunt.publish(event(req,"caught"));tick();
+        check(saved[0]==2,"no medal progress on a throw");
+        SmartHunt.publish(event(req,"caught"));SmartHunt.publish(event(req,"caught"));tick();
+        check(saved[0]==3,"one saved increment for one confirmed catch");
         check(!SmartHunt.running()&&Control.nearbyHunt==Hunt.MISSING,"stop on confirmed goal, keep saved rules");
         for(int size:new int[]{1,5}){
             HuntGoal plan=new HuntGoal(SystemClock.now,0,0,0,0,0);
@@ -532,13 +569,17 @@ public final class SmartHuntTest {
         SmartHunt.publish(event(req,"shiny"));Control.ready=false;tick();Control.ready=true;
         snapshot(local.replace("88","89"));tick();
         check(!SmartHunt.automatic()&&SmartHunt.config()==null,"readiness loss during throw must not authorize another catch");
-        travel();kecleon();limits(local);retries();priority();farming();cluster();presets();delayedStorage(local);goals(local);traits(local);queues(local);collectionFinish(local);directFeed(local);medals();moonani();
+        travel();kecleon();limits(local);retries();priority();farming();cluster();presets();delayedStorage(local);goals(local);traits(local);queues(local);collectionFinish(local);directFeed(local);longRuns();medals();moonani();stockPause();
         System.out.println("PASS Smart Hunt encounter selection, validation, confirmed catches, stop and recovery");
     }
 }
 class AccountProfiles {static String id="test";static String currentId(){return id;}}
 class Cooldown {static long wait,away;static long remainingAt(double x,double y){return away;}static long remaining(){return wait;}}
 class Control {
+    static long restock=-1;
+    static int bagReads;
+    static void requestItemCatalog(){bagReads++;}
+    static boolean ballsAvailableAfter(long at){return restock>at;}
     static final MotionEngine engine=new MotionEngine();
     static {engine.position(1,2);}
     static int jumps;
@@ -575,7 +616,7 @@ class PogoFeedClient {
         return PogoFeedData.parse(new org.json.JSONArray("[{dex_id:25,encounter_id:'77',reveal_code:'bad'},"
             +"{dex_id:25,encounter_id:'99',reveal_code:'pin',despawn_ms:"+(now+300000)+"}]"),now);
     }
-    double[] revealOne(String id,String code){
+    double[] revealOne(String id,String code)throws Exception{
         if(!id.equals("99")||!code.equals("pin"))throw new AssertionError("unknown expiry spent lookup");
         reveals++;return new double[]{1.06,2};
     }

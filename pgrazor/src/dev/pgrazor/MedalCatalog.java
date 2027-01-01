@@ -31,6 +31,26 @@ final class MedalCatalog {
             confidence, evidenceLevel, evidence, notes, source;
         final int[] tiers;
         final java.util.BitSet targets = new java.util.BitSet();
+        List<Integer> region() {
+            if (!"pokedex_region".equals(metric)) return Collections.emptyList();
+            int first, last;
+            switch (id) {
+                case "kanto": first = 1; last = 151; break;
+                case "johto": first = 152; last = 251; break;
+                case "hoenn": first = 252; last = 386; break;
+                case "sinnoh": first = 387; last = 493; break;
+                case "unova": first = 494; last = 649; break;
+                case "kalos": first = 650; last = 721; break;
+                case "alola": first = 722; last = 807; break;
+                case "galar": first = 810; last = 898; break;
+                case "hisui": first = 899; last = 905; break;
+                case "paldea": first = 906; last = 1008; break;
+                default: return Collections.emptyList();
+            }
+            List<Integer> ids = new ArrayList<>();
+            for (int dex = first; dex <= last; dex++) ids.add(dex);
+            return ids;
+        }
         boolean walkable() {
             return exact() && tiers.length == 4 && tiers[3] > 0
                 && ("km".equals(metric) || "hatched".equals(metric) || "stops".equals(metric));

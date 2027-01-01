@@ -9,6 +9,24 @@ public final class PogoFeedDataTest {
     }
     public static void main(String[] args) throws Exception {
         long now=1800000000000L;
+        JSONObject variant=new JSONObject().put("encounter_id","753").put("pokemon_id",25)
+            .put("reveal_code","locked").put("despawn_ms",now+60000);
+        PogoFeedData.copyVariants(new JSONObject().put("form","Fall").put("form_id","1667")
+            .put("costume",42).put("costume_id",42),variant);
+        PogoFeedData.Entry locked=PogoFeedData.parse(new JSONArray().put(variant),now).entries.get(0);
+        check(locked.attrs.form==1667&&locked.attrs.costume==42,"Locked reports keep numeric form and costume");
+        JSONObject ordinary=new JSONObject();
+        PogoFeedData.copyVariants(new JSONObject().put("form",0).put("costume","0"),ordinary);
+        check(ordinary.getInt("form")==0&&ordinary.getInt("costume")==0,"Known defaults survive");
+        for(Object raw:new Object[]{"HAT","1.0",true,-1,2.75,4294967301L,"2147483648",JSONObject.NULL}){
+            JSONObject unknown=new JSONObject();
+            PogoFeedData.copyVariants(new JSONObject().put("form",raw).put("costume_id",raw),unknown);
+            check(unknown.length()==0,"Do not guess, wrap or truncate variant ids");
+        }
+        JSONObject conflict=new JSONObject();
+        PogoFeedData.copyVariants(new JSONObject().put("form",12).put("form_id",13).put("costume",8)
+            .put("costume_id",9),conflict);
+        check(conflict.length()==0,"Conflicting ids are unknown");
         JSONArray pokemon=new JSONArray();
         pokemon.put(new JSONObject().put("encounter_id","18446744073709551615").put("dex_id",6)
             .put("lat",37.5).put("lon",-122.4).put("despawn_ms",now+60000)
