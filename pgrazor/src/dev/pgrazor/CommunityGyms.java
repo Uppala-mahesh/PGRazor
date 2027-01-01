@@ -31,6 +31,28 @@ final class CommunityGyms {
         for(int i=1;i<TEAMS.length;i++)if(TEAMS[i].equals(name))return i;
         return 0;
     }
+    boolean sameRequest(CommunityGyms other){
+        return gym.key.equals(other.gym.key)&&team==other.team&&gym.species==other.gym.species
+            &&gym.lat==other.gym.lat&&gym.lon==other.gym.lon&&gym.reported==other.gym.reported
+            &&gym.placed==other.gym.placed&&gym.expires==other.gym.expires;
+    }
+    static java.util.ArrayList<CommunityGyms> filter(org.json.JSONArray rows,String own,double lat,double lon,
+                                                    int km,int minutes,int dex,long now){
+        java.util.ArrayList<CommunityGyms> pins=new java.util.ArrayList<>();
+        java.util.HashSet<String> seen=new java.util.HashSet<>();
+        int ownTeam=team(own);
+        if(ownTeam==0||!CooldownState.valid(lat,lon))return pins;
+        for(int i=0;i<Math.min(GymBattleRequest.LIMIT,rows.length());i++){
+            try{
+                CommunityGyms pin=new CommunityGyms(rows.getJSONObject(i),now);
+                GymBattleRequest g=pin.gym;
+                if(pin.team!=ownTeam&&(dex==0||dex==g.species)&&CooldownState.distance(lat,lon,g.lat,g.lon)<=km
+                    &&(minutes==0||g.placed>0&&now-g.placed>=minutes*60000L)&&seen.add(g.key))pins.add(pin);
+            }catch(IllegalArgumentException|JSONException invalid){}
+        }
+        pins.sort(java.util.Comparator.comparingDouble(pin->CooldownState.distance(lat,lon,pin.gym.lat,pin.gym.lon)));
+        return pins;
+    }
     boolean mature(long now){return gym.placed>0&&now-gym.placed>=FULL_MINUTES*60000L;}
     String title(long now){
         return (mature(now)?"★ ":"")+TEAMS[team]+" · "+ShundoSniper.speciesName(gym.species,"#"+gym.species)
