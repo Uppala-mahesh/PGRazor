@@ -64,10 +64,19 @@ final class MultiAccountUi {
 
         toggle.setOnCheckedChangeListener((v, on) -> { MultiAccount.setSwitchedOn(kind, on); refresh(locked); });
         accounts.setOnClickListener(v -> pick());
-        cooldown.setOnClickListener(v -> {
-            MultiAccount.setCooldownMode(kind, MultiAccount.cooldownMode(kind) == MultiAccount.COOLDOWN_WAIT ? MultiAccount.COOLDOWN_SKIP : MultiAccount.COOLDOWN_WAIT);
-            refresh(locked);
-        });
+        cooldown.setOnClickListener(v -> pickCooldown());
+    }
+
+    private void pickCooldown() {
+        String[] labels = {"Wait here", "Skip this account", "Try other accounts first, then return and wait"};
+        AlertDialog d = new AlertDialog.Builder(Theme.wrap(activity)).setTitle("When an account has a cooldown")
+            .setSingleChoiceItems(labels, MultiAccount.cooldownMode(kind), (dialog, which) -> {
+                if (!locked) { MultiAccount.setCooldownMode(kind, which); refresh(false); }
+                dialog.dismiss();
+            }).setNegativeButton("Cancel", null).create();
+        DialogLifecycle.bind(activity, d, null);
+        d.setOnShowListener(x -> { Theme.chrome(d); Theme.card(d); });
+        d.show();
     }
 
     static MultiAccountUi add(Activity activity, LinearLayout body, MultiAccount.Kind kind) { return new MultiAccountUi(activity, body, kind); }
@@ -79,7 +88,8 @@ final class MultiAccountUi {
         if (toggle.isChecked() != on) toggle.setChecked(on);
         List<String> chosen = MultiAccount.selected(kind);
         accounts.setText(chosen.isEmpty() ? "Pick accounts" : "Accounts: " + chosen.size());
-        cooldown.setText(MultiAccount.cooldownMode(kind) == MultiAccount.COOLDOWN_SKIP ? "Cooldown: Skip" : "Cooldown: Wait");
+        int mode = MultiAccount.cooldownMode(kind);
+        cooldown.setText(mode == MultiAccount.COOLDOWN_DEFER ? "Cooldown: Return later" : mode == MultiAccount.COOLDOWN_SKIP ? "Cooldown: Skip" : "Cooldown: Wait");
         SettingsUi.enabled(toggle, !locked);
         SettingsUi.enabled(choices, on && !locked);
         if (team != null) {

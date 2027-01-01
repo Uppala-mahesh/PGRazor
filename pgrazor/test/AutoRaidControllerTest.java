@@ -588,6 +588,47 @@ public final class AutoRaidControllerTest {
         }
     }
 
+    private static void testDeferredRotation() throws Exception {
+        setup();
+        MultiAccount.Kind raid=MultiAccount.Kind.RAID;
+        MultiAccount.setSelected(raid,java.util.Arrays.asList("first","second"));
+        MultiAccount.setSwitchedOn(raid,true);
+        MultiAccount.setCooldownMode(raid,MultiAccount.COOLDOWN_DEFER);
+        java.util.Properties p=new java.util.Properties();
+        prefs().write(p);
+        AccountSwitcher.account="first";AccountSwitcher.switches=0;
+        Cooldown.remaining=90000;
+        MultiAccount.start(raid,p);
+        MultiAccount.setCooldownMode(raid,MultiAccount.COOLDOWN_WAIT);
+        pollRun();pollRun();
+        require(AccountSwitcher.target.equals("second")&&TrainerTeam.pending()==null,"defer before team selection with frozen mode");
+        require(AccountSwitcher.store.getString("ids","").equals("second,first")&&AccountSwitcher.store.getInt("deferred",0)==1,"persist reordered run");
+        require(MultiAccount.selected(raid).equals(java.util.Arrays.asList("first","second")),"defer does not reorder saved preferences");
+        java.lang.reflect.Field loaded=MultiAccount.class.getDeclaredField("loaded");
+        loaded.setAccessible(true);loaded.setBoolean(null,false);
+        AccountSwitcher.account="second";AccountSwitcher.target="";
+        pollRun();pollRun();pollRun();
+        require(AccountSwitcher.switches==1&&MultiAccount.status().contains("cooldown")&&TrainerTeam.pending()==null,"all cooling accounts wait without rotating forever");
+        Cooldown.remaining=0;pollRun();
+        TrainerTeam.publish(TrainerTeam.pending().token+"|RED");pollRun();
+        require(AutoRaid.running()&&MultiAccount.raidAccount().equals("second"),"first ready account starts");
+        AutoRaid.publish("{\"token\":"+token()+",\"phase\":\"error\",\"outcome\":\"lost\",\"message\":\"check game\"}");
+        pollRun();pollRun();
+        require(AccountSwitcher.target.equals("first")&&AccountSwitcher.switches==2,"return to deferred trainer");
+        AccountSwitcher.account="first";AccountSwitcher.target="";Cooldown.remaining=1000;pollRun();pollRun();
+        require(TrainerTeam.pending()==null&&AccountSwitcher.switches==2,"recheck cooldown on return");
+        Cooldown.remaining=0;pollRun();
+        TrainerTeam.publish(TrainerTeam.pending().token+"|RED");pollRun();
+        require(AutoRaid.running()&&MultiAccount.raidAccount().equals("first"),"deferred account starts only after cooldown");
+        AutoRaid.publish("{\"token\":"+token()+",\"phase\":\"error\",\"outcome\":\"lost\",\"message\":\"check game\"}");
+        pollRun();pollRun();
+        require(!MultiAccount.running()&&AccountSwitcher.switches==2,"finish once back home");
+        MultiAccount.start(raid,p);
+        AccountSwitcher.store.edit().putInt("index",100).putInt("raidAccounts",-1).commit();
+        loaded.setBoolean(null,false);pollRun();
+        require(!MultiAccount.running()&&TrainerTeam.pending()==null,"corrupt rotation checkpoint never starts");
+    }
+
     private static void testBirdRotation() {
         setup();
         MultiAccount.Kind daily=MultiAccount.Kind.DAILIES;
@@ -665,6 +706,7 @@ public final class AutoRaidControllerTest {
         testInvalidTravelDoesNotConsumeSerial();
         testTrainerTeams();
         testAccountRotation();
+        testDeferredRotation();
         testBirdRotation();
         System.out.println("PASS AutoRaid: " + checks + " checks");
     }

@@ -19,7 +19,7 @@ import java.util.Properties;
  * account until the player finishes manually and explicitly continues, or stops the run.
  *
  * <p>Account switching is only offered with Sync location on, so every account starts where the run began.
- * When an account still has a cooldown, the run either waits for it to end or skips that account.
+ * When an account still has a cooldown, the run waits, skips that account or tries unvisited accounts first.
  * The run lives in device-wide preferences, so it carries on after each restart. It is driven from the main
  * thread by {@link #tick}, once a second.
  */
@@ -33,7 +33,7 @@ public final class MultiAccount {
         static Kind of(String key) { for (Kind k : values()) if (k.key.equals(key)) return k; return null; }
     }
 
-    static final int COOLDOWN_WAIT = 0, COOLDOWN_SKIP = 1;
+    static final int COOLDOWN_WAIT = 0, COOLDOWN_SKIP = 1, COOLDOWN_DEFER = 2;
     private static final String PREFS = "pgrazor-multi-v1", OWNER = "multi";
     /** Longest wait for an account to come up ready after a switch, or for a switch to happen. */
     static final long READY_MS = 4 * 60_000, SWITCH_MS = 4 * 60_000;
@@ -48,7 +48,7 @@ public final class MultiAccount {
     private static Kind kind;
     private static String home = "", settings = "", message = "", phase = "idle";
     private static final List<String> ids = new ArrayList<>(), results = new ArrayList<>();
-    private static int index, cooldownMode, restarts;
+    private static int index, cooldownMode, restarts, deferred;
     private static long phaseWall;
     private static long raidStarted;
     private static int raidAccounts;
@@ -66,7 +66,7 @@ public final class MultiAccount {
     }
     private static void openRaidLog() {
         java.io.File current = Control.currentLog();
-        raidLog = current == null || raidStarted == 0 ? null :
+        raidLog = current == null || raidStarted == 0 || raidAccounts <= 0 ? null :
             new RaidRunLog(current.getParentFile(), raidStarted, raidAccounts);
     }
     private static void noteRaid(String detail) {
@@ -97,7 +97,11 @@ public final class MultiAccount {
         restarts = p.getInt("restarts", 0);
         ids.clear(); ids.addAll(split(p.getString("ids", "")));
         results.clear(); for (String r : p.getString("results", "").split("\n")) if (!r.isEmpty()) results.add(r);
-        if (kind == null) running = false;
+        deferred = p.getInt("deferred", 0);
+        if (running && (kind == null || ids.isEmpty() || ids.size() > AccountProfileStore.MAX_PROFILES || home.isEmpty() || index < 0 ||
+                ("home".equals(phase) ? index != ids.size() : index >= ids.size()) || deferred < 0 || deferred > ids.size())) {
+            running = false; message = "Stopped: invalid saved account queue";
+        }
         loaded = true;
         publishState();
     }
@@ -115,7 +119,7 @@ public final class MultiAccount {
         if (p == null) return;
         p.edit().putBoolean("running", running).putString("kind", kind == null ? "" : kind.key).putString("home", home)
             .putString("settings", settings).putString("message", message).putString("phase", phase).putInt("index", index)
-            .putInt("cooldown", cooldownMode).putLong("phaseWall", phaseWall).putInt("restarts", restarts).putString("ids", String.join(",", ids))
+            .putInt("cooldown", cooldownMode).putInt("deferred", deferred).putLong("phaseWall", phaseWall).putInt("restarts", restarts).putString("ids", String.join(",", ids))
             .putLong("raidStarted", raidStarted).putInt("raidAccounts", raidAccounts)
             .putString("results", String.join("\n", results)).commit();
     }
@@ -159,7 +163,7 @@ public final class MultiAccount {
         SharedPreferences p = prefs();
         if (p != null) p.edit().putString("team." + k.key, mode.name()).commit();
     }
-    public static void setCooldownMode(Kind k, int mode) { SharedPreferences p = prefs(); if (p != null) p.edit().putInt("cool." + k.key, mode == COOLDOWN_SKIP ? COOLDOWN_SKIP : COOLDOWN_WAIT).commit(); }
+    public static void setCooldownMode(Kind k, int mode) { SharedPreferences p = prefs(); if (p != null) p.edit().putInt("cool." + k.key, mode == COOLDOWN_SKIP || mode == COOLDOWN_DEFER ? mode : COOLDOWN_WAIT).commit(); }
 
     /** Saved accounts that can be switched to without signing in (the current one included). */
     static List<AccountProfileStore.Profile> accounts() {
@@ -244,7 +248,7 @@ public final class MultiAccount {
                 RaidCatches.clear();
                 openRaidLog();
             }
-            index = 0; cooldownMode = cooldownMode(k); running = true; endedAt = 0; AccountSwitcher.cancel(OWNER);
+            index = 0; deferred = 0; cooldownMode = cooldownMode(k); running = true; endedAt = 0; AccountSwitcher.cancel(OWNER);
             enter(order.get(0).equals(cur) ? "wait" : "switch", "Starting");
             save();
         }
@@ -279,6 +283,7 @@ public final class MultiAccount {
 
     /** The account at {@link #index} is finished: note how it went and go on to the next, or home. */
     private static void advance(String result) {
+        AccountSwitcher.cancel(OWNER);
         noteRaid("advance " + result);
         String who = AccountSwitcher.trainer(ids.get(Math.min(index, ids.size() - 1)));
         results.add((who.isEmpty() ? "Account " + (index + 1) : who) + ": " + result);
@@ -337,6 +342,7 @@ public final class MultiAccount {
                     }
                     if ("switch".equals(phase)) { enter("wait", "Waiting for " + name); save(); return; }
                     if (!AccountSwitcher.ready() || !Control.automationReady()) {
+                        readyAt = 0;
                         if (inPhase > READY_MS) advance("game not ready");
                         else message = "Waiting for " + name;
                         return;
@@ -350,9 +356,19 @@ public final class MultiAccount {
                         restart = true;
                         break;
                     }
+                    readyAt = 0;
                     long cooldown = Cooldown.remaining();
                     if (cooldown > 0 && kind != Kind.DAILIES) {
                         if (cooldownMode == COOLDOWN_SKIP) { advance("skipped (cooldown " + clock(cooldown) + ")"); return; }
+                        // Only move an account behind untried accounts. Never cycle through a cooling queue.
+                        if (cooldownMode == COOLDOWN_DEFER && index + 1 < ids.size() - deferred) {
+                            ids.add(ids.remove(index));
+                            deferred++;
+                            enter("switch", name + ": retry later · Next: " + AccountSwitcher.trainer(ids.get(index)));
+                            save();
+                            return;
+                        }
+                        phaseWall = wall;
                         message = name + ": cooldown " + clock(cooldown);
                         return;
                     }
