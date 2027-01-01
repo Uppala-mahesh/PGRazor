@@ -145,6 +145,12 @@ public final class SmartHuntTest {
         req=Long.parseLong(SmartHunt.config().split("[|]")[1]);
         SmartHunt.publish(event(req,"shiny"));SmartHunt.publish(event(req,"caught"));
         check(!SmartHunt.publish(event(req,"caught")),"duplicate ignored");
+        SmartHunt.goal().dailies=1;Control.mapReady=false;tick();
+        check(SmartHunt.running()&&SmartHunt.config()==null&&EzDailies.starts==0,"wait for map before handoff");
+        Control.mapReady=true;tick();tick();
+        check(EzDailies.starts==1&&SmartHunt.summary().contains("Dailies started"),"hand off exactly once");
+        start(Hunt.SHINY,true);SmartHunt.goal().dailies=1;SmartHunt.stop();tick();
+        check(EzDailies.starts==1,"manual stop cancels handoff");
         tick();check(!SmartHunt.running(),"confirmed catch ends run");
         start(Hunt.SHINY,true);
         SmartHunt.start(Control.nearbyHunt,true,SmartHunt.Travel.LOCAL,0,1,0);
@@ -351,6 +357,8 @@ class Control {
     });
     static double currentLatitude(){return engine.latitude;}
     static double currentLongitude(){return engine.longitude;}
+    static boolean mapReady=true;
+    static boolean automationMapReady(){return mapReady;}
     static boolean automationReady(){return ready;}
     static boolean nearbyLive(){return true;}
     static boolean vgpEnabled(){return false;}
@@ -379,7 +387,13 @@ class AutoWalkDynamic extends AutoRaid {}
 class OneShotAutomation {static boolean incenseRunning(){return false;}}
 class AutoRaid {boolean active(){return false;}static boolean running(){return false;}}
 class AutoRocket extends AutoRaid {}
-class EzDailies extends AutoRaid {}
+class EzDailies extends AutoRaid {
+    static int starts;
+    static boolean afterHunt(String profile,int steps){
+        if(!profile.equals(AccountProfiles.id)||steps!=1||SmartHunt.running())throw new AssertionError("unsafe handoff");
+        starts++;return true;
+    }
+}
 class AutoGym extends AutoRaid {}
 class AutoMax extends AutoRaid {}
 class StampRally extends AutoRaid {}

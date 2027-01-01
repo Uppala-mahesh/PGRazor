@@ -63,13 +63,13 @@ final class SmartHunt {
     private static NearbyData.NativeRow target;
     private static Hunt.Inventory previous;
     private static final long STORAGE_RETRY_MS=60000;
-    private static long retryStorageAt;
+    private static long retryStorageAt,followUntil;
 
     static boolean running(){return running;}
     static boolean automatic(){return running&&automatic;}
     static String status(){return status;}
     private static void report(String text){
-        status=text+"\n"+run.progress()+goal.status(SystemClock.elapsedRealtime())+(collectionSize>0?" · "+completed.cardinality()+"/"+collectionSize+" species":"");
+        status=text+(automatic&&goal.dailies!=0?" · Next: "+Integer.bitCount(goal.dailies)+" daily tasks":"")+"\n"+run.progress()+goal.status(SystemClock.elapsedRealtime())+(collectionSize>0?" · "+completed.cardinality()+"/"+collectionSize+" species":"");
     }
     static String conflict(){
         if(MultiAccount.running())return "Multi-account session";
@@ -122,7 +122,7 @@ final class SmartHunt {
             lastReport=run.progress()+goal.status(SystemClock.elapsedRealtime())+" · "+run.size()+" destinations";
         }
         goal=new HuntGoal(0,0,0,0,0,0);
-        cancelLeg();run=new HuntRun(0,0);running=false;stops=false;refreshStorage=false;retryStorageAt=0;resetTarget();previous=null;tried.clear();status="";
+        cancelLeg();run=new HuntRun(0,0);running=false;stops=false;refreshStorage=false;retryStorageAt=followUntil=0;resetTarget();previous=null;tried.clear();status="";
     }
     private static boolean current(){
         return running&&(stops||mask==Control.nearbyHunt)&&Objects.equals(profile,AccountProfiles.currentId());
@@ -189,7 +189,7 @@ final class SmartHunt {
         }
         if(left>Hunt.RANGE||left>PIN_METERS&&walkToken!=0&&Control.engine.walking){
             if(walkToken==0||Control.engine.activeRouteToken()!=walkToken){
-                cancelLeg();travel=Travel.LOCAL;report("Movement changed · local only");return true;
+                cancelLeg();goal.dailies=0;travel=Travel.LOCAL;report("Movement changed · local only");return true;
             }
             long budget=Math.min(remaining,goal.remaining(now))-MAP_LOAD_MS;
             if(duration(left)>=budget||Cooldown.remainingAt(destination.lat,destination.lon)>=budget){
@@ -289,6 +289,24 @@ final class SmartHunt {
             report("Catch result unknown · monitoring only");
         }else report(reason);
     }
+    private static void finish(Activity activity,String reason,long now){
+        int tasks=automatic?goal.dailies:0;
+        boolean ready=tasks!=0&&Control.automationMapReady()&&!Control.catchScreenVisible();
+        if(tasks!=0&&!ready){
+            if(followUntil==0)followUntil=now+ARRIVAL_MS;
+            if(now<followUntil){report(reason+" · waiting for map before dailies");return;}
+        }
+        String owner=profile;
+        stop();
+        if(tasks!=0){
+            String result="Map unavailable · dailies skipped";
+            if(ready)try{
+                result=EzDailies.afterHunt(owner,tasks)?"Dailies started":"Dailies already complete";
+            }catch(IllegalArgumentException|IllegalStateException refused){result="Dailies skipped · "+refused.getMessage();}
+            lastReport+=" · "+result;
+        }
+        android.widget.Toast.makeText(activity,reason+" · "+summary(),android.widget.Toast.LENGTH_LONG).show();
+    }
     static synchronized void tick(Activity activity){
         long now=SystemClock.elapsedRealtime();
         if(!running||now<next)return;
@@ -312,13 +330,13 @@ final class SmartHunt {
             if(!Control.automationReady()){cancelLeg();interrupted(Control.automationWait());return;}
         }
         if(travel()!=Travel.LOCAL&&(movement!=Control.engine.routeGeneration()||!travelBlock().isEmpty())){
-            cancelLeg();travel=Travel.LOCAL;report("Movement changed · local only");return;
+            cancelLeg();goal.dailies=0;travel=Travel.LOCAL;report("Movement changed · local only");return;
         }
         if(automatic&&target==null){
             boolean fresh=!goal.needsStats()||SessionStats.updateGoal(goal,now);
             if(goal.reached()||run.finished()){
                 String why=goal.medalReached()?"Collector target reached":goal.reached()?"Stardust goal reached":"Hunt finished";
-                stop();android.widget.Toast.makeText(activity,why+" · "+summary(),android.widget.Toast.LENGTH_LONG).show();return;
+                finish(activity,why,now);return;
             }
             if(!fresh){cancelLeg();report(goal.collecting()?"Waiting for current game counters":"Waiting for a fresh Stardust reading");return;}
         }

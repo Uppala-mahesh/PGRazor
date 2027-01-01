@@ -87,6 +87,29 @@ public final class OneShotAutomationTest {
         incenseWalk(true,-1,Double.NaN,0);
     }
     public static void main(String[] args){
+        clean();
+        Control.engine.position(40.71,-74.0);
+        int box=EzDailies.Step.BOX.bit(),saved=EzDailies.steps();
+        rejects(IllegalArgumentException.class,()->EzDailies.afterHunt("test",EzDailies.Step.INCENSE.bit()));
+        rejects(IllegalStateException.class,()->EzDailies.afterHunt("other",box));
+        require(EzDailies.afterHunt("test",box)&&EzDailies.steps()==saved&&!EzDailies.standaloneIncenseRunning(),"preserve checklist");
+        EzDailies.tick(false);
+        String task=EzDailies.config().split("\\|")[1];
+        EzDailies.publish("{token:'"+task+"',step:'1',phase:'done',message:'Done'}");
+        EzDailies.tick(false);
+        require(!EzDailies.running()&&!EzDailies.afterHunt("test",box),"skip completed follow-up");
+        EzDailies.resetProgress();
+        SmartHunt.active=true;
+        rejects(IllegalStateException.class,()->EzDailies.start(box));
+        SmartHunt.active=false;
+        require(EzDailies.afterHunt("test",box|EzDailies.Step.STAMP.bit()),"schedule two tasks");
+        EzDailies.tick(false);
+        require(EzDailies.overlayStatus().contains("1/2"),"show queue progress");
+        AccountProfiles.id="other";
+        require(EzDailies.config()==null,"never issue commands on another profile");
+        EzDailies.tick(false);
+        require(!EzDailies.running(),"discard queue on account change");
+        AccountProfiles.id="test";
         compass();
         incenseHeadings();
         clean();

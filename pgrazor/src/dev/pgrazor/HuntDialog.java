@@ -34,6 +34,7 @@ final class HuntDialog {
         feeds.reloadTargets();
         new HuntDialog(activity,MapTheme.wrap(activity),feeds,new java.util.ArrayList<>()).show();
     }
+    private final Map<EzDailies.Step,CheckBox> followUp=new LinkedHashMap<>();
     private CheckBox automatic,collector,background,mighty,adaptiveBerries;
     private SmartHunt.Travel mode=SmartHunt.travel();
     private TextView live;
@@ -101,7 +102,7 @@ final class HuntDialog {
         checkLimit=limit(limits,"Checks",SmartHunt.checkLimit());
         catchLimit=limit(limits,"Confirmed catches",SmartHunt.catchLimit());
         HuntGoal current=SmartHunt.goal();
-        Button extras=button("Run area, duration, Stardust and variants");
+        Button extras=button("Run goals, filters and follow-up tasks");
         limits.addView(extras,-1,-2);
         LinearLayout advanced=new LinearLayout(ui);advanced.setOrientation(LinearLayout.VERTICAL);
         limits.addView(advanced,-1,-2);
@@ -119,6 +120,9 @@ final class HuntDialog {
         formId=option(advanced,"Only form ID",current.form,Integer.MAX_VALUE);
         costumeId=option(advanced,"Only costume ID",current.costume,Integer.MAX_VALUE);
         advanced.addView(SettingsUi.caption(ui,"This run only. A Stardust goal prioritizes bonus species and waits for current balance readings. Other rewards count. Spending between samples can hide gains. Unknown variants are skipped when an ID is set. Stop to change these options."));
+        advanced.addView(SettingsUi.caption(ui,"After a check, catch, collection or Stardust goal, run unfinished dailies here. No extra travel. Training runs once. Stop or timeout cancels the queue."));
+        for(EzDailies.Step step:EzDailies.AFTER_HUNT)
+            followUp.put(step,runSwitch(advanced,step.label,(current.dailies&step.bit())!=0));
         advanced.setVisibility(lockedGoal?View.VISIBLE:View.GONE);
         extras.setOnClickListener(v->advanced.setVisibility(advanced.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE));
         choices.setVisibility(automatic.isChecked()?View.VISIBLE:View.GONE);
@@ -472,6 +476,7 @@ final class HuntDialog {
                 new HuntGoal(now,number(radius),number(minutes),number(dustStop),number(formId),number(costumeId));
         }catch(IllegalArgumentException invalid){message("Review run radius, duration, Stardust and variant IDs.");return;}
         if(automatic.isChecked()&&!lockedGoal){
+            for(EzDailies.Step step:followUp.keySet())if(followUp.get(step).isChecked())runGoal.dailies|=step.bit();
             runGoal.background=background.isChecked();runGoal.mighty=mighty.isChecked();
             runGoal.adaptiveBerries=adaptiveBerries.isChecked();
         }
@@ -482,6 +487,9 @@ final class HuntDialog {
                 }
             }catch(Exception unavailable){message("Could not verify Collector thresholds.");return;}
             if(!runGoal.collecting()){message("Collector thresholds unavailable.");return;}
+        }
+        if(runGoal.dailies!=0&&checks==0&&catches==0&&!runGoal.needsStats()&&!(oneEach.isChecked()&&focus.isChecked())){
+            message("Choose a check, catch, collection or Stardust goal for follow-up tasks.");return;
         }
         feeds.setDustMinutes(dustMinutes);
         feeds.setHuntGoal(goal);feeds.setDustGoal(dustGoal);

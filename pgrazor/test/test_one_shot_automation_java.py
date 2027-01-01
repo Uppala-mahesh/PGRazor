@@ -15,7 +15,8 @@ STUBS = {
     "dev/pgrazor/AutoRocket.java": "package dev.pgrazor; public class AutoRocket {public static boolean active;public static boolean running(){return active;}}",
     "dev/pgrazor/AutoMax.java": "package dev.pgrazor; public class AutoMax {public static boolean active;public static boolean running(){return active;}}",
     "dev/pgrazor/AutoGym.java": "package dev.pgrazor; public class AutoGym {public static boolean active;public static boolean running(){return active;}}",
-    "dev/pgrazor/AccountProfiles.java": 'package dev.pgrazor; class AccountProfiles {static String currentId(){return "test";}}',
+    "dev/pgrazor/SmartHunt.java": 'package dev.pgrazor; class SmartHunt {static boolean active; static boolean running(){return active;}}',
+    "dev/pgrazor/AccountProfiles.java": 'package dev.pgrazor; class AccountProfiles {static String id="test"; static String currentId(){return id;}}',
     "dev/pgrazor/MultiAccount.java": """package dev.pgrazor; class MultiAccount {
         enum Kind { DAILIES }
         static boolean blocks(Kind kind){return false;}

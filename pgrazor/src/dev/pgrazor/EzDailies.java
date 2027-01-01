@@ -62,7 +62,9 @@ public final class EzDailies {
     private static String statusDay = "";
     private static boolean running;
     private static long token = System.currentTimeMillis(), since;
-    private static int queue, current = -1;
+    private static int queue, current = -1, taskCount;
+    private static String followProfile;
+    private static boolean wrongProfile() { return followProfile != null && !followProfile.equals(AccountProfiles.currentId()); }
     private static boolean started;  // the current step's work was handed out
     private static boolean walkingRoute;
     /** Incense step: when the incense ends (elapsedRealtime; 0 until the native side has it going), its
@@ -151,6 +153,12 @@ public final class EzDailies {
         synchronized (LOCK) { return running || statusDay.equals(today()) ? message : "Not running"; }
     }
     static String overlayStatus() {
+        synchronized (LOCK) {
+            if (running && !standaloneIncense) {
+                int position = taskCount - Integer.bitCount(queue);
+                return "Dailies | " + (position > 0 ? position + "/" + taskCount + " · " : "") + message;
+            }
+        }
         if (!standaloneIncenseRunning()) return "Dailies | " + status();
         return OneShotAutomation.incenseRunning() ? OneShotAutomation.overlayStatus() : "Daily Incense | " + status();
     }
@@ -214,21 +222,41 @@ public final class EzDailies {
 
     public static void start(int mask) { start(mask, Control.incenseBirdAuto(), passMeters(), includeMaxMegas(), buddyBattle(), leaderFast(), leaderBattles(), incenseHeading(), incenseRoutes()); }
     static void start(int mask, boolean birds, int meters, boolean maxMegas, boolean battle, boolean fastLeader, int battles, int heading, boolean routes) {
-        start(mask, heading, true, birds, meters, maxMegas, battle, fastLeader, battles, routes);
+        start(mask, heading, true, birds, meters, maxMegas, battle, fastLeader, battles, routes, null);
     }
     /** Run only the incense step, preserving the EZ Button Dailies checklist. */
     public static void startIncense() {
         if (MultiAccount.running()) throw new IllegalStateException("Stop the current automation first.");
-        start(Step.INCENSE.bit(), incenseHeading(), false, Control.incenseBirdAuto(), 0, false, false, false, 1, incenseRoutes());
+        start(Step.INCENSE.bit(), incenseHeading(), false, Control.incenseBirdAuto(), 0, false, false, false, 1, incenseRoutes(), null);
     }
-    private static void start(int mask, int heading, boolean remember, boolean birds, int meters, boolean maxMegas, boolean battle, boolean fastLeader, int battles, boolean routes) {
+    static final Step[] AFTER_HUNT = {Step.BOX, Step.RAID, Step.STAMP, Step.LEADER};
+    static boolean afterHunt(String profile, int mask) {
+        int allowed = 0;
+        for (Step step : AFTER_HUNT) allowed |= step.bit();
+        if (profile == null || profile.isEmpty() || (mask & ~allowed) != 0)
+            throw new IllegalArgumentException("Invalid follow-up tasks.");
+        if (!Control.automationMapReady() || MultiAccount.running() || Control.engine.walking || Control.gameRoutesRunning())
+            throw new IllegalStateException("Map busy.");
+        return start(mask, CURRENT_HEADING, false, false, 0, false, false, false, 1, false, profile);
+    }
+    private static boolean start(int mask, int heading, boolean remember, boolean birds, int meters, boolean maxMegas, boolean battle, boolean fastLeader, int battles, boolean routes, String profile) {
         if ((mask & ALL) == 0) throw new IllegalArgumentException("Choose at least one daily.");
         if (!Control.automationReady()) throw new IllegalStateException("Wait for the game and location to be ready.");
-        if (MultiAccount.blocks(MultiAccount.Kind.DAILIES) || AutoRaid.running() || AutoRocket.running() || AutoMax.running() || AutoGym.running() || StampRally.running() || OneShotAutomation.enabled()
+        if (SmartHunt.running() || MultiAccount.blocks(MultiAccount.Kind.DAILIES) || AutoRaid.running() || AutoRocket.running() || AutoMax.running() || AutoGym.running() || StampRally.running() || OneShotAutomation.enabled()
             || GiftBatchSettings.running()||Friends.running()||Trade.running() || BatchEvolutionSettings.enabled() || ShundoSniper.active() || GymAutomationSettings.running())
             throw new IllegalStateException("Stop the current automation first.");
         synchronized (LOCK) {
-            if (running) return;
+            if (running) {
+                if (profile != null) throw new IllegalStateException("Dailies already running.");
+                return false;
+            }
+            if (profile != null) {
+                String day = today();
+                if (day.isEmpty() || !profile.equals(AccountProfiles.currentId()))
+                    throw new IllegalStateException("Account or local day unavailable.");
+                mask &= ~progress.mask(profile, day);
+                if (mask == 0) return false;
+            }
             if (remember) steps = mask & ALL;
             autoBird = birds;
             runMaxMegas = maxMegas;
@@ -240,16 +268,18 @@ public final class EzDailies {
             runPassMeters = meters;
             runHeading = heading;
             runRoutes = routes;
-            standaloneIncense = !remember;
+            followProfile = profile; taskCount = Integer.bitCount(mask & ALL);
+            standaloneIncense = !remember && profile == null;
             queue = mask & ALL; current = -1; started = false; token++; running = true; giftRetried = false;
             // Only steps already done today ticked: the user wants them again, so run them anyway.
             int done = progress.mask(AccountProfiles.currentId(), today());
-            again = (queue & done) == queue;
+            again = profile == null && (queue & done) == queue;
             clearResults();
             message = "Starting";
         }
         Control.saveSettings();
         Control.event("ez-dailies-session", "Started");
+        return true;
     }
 
     public static void stop() {
@@ -292,7 +322,7 @@ public final class EzDailies {
     /** The slot-12 command while a native step runs, else null. */
     public static String config() {
         synchronized (LOCK) {
-            if (!running || current < 0 || !started) return null;
+            if (!running || current < 0 || !started || wrongProfile()) return null;
             Step s = Step.values()[current];
             if (s == Step.RAID && passWalk.pending()) return null;
             if (s.nativeStep == 0 || (s == Step.INCENSE && incenseUntil > 0)) return null;
@@ -314,7 +344,7 @@ public final class EzDailies {
             String phase = event.optString("phase", "");
             if (event.has("detail")) return;  // diagnostics only go to the log
             synchronized (LOCK) {
-                if (!running || !started || received != token || current < 0) return;
+                if (!running || !started || received != token || current < 0 || wrongProfile()) return;
                 Step s = Step.values()[current];
                 if (event.optInt("step") != s.nativeStep || (s == Step.RAID && passWalk.pending())
                         || (s == Step.INCENSE && incenseUntil > 0)) return;
@@ -386,6 +416,11 @@ public final class EzDailies {
         Step step; boolean begin;
         synchronized (LOCK) {
             if (!running) return;
+            if (wrongProfile()) {
+                passWalk.clear(Control.engine);
+                running = false; current = -1; token++; clearResults(); message = "Account changed";
+                return;
+            }
             if (current < 0) {
                 int next = -1;
                 for (Step s : ORDER) if ((queue & s.bit()) != 0) { next = s.ordinal(); break; }

@@ -6,6 +6,7 @@ final class HuntGoal {
     static final long FRESH_MS=120000;
     final int radius,minutes,dust,form,costume;
     final long started;
+    int dailies;
     boolean background,mighty,adaptiveBerries;
     private static final String CANDY="|B=708,705",RARE="|B=706,701";
     boolean acceptsTraits(Object scene,Object strong){
