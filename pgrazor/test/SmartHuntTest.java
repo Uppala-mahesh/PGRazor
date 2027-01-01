@@ -198,6 +198,29 @@ public final class SmartHuntTest {
         depart();check(Control.engine.walking&&Control.engine.targetLatitude==1.001,"prefer more bonus dust per travel time");
         SmartHunt.stop();SessionStats.earned=Double.NaN;
     }
+    static NearbyData.ProviderRecord pin(String id,double lat,long lifetime,NearbyData.Accuracy accuracy){
+        return new NearbyData.ProviderRecord("Test","pin"+id,id,2,null,null,lat,2,accuracy,
+            System.currentTimeMillis()+lifetime,SystemClock.now,null);
+    }
+    static void cluster(){
+        for(int i=0;i<5;i++){
+            runTravel(SmartHunt.Travel.TELEPORT);
+            SessionStats.earned=0;
+            SmartHunt.start(Control.nearbyHunt,true,SmartHunt.Travel.TELEPORT,0,0,0,new HuntGoal(SystemClock.now,i==3?470:0,0,100,0,0));
+            NearbyData.ProviderRecord single=pin("88",1.002,60000,NearbyData.Accuracy.EXACT);
+            NearbyData.ProviderRecord anchor=pin("89",1.004,60000,NearbyData.Accuracy.EXACT);
+            NearbyData.ProviderRecord extra=pin(i==4?"89":"90",1.0045,i==1?1000:60000,
+                i==2?NearbyData.Accuracy.CELL_APPROXIMATE:NearbyData.Accuracy.EXACT);
+            check(Control.nearby.acceptProvider(new NearbyData.ProviderSnapshot("Test",Control.nearby.session(),
+                SystemClock.now,1,2,2,null,java.util.Arrays.asList(single,anchor,extra))),"area candidates accepted");
+            tick();
+            check(SmartHunt.status().contains("2 nearby matches")==(i==0),"only eligible distinct pins contribute "+i);
+            tick();tick();
+            check(Control.currentLatitude()==(i==0?1.004:1.002)&&SmartHunt.config()==null,"travel to an actual report, never catch a feed "+i);
+            SmartHunt.stop();
+        }
+        SessionStats.earned=Double.NaN;
+    }
     static void delayedStorage(String local)throws Exception{
         Control.engine.position(1,2);Control.nearby.clearProvider();
         for(int rule:new int[]{Hunt.PERFECT|Hunt.SKIP_PERFECT,Hunt.SHINY|Hunt.MISSING_SHINY}){
@@ -342,7 +365,7 @@ public final class SmartHuntTest {
         SmartHunt.publish(event(req,"shiny"));Control.ready=false;tick();Control.ready=true;
         snapshot(local.replace("88","89"));tick();
         check(!SmartHunt.automatic()&&SmartHunt.config()==null,"readiness loss during throw must not authorize another catch");
-        travel();kecleon();limits(local);retries();priority();farming();presets();delayedStorage(local);goals(local);traits(local);
+        travel();kecleon();limits(local);retries();priority();farming();cluster();presets();delayedStorage(local);goals(local);traits(local);
         System.out.println("PASS Smart Hunt encounter selection, validation, confirmed catches, stop and recovery");
     }
 }

@@ -216,6 +216,18 @@ final class SmartHunt {
         report("Waiting for "+name+" on the game map");
         return false;
     }
+    /** Bound pairwise checks on the UI thread. Larger feeds retain single-target ranking. */
+    private static final int FARM_LIMIT=128;
+    private static final class FarmPin {
+        final NearbyItem item;
+        final long eta,cooldown,expiry;
+        final double meters;
+        final int bonus;
+        FarmPin(NearbyItem item,long eta,long cooldown,long expiry,double meters){
+            this.item=item;this.eta=eta;this.cooldown=cooldown;this.expiry=expiry;this.meters=meters;
+            bonus=goal.priority(item.dexId());
+        }
+    }
     private static void travelNext(NearbyFeeds feeds,NearbyController.View view,Hunt.Inventory bag,long now){
         if(view.state!=NearbyController.NativeState.READY&&view.state!=NearbyController.NativeState.EMPTY){
             pending=null;report("Waiting for the game map");return;
@@ -225,12 +237,17 @@ final class SmartHunt {
         NearbyItem pick=null;
         long wait=Long.MAX_VALUE,clock=SystemClock.elapsedRealtime();
         int fewest=Integer.MAX_VALUE;
-        double priority=-1;
+        double priority=-1,density=-1;
         long earliest=Long.MAX_VALUE;
+        int area=1;
+        boolean farming=!stops&&goal.needsStats()&&collectionSize==0;
+        ArrayList<FarmPin> pins=farming?new ArrayList<>():null;
+        HashSet<String> locations=farming?new HashSet<>():null,ids=farming?new HashSet<>():null;
         for(NearbyItem item:view.items){
             boolean stop=stops&&item.fort!=null&&item.fort.type==NearbyItem.Fort.Type.STOP&&item.fort.kecleonActive(now);
             if(!stop){
                 if(!item.isPokemon()||item.dexId()<=0||!wanted(feeds,item.dexId())||completed.get(item.dexId())||!accepts(item))continue;
+                if(farming&&item.feed!=null&&item.feed.accuracy!=NearbyData.Accuracy.EXACT)continue;
                 if(item.row!=null&&(item.row.base.accuracy!=NearbyData.Accuracy.EXACT||!Hunt.candidate(mask,item,bag)))continue;
                 if(!Hunt.matches(mask&~Hunt.SHINY,item,bag,false))continue;
             }
@@ -248,12 +265,35 @@ final class SmartHunt {
             long cooldown=Cooldown.remainingAt(item.lat,item.lon);
             if(cooldown>=budget)continue;
             if(cooldown>eta){wait=Math.min(wait,cooldown-eta);continue;}
+            if(farming&&attempts==0&&pins.size()<=FARM_LIMIT){
+                String id=encounter(item);
+                if((id==null||!ids.contains(id))&&locations.add(pin(item))){
+                    if(id!=null)ids.add(id);
+                    pins.add(new FarmPin(item,eta,cooldown,expiry,meters));
+                }
+            }
             double rank=stop?0:goal.priority(item.dexId())/(double)(MAP_LOAD_MS+eta);
+            double rate=farming?1.0/(MAP_LOAD_MS+eta):0;
             if(attempts==fewest){
                 if(rank<priority)continue;
-                if(rank==priority&&(meters>best||meters==best&&expiry>=earliest))continue;
+                if(rank==priority&&(rate<density||rate==density&&(meters>best||meters==best&&expiry>=earliest)))continue;
             }
-            fewest=attempts;priority=rank;best=meters;earliest=expiry;pick=item;
+            fewest=attempts;priority=rank;density=rate;best=meters;earliest=expiry;pick=item;
+        }
+        if(farming&&pins.size()>1&&pins.size()<=FARM_LIMIT){
+            for(FarmPin anchor:pins){
+                int count=1,bonus=anchor.bonus;
+                for(FarmPin other:pins){
+                    if(other==anchor||other.cooldown>anchor.eta||other.expiry-now<=anchor.eta+MAP_LOAD_MS)continue;
+                    if(NearbyData.distanceMeters(anchor.item.lat,anchor.item.lon,other.item.lat,other.item.lon)>Hunt.RANGE)continue;
+                    count++;bonus+=other.bonus;
+                }
+                if(count==1)continue;
+                double rank=bonus/(double)(MAP_LOAD_MS+anchor.eta);
+                double rate=count/(double)(MAP_LOAD_MS+anchor.eta);
+                if(rank<priority||rank==priority&&(rate<density||rate==density&&anchor.meters>=best))continue;
+                pick=anchor.item;priority=rank;density=rate;area=count;best=anchor.meters;
+            }
         }
         if(pick==null){
             pending=null;
@@ -262,6 +302,7 @@ final class SmartHunt {
         }
         if(!current()||!Control.nearby.current(view.session)||!storageReady()||!travelBlock().isEmpty()||Control.catchScreenVisible()){pending=null;report("Waiting for the map");return;}
         name=pick.fort==null?feeds.speciesName(pick.dexId()):pick.fort.name.isEmpty()?"the PokéStop":pick.fort.name;
+        if(area>1)name+=" · "+area+" nearby matches";
         if(pick.fort!=null&&best<=Hunt.RANGE){
             pending=null;destination=pick;run.visit(pin(pick));arrived=SystemClock.elapsedRealtime();
             report("Tap Kecleon off "+name);return;

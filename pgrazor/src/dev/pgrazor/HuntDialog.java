@@ -119,7 +119,7 @@ final class HuntDialog {
         dustStop=option(advanced,"Stop after measured Stardust",current.dust,Hunt.MAX_DUST_GOAL);
         formId=option(advanced,"Only form ID",current.form,Integer.MAX_VALUE);
         costumeId=option(advanced,"Only costume ID",current.costume,Integer.MAX_VALUE);
-        advanced.addView(SettingsUi.caption(ui,"This run only. A Stardust goal prioritizes bonus species and waits for current balance readings. Other rewards count. Spending between samples can hide gains. Unknown variants are skipped when an ID is set. Stop to change these options."));
+        advanced.addView(SettingsUi.caption(ui,"This run only. With travel enabled, Stardust and Collector runs favor groups of reachable matches. Stardust runs weigh bonus species against travel time and wait for a fresh balance. Other rewards count. Spending between samples can hide gains. Unknown variants are skipped when an ID is set. Stop to change these options."));
         advanced.addView(SettingsUi.caption(ui,"After a check, catch, collection or Stardust goal, run unfinished dailies here. No extra travel. Training runs once. Stop or timeout cancels the queue."));
         for(EzDailies.Step step:EzDailies.AFTER_HUNT)
             followUp.put(step,runSwitch(advanced,step.label,(current.dailies&step.bit())!=0));
