@@ -46,13 +46,36 @@ The same queue can follow a confirmed catch limit, one-per-species completion, C
 - **Tagged evolution.** Set the candy floor per family and the reserve per item type before scanning. Preview and execution both check the reserves. A changed reserve invalidates the earlier authorization. Evolution still requires confirmation.
 - **Raid selection.** Conflicting observations at one gym block that gym until a consistent scan. The lineup uses explicit event offsets when provided. Local schedules use the mapped timezone, with labeled device time as fallback. Ambiguous or nonexistent local times are skipped.
 
-**Remaining work.** This queue is limited to Smart Hunt followed by selected dailies. Arbitrary multi-stage schedules, per-account goals, event-wide bonus selection, automatic farming area relocation and a consolidated resource dashboard remain open. Profile changes, readiness loss, item consumption and the transition back to the map still need phone tests. Verify that Stop during map wait prevents all follow-ups and that the next account receives no commands from the previous hunt.
+### Running a sequence
+
+1. Save each set of targeting rules under **Automation → Smart Hunt → Hunt presets**. Set the desired check or catch limits in each preset. A preset without either limit can still run on a timer.
+2. Choose a travel mode in Smart Hunt. Select any optional follow-up dailies under **Run goals, filters and follow-up tasks**. Leave automatic catching enabled.
+3. Tap **Run presets in sequence**. Select presets in the order you want them to run. Uncheck and recheck a preset to move it to the end. Review the actual species counts, rules, travel mode and limits. Enter minutes per preset and an optional radius from the original starting point. Tap **Start queue** once.
+4. Tap the movable automation status to see the queue or stop it. A completed stage or its timer advances to the next stage when the map is available. Only a final goal completion can launch dailies. A final timeout ends the run. A profile change, loss of sign-in, an uncertain catch or movement takeover during travel cancels the queue. A subsequent run requires a new start.
+
+Each stage reads a snapshot of its preset. Unsaved form, costume, berry and farming options from the single-run screen are excluded. Storage rules request a fresh read. Checked encounters and confirmed collection catches carry over between stages, while stage counters start at zero. The queue lasts at most 10,080 scheduled minutes in total, plus any outstanding throw or map handoff. The last summary is in memory for the same profile.
+
+### Other automatic behaviors
+
+- **EZ Dailies → Reorder & start** changes the order of checked tasks for one single-account run. Tap a task to move it up. Incense stays last. The overlay shows the next task. Multi-account and hunt follow-ups retain their own order.
+- **Smart Hunt farming** uses exact reachable feed reports to compare nearby groups for standalone Stardust and Collector runs with travel enabled. Scores consider bonus dust and nearby matches against travel and loading time. More than 128 candidate pins uses single-target ranking to bound work on the UI thread. There is no search outside the selected radius.
+- **Multi-account → Pick accounts** sets optional limits next to trainers for Auto-Raid, Auto Gym, Auto Rocket and Auto Max. The lower of the shared and personal limit applies. Caps follow the trainer across cooldown deferrals and restarts. Select Use shared to remove one.
+- **Session Stats** shows a fresh Stardust balance, spending, net change, catch and XP pace, and a storage summary. The expanded session page requests a fresh read while visible and idle. Storage capacity and item balances remain unverified.
+- **Collection intelligence → Showcases** refreshes stored entry status while visible. It waits for unrelated storage work. A stored entry flag does not establish contest eligibility or authorize an entry.
+
+### Remaining integration work
+
+No verified game action was found for releasing Kecleon, joining a party, entering a Showcase or collecting a Zygarde Cell. Existing manual interactions are still required. Do not infer those outcomes from nearby coordinates, route completion or a storage scan. Cross-mode schedules beyond preset sequences and supported dailies, per-account catch goals and an account-specific item balance feed remain open.
 
 ### Phone checks still required
 
 | Scenario | Expected result |
 |---|---|
 | Load the game and leave a readiness blocker present for eight seconds | The main panel shows the current reason. **View diagnostics** opens Accounts & Backup and expands Diagnostics. Check that it clears when ready. Record the reason and game build if it remains blocked. |
+| Queue two presets, let the first time out, then complete the second | One transition, no repeated encounter, and only the selected unfinished dailies run |
+| Change profile while waiting for the map, or press Stop during a handoff | No further travel, throws or dailies on either account |
+| Defer a cooling trainer whose limit is lower than the shared limit | The lower limit is still enforced after switching back |
+| Open Session Stats and Showcases during a storage export | The export completes undisturbed and current-profile data refreshes after it finishes |
 | Save a preset with two targets, one exclusion, and a limit of one catch | Load the preset with automatic catching off. Verify only one eligible target and no movement. Cancel must leave the active hunt unchanged. Switch profiles and verify isolation. |
 | Start a missing-Shundo hunt with an export in progress | The export finishes normally. No travel or item use before a complete inventory snapshot. Confirm one result against the game, then confirm the same species is skipped. |
 | Trigger a map session change while checking and again during a throw | A pending check is discarded. An uncertain throw cannot authorize a new catch. Inspect diagnostics for the actual readiness transition. |
