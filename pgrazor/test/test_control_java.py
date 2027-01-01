@@ -148,6 +148,7 @@ public class NotificationManager {
 }''',
     'dev/pgrazor/AccountProfiles.java': """package dev.pgrazor;
 public class AccountProfiles {
+ static String id="test"; public static String currentId(){return id;}
  public static final String LOCATION_FILE="pgrazor-location-state-v1.txt";
  public static void init(android.app.Application app){}
  static boolean verified=true;

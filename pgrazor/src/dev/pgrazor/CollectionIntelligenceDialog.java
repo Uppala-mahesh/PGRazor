@@ -58,6 +58,13 @@ final class CollectionIntelligenceDialog {
     private MedalCatalog catalog;
     private String catalogProblem = "";
 
+    static void showMedals(Activity activity) {
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
+        CollectionIntelligenceDialog panel = new CollectionIntelligenceDialog(activity);
+        panel.tab = TAB_MEDALS;
+        panel.open();
+    }
+
     static void show(Activity activity) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
         new CollectionIntelligenceDialog(activity).open();
@@ -686,6 +693,13 @@ final class CollectionIntelligenceDialog {
         double stops = SessionStats.latest(SessionStatsHistory.STOPS);
         if (!hasReading) addNote("Lifetime session stats have not been measured yet. The game publishes them about once a minute while running on the map.");
 
+        addTitle("Medal walks");
+        addCaption("Choose a tier. Auto Walk follows nearby PokéStops until the game reports the selected lifetime total.");
+        for (MedalCatalog.Medal m : catalog.medals) {
+            if (!m.walkable()) continue;
+            MedalCatalog.Progress p = catalog.progress(m, data, hasReading, caught, km, hatched, stops);
+            clickable(m.name + "   ›\n" + p.status, () -> showMedal(m, p));
+        }
         addTitle("Automatic medal hunts");
         addCaption("Choose a medal and tier to hunt with PoGoCoordinates. Progress comes from the game for Collector. Other hunts track catches this run.");
         for (MedalCatalog.Medal m : catalog.medals) {
@@ -698,7 +712,7 @@ final class CollectionIntelligenceDialog {
         for (String section : catalog.sections()) {
             boolean first = true;
             for (MedalCatalog.Medal m : catalog.inSection(section)) {
-                if (m.huntable()) continue;
+                if (m.huntable() || m.walkable()) continue;
                 if (first) { addTitle(section); first = false; }
                 final MedalCatalog.Medal medal = m;
                 final MedalCatalog.Progress p = catalog.progress(m, data, hasReading, caught, km, hatched, stops);
@@ -730,12 +744,12 @@ final class CollectionIntelligenceDialog {
         if (!m.notes.isEmpty()) b.append("Notes: ").append(m.notes).append('\n');
         if (!m.evidence.isEmpty()) b.append("Evidence: ").append(m.evidence).append('\n');
         b.append("Source: ").append(m.source);
-        if (!m.huntable()) { showMessage(m.name, b.toString()); return; }
+        if (!m.huntable() && !m.walkable()) { showMessage(m.name, b.toString()); return; }
         String[] options = new String[m.tiers.length];
         for (int i = 0; i < options.length; i++) {
             int goal = m.tiers[i];
             options[i] = MedalCatalog.tierName(i) + " · " + goal
-                + (m.exact() && Double.isFinite(p.value) ? p.value >= goal ? " · reached" : " · " + (goal - (int)p.value) + " left" : "");
+                + (m.exact() && Double.isFinite(p.value) ? p.value >= goal ? " · reached" : " · " + MedalCatalog.format(goal - p.value) + ("km".equals(m.metric) ? " km left" : " left") : "");
         }
         AlertDialog choose = new AlertDialog.Builder(ui).setTitle(m.name + " · choose tier")
             .setItems(options, (d, i) -> {
@@ -753,6 +767,26 @@ final class CollectionIntelligenceDialog {
         if (!sameProfile() || !dialog.isShowing()) return;
         String title = m.name + " · " + MedalCatalog.tierName(tier);
         int target = m.tiers[tier];
+        if (m.walkable()) {
+            int counter = "km".equals(m.metric) ? SessionStatsHistory.KM :
+                "stops".equals(m.metric) ? SessionStatsHistory.STOPS : SessionStatsHistory.HATCHED;
+            String action = counter == SessionStatsHistory.STOPS ? "Spin PokéStops with Autopilot. Catching stays off. " :
+                counter == SessionStatsHistory.HATCHED ? "Use the unlimited incubator. Have eggs ready. " : "";
+            AlertDialog review = new AlertDialog.Builder(ui).setTitle(title)
+                .setMessage(m.task.replace("___", String.valueOf(target)) + "\n\n" + action
+                    + "Walk between loaded PokéStops at your current speed. Progress updates about once a minute. "
+                    + "The walk stops when the game reports the target. Stop earlier in Automation → Medals.")
+                .setNegativeButton("Cancel", null).setPositiveButton("Start walk", (d, w) -> {
+                    if (!sameProfile() || !dialog.isShowing()) return;
+                    String error = MedalWalkDialog.start(title, counter, target);
+                    if (error.isEmpty()) dialog.dismiss();
+                    else toast(error);
+                }).create();
+            trackChild(review);
+            review.show();
+            MapTheme.styleButtons(review);
+            return;
+        }
         int size = "storage_xxs".equals(m.metric) ? HuntGoal.XXS : "storage_xxl".equals(m.metric) ? HuntGoal.XXL : 0;
         String rule = m.task.replace("___", String.valueOf(target));
         if (size != 0) rule += " Size comes from the feed and can be wrong.";
@@ -761,7 +795,7 @@ final class CollectionIntelligenceDialog {
             : "Game progress unavailable. Enter your in-game count to hunt the remainder, or leave blank for " + target
                 + " new catches. Only confirmed catches count here. Check medal credit in game.";
         AlertDialog.Builder builder = new AlertDialog.Builder(ui).setTitle(title)
-            .setMessage(rule + "\n\n" + progress + "\n\nAuto-teleport worldwide using PoGoCoordinates. This run replaces your usual filters temporarily and can spend lookups, balls and berries. Stop from Smart Hunt. Each run is limited to " + HuntRun.MAX_CHECKS + " destinations.");
+            .setMessage(rule + "\n\n" + progress + "\n\nAuto-teleport worldwide using PoGoCoordinates. This run replaces your usual filters temporarily and can spend lookups, balls and berries. Stop from Automation → Medals. Each run is limited to " + HuntRun.MAX_CHECKS + " destinations.");
         EditText count = new EditText(ui);
         if (!m.exact()) {
             count.setHint("Current medal count (optional)");

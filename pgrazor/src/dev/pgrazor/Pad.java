@@ -535,6 +535,7 @@ public final class Pad {
     }
 
     private void refresh() {
+        if(!closed)MedalWalkDialog.tick(activity);
         if(!closed&&SmartHunt.running())SmartHunt.tick(activity);
         if(!closed)CommunityGyms.tick(activity);
         if (!closed) refreshSettingsScale();
@@ -829,6 +830,7 @@ public final class Pad {
     }
     public void close() {
         if (closed) return;
+        MedalWalkDialog.close();
         SmartHunt.stop();
         motion.close();
         closed = true;if(stopRouteDialog!=null)stopRouteDialog.dismiss(); stick.release(false); Control.suspendForBackground();  // leaving the game ends any walk, as before

@@ -31,6 +31,10 @@ final class MedalCatalog {
             confidence, evidenceLevel, evidence, notes, source;
         final int[] tiers;
         final java.util.BitSet targets = new java.util.BitSet();
+        boolean walkable() {
+            return exact() && tiers.length == 4 && tiers[3] > 0
+                && ("km".equals(metric) || "hatched".equals(metric) || "stops".equals(metric));
+        }
         boolean huntable() {
             return tiers.length == 4 && tiers[3] > 0 && (exact() && "caught".equals(metric)
                 || !targets.isEmpty() || "storage_xxs".equals(metric) || "storage_xxl".equals(metric));

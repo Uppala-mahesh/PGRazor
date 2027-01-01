@@ -246,6 +246,7 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Nearby", "Browse local Pokémon, gyms, raids and stops without starting a hunt.");
         put(DESCRIPTIONS, "Kecleon", "Visit reported PokéStops and catch Kecleon after you tap it off the stop.");
         put(DESCRIPTIONS, "Smart Hunt", "Catch matches locally or walk or teleport to feed sightings. Track collection goals.");
+        put(DESCRIPTIONS, "Medals", "Choose a medal tier and walk, hatch eggs, spin PokéStops or hunt matching Pokémon.");
         put(DESCRIPTIONS, "Shiny Sniper", "Walk or teleport to spawns and catch the shiny ones.");
         put(DESCRIPTIONS, "Shiny Scanner (Experimental)", "Check nearby wild Pokémon for shinies without catching.");
         put(DESCRIPTIONS, "Research", "Auto-claim, delete and catch field research.");
@@ -341,6 +342,7 @@ final class SettingsSearch {
         put(SYNONYMS, "Export owned Pokemon", "dump storage pvpoke csv json backup");
         put(SYNONYMS, "Kecleon", "keckleon kecleon kecklion invisible chameleon pokestop 352");
         put(SYNONYMS, "Smart Hunt", "auto catch species storage collection missing shiny perfect zero iv stardust goals");
+        put(SYNONYMS, "Medals", "platinum bronze silver gold jogger breeder backpacker collector pikachu fan xxs xxl type catch goals");
         put(SYNONYMS, "Shiny Scanner (Experimental)", "shiny scan scanner notification");
         put(SYNONYMS, "Shiny Sniper", "shiny sniper shundo teleport walk to each pokémon walking non-shiny zorua species exclude background berry override berries pinap silver candy");
     }

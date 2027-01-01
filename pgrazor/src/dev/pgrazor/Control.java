@@ -56,6 +56,7 @@ public final class Control {
         GiftBatchSettings.reset();Friends.reset();Trade.reset();AccountSwitcher.reset();
         EzDailies.reset();
         gameRoutes.stop("Account switch"); gameRoutesPlanning=false; gameRoutes.setPlanning(false); autoWalkPlanning=false;
+        AutoWalkDynamic.stopMedal(AutoWalkDynamic.medal(),"Account changed");
         vgp.suspend();
         mapTapEpoch++; invalidateQuickBallOutcome();
         engine.stopAndForgetWalk(); saveState();
@@ -309,14 +310,16 @@ public final class Control {
         () -> foreground, () -> vgpOptions,
         () -> Cooldown.remaining(), Control::cooldownAction,
         Control::event, Control::saveSettings);
-    public static boolean vgpEnabled(){guardVgpCooldown();return vgpOverlay&&vgpEnabled;}
+    static boolean medalSpin(){return AutoWalkDynamic.workingOn(SessionStatsHistory.STOPS);}
+    static boolean medalSpinReady(){return vgpReady&&(SmartCatchSettings.vgpHeldLanes()&2)==0;}
+    public static boolean vgpEnabled(){guardVgpCooldown();return medalSpin()||vgpOverlay&&vgpEnabled;}
     public static boolean vgpOverlay(){return vgpOverlay;}
     public static void setVgpOverlay(boolean value){vgp.setOverlay(value);}
     public static boolean vgpOverlayVisible(){return vgpOverlay&&hostLive();}
     public static boolean vgpStatusOverlay(){return vgpStatusOverlay;}
     public static void setVgpStatusOverlay(boolean value){if(vgpStatusOverlay==value)return;vgpStatusOverlay=value;saveSettings();}
     /** The VGP+ options native runs with: the user's choice minus any lane an auto off trigger holds. */
-    public static int vgpOptions(){return vgpOptions&~SmartCatchSettings.vgpHeldLanes();}
+    public static int vgpOptions(){return (medalSpin()?2:vgpOptions)&~SmartCatchSettings.vgpHeldLanes();}
     /** VGP+ option bit 8: collect Max Particles at Power Spots in reach. An auto off trigger never holds it. */
     public static final int VGP_POWER_SPOTS=8;
     /** The lanes VGP+ acts on: catching (1), spinning (2) and Power Spots (8); push notifications (4) is not one. */
@@ -335,7 +338,10 @@ public final class Control {
      * guard is armed and a cooldown is live is refused with a visible reason; turning it off
      * clears any guard reason.
      */
-    public static void setVgpEnabled(boolean value){vgp.setEnabled(value);}
+    public static void setVgpEnabled(boolean value){
+        AutoWalkDynamic.stopMedal(AutoWalkDynamic.medal(),"Autopilot changed");
+        vgp.setEnabled(value);
+    }
     /**
      * Arms or disarms the optional cooldown safety. Arming it while VGP is already active and a
      * cooldown is live switches VGP off immediately; disarming clears any lingering guard reason.
@@ -389,19 +395,23 @@ public final class Control {
     // An auto off trigger stops VGP+ only once every lane the user has on is held (a catch limit keeps spinning,
     // and Power Spots, which no trigger holds, keep collecting).
     private static boolean vgpTriggerHoldsAll(){int held=SmartCatchSettings.vgpHeldLanes();return held!=0&&(vgpOptions&VGP_LANES&~held)==0;}
-    public static boolean vgpAllowed(){if(!locationKnown())return false;guardVgpCooldown();return vgpEnabled&&vgpReady&&itemAccessAllowed()&&!ShundoSniper.pausesVgp()&&!AutoRaid.running()&&!AutoRocket.pausesVgp()&&!AutoMax.pausesVgp()&&!AutoGym.pausesVgp()&&!StampRally.pausesVgp()&&!vgpTriggerHoldsAll();}
+    public static boolean vgpAllowed(){if(!locationKnown())return false;guardVgpCooldown();boolean spin=medalSpin();return (spin?medalSpinReady()&&Cooldown.remaining()==0:vgpEnabled&&!vgpTriggerHoldsAll())&&vgpReady&&itemAccessAllowed()&&!ShundoSniper.pausesVgp()&&!AutoRaid.running()&&!AutoRocket.pausesVgp()&&!AutoMax.pausesVgp()&&!AutoGym.pausesVgp()&&!StampRally.pausesVgp();}
     public static void vgpResult(String action,boolean success){vgp.result(action,success);}
     private static volatile boolean autoIncubate, incubateLongest, incubatorReady;
     private static volatile String incubatorStatus="Waiting for incubation support";
-    public static boolean autoIncubate(){return autoIncubate;}
+    public static boolean autoIncubate(){return autoIncubate||AutoWalkDynamic.workingOn(SessionStatsHistory.HATCHED);}
     public static boolean incubateLongest(){return incubateLongest;}
-    public static void setAutoIncubate(boolean v){autoIncubate=v;saveSettings();}
+    public static void setAutoIncubate(boolean v){
+        AutoWalkDynamic.Medal m=AutoWalkDynamic.medal();
+        if(m!=null&&m.counter==SessionStatsHistory.HATCHED)AutoWalkDynamic.stopMedal(m,"Incubator setting changed");
+        autoIncubate=v;saveSettings();
+    }
     public static void setIncubateLongest(boolean v){incubateLongest=v;saveSettings();}
     public static void setIncubatorReady(boolean ready,String status){incubatorReady=ready;incubatorStatus=status;}
     public static void setIncubatorStatus(String status){incubatorStatus=status;}
     public static String incubatorStatus(){return incubatorStatus;}
     public static boolean incubatorAvailable(){return incubatorReady&&itemAccessAllowed();}
-    public static boolean incubatorAllowed(){return autoIncubate&&incubatorAvailable()&&automationMapReady();}
+    public static boolean incubatorAllowed(){return autoIncubate()&&incubatorAvailable()&&automationMapReady();}
     private static volatile int buddyBerry;
     private static volatile boolean buddyReady;
     private static volatile long buddyMapSample;
@@ -412,7 +422,7 @@ public final class Control {
     public static void setBuddyStatus(String status){buddyStatus=status;}
     public static String buddyStatus(){return buddyStatus;}
     public static boolean buddyAvailable(){return buddyReady&&itemAccessAllowed();}
-    public static boolean buddySamplingRequested(){return (MultiAccount.raidPaused()||buddyBerry!=0||vgpEnabled||autoIncubate||healEnabled||ShundoSniper.active()||GymAutomationSettings.enabled()||AutoGym.running()||BatchEvolutionSettings.enabled()||OneShotAutomation.enabled())&&hostLive();}
+    public static boolean buddySamplingRequested(){return (MultiAccount.raidPaused()||buddyBerry!=0||vgpEnabled||medalSpin()||autoIncubate()||healEnabled||ShundoSniper.active()||GymAutomationSettings.enabled()||AutoGym.running()||BatchEvolutionSettings.enabled()||OneShotAutomation.enabled())&&hostLive();}
     // Legacy wire slot remains for ABI compatibility; Buddy Emotion owns all feeding.
     public static boolean buddyAllowed(){return false;}
     private static volatile boolean encounterBerryActive,encounterBerryBusy;

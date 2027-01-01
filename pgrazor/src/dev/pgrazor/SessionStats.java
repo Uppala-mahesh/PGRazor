@@ -22,6 +22,13 @@ public final class SessionStats {
     private static long sessionStarted = android.os.Process.getStartElapsedRealtime();
     private static long version;
     private static long dustReadAt=-1,statsReadAt=-1;
+    static double freshCounter(int index,long since,long now){
+        synchronized(LOCK){
+            follow(System.currentTimeMillis());
+            if(statsReadAt<since||statsReadAt>now||now-statsReadAt>AutoWalkDynamic.Medal.FRESH_MS)return Double.NaN;
+            return history.latest(index);
+        }
+    }
     static boolean updateGoal(HuntGoal goal,long now){
         synchronized(LOCK){
             follow(System.currentTimeMillis());

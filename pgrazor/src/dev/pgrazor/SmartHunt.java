@@ -102,12 +102,13 @@ final class SmartHunt {
     private static void report(String text){
         status=(queue==null?"":queue.title()+" · ")+text+(automatic&&goal.dailies!=0?" · Next: "+Integer.bitCount(goal.dailies)+" daily tasks":"")+"\n"+run.progress()+goal.status(SystemClock.elapsedRealtime())+collectionProgress();
     }
-    static String conflict(){
+    static String conflict(){return conflict(false);}
+    static String conflict(boolean ownsSpins){
         if(MultiAccount.running())return "Multi-account session";
         if(EzDailies.running())return "EZ Button Dailies";
         if(ShundoSniper.active())return "Shiny Sniper";
         if(ShinyScanner.enabled())return "Shiny Scanner";
-        if(Control.vgpEnabled())return "Autopilot";
+        if(!ownsSpins&&Control.vgpEnabled())return "Autopilot";
         if(AutoRaid.running())return "Auto-Raid";
         if(AutoRocket.running())return "Auto Rocket";
         if(AutoMax.running())return "Auto Max";

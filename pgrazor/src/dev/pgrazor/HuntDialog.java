@@ -36,8 +36,16 @@ final class HuntDialog {
             AlertDialog d=new AlertDialog.Builder(MapTheme.wrap(activity)).setTitle(active.medalName())
                 .setMessage(SmartHunt.status()).setNegativeButton("Close",null)
                 .setPositiveButton("Stop hunt",(dialog,w)->{if(SmartHunt.goal()==active)SmartHunt.stop();}).create();
-            DialogLifecycle.bind(activity,d,()->{});
-            d.show();MapTheme.styleButtons(d);return;
+            Handler handler=new Handler(Looper.getMainLooper());
+            Runnable update=new Runnable(){
+                public void run(){
+                    if(!d.isShowing())return;
+                    if(active!=SmartHunt.goal()){d.dismiss();return;}
+                    d.setMessage(SmartHunt.status());handler.postDelayed(this,1000);
+                }
+            };
+            DialogLifecycle.bind(activity,d,()->handler.removeCallbacks(update));
+            d.show();MapTheme.styleButtons(d);handler.post(update);return;
         }
         NearbyFeeds feeds=NearbyFeeds.get(activity);
         feeds.reloadTargets();

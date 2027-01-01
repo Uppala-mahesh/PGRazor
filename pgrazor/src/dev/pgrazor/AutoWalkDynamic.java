@@ -53,6 +53,66 @@ final class AutoWalkDynamic {
     }
 
     private static final Object LOCK = new Object();
+    static final class Medal {
+        static final long FRESH_MS = 120000;
+        final String name, owner;
+        final int counter, target;
+        final long started;
+        volatile double value = Double.NaN;
+        volatile String result = "";
+        Medal(String name, int counter, int target) {
+            if (target <= 0 || counter != SessionStatsHistory.KM && counter != SessionStatsHistory.HATCHED
+                    && counter != SessionStatsHistory.STOPS) throw new IllegalArgumentException("Unknown walking goal");
+            this.name = name;
+            this.counter = counter;
+            this.target = target;
+            owner = AccountProfiles.currentId();
+            started = SystemClock.elapsedRealtime();
+        }
+        String status() {
+            if (!result.isEmpty()) return result;
+            if (Double.isNaN(value)) return name + " · waiting for fresh game stats";
+            String count = counter == SessionStatsHistory.KM ? String.format(Locale.US, "%.2f", value) : Long.toString((long)value);
+            return name + " · " + count + "/" + target + (waiting() ? " · waiting for stops" : "");
+        }
+    }
+    private static volatile Medal medal;
+    static Medal medal() { return medal; }
+    static boolean workingOn(int counter) {
+        Medal m = medal;
+        return m != null && m.counter == counter && !Double.isNaN(m.value) && m.owner.equals(AccountProfiles.currentId());
+    }
+    static void startMedal(Medal m) {
+        synchronized (LOCK) {
+            if (running || Control.engine.walking || m.owner == null || m.owner.isEmpty()
+                    || !m.owner.equals(AccountProfiles.currentId())) throw new IllegalArgumentException("Check account and stop other walks first");
+            start(0, false, false);
+            medal = m;
+        }
+    }
+    static void stopMedal(Medal expected, String reason) {
+        synchronized (LOCK) {
+            if (expected == null || expected != medal) return;
+            if (route != 0) Control.engine.stopRoute(route);
+            end(reason);
+        }
+    }
+    static void observe(Medal m, long now, double value) {
+        synchronized (LOCK) {
+            if (m == null || medal != m) return;
+            if (!m.owner.equals(AccountProfiles.currentId())) { stopMedal(m, "Account changed"); return; }
+            if (!Double.isFinite(value) || value < 0) {
+                if (!Double.isNaN(m.value) || now - m.started >= Medal.FRESH_MS) stopMedal(m, "Game stats unavailable");
+                return;
+            }
+            if (value < m.value || m.counter != SessionStatsHistory.KM && value != Math.floor(value)) {
+                stopMedal(m, "Check game stats"); return;
+            }
+            if (value >= m.target) { stopMedal(m, "Target reached"); return; }
+            m.value = value;
+        }
+    }
+
     private static boolean running, lureFirst, waiting;
     private static AutoWalkPlanner.LiveLoop loop;
     private static int limit, done;
@@ -73,6 +133,7 @@ final class AutoWalkDynamic {
     static void start(int stopLimit, boolean luredFirst, boolean looping) {
         if (!Control.canEnable()) throw new IllegalArgumentException("Location adapter is not ready");
         synchronized (LOCK) {
+            if (medal != null) stopMedal(medal, "Walk replaced");
             running = true; lureFirst = luredFirst; waiting = false;
             loop = looping && stopLimit > 0 ? new AutoWalkPlanner.LiveLoop() : null;
             limit = Math.max(0, stopLimit); done = 0;
@@ -97,6 +158,10 @@ final class AutoWalkDynamic {
     }
 
     private static void end(String reason) {
+        if (medal != null) {
+            medal.result = medal.name + " · " + reason;
+            medal = null;
+        }
         running = false; waiting = false; route = 0; loop = null; visited.clear(); lap.clear(); stalled.clear();
         Control.event("autowalk-dynamic", reason + " after " + done + " stops");
     }
@@ -128,7 +193,12 @@ final class AutoWalkDynamic {
     static void tick(boolean manual) {
         synchronized (LOCK) {
             if (!running) return;
-            if (manual || !Control.canEnable() || Control.engine.routeGeneration() != generation) { end("Movement changed"); return; }
+            if (manual || !Control.canEnable() || Control.engine.routeGeneration() != generation) {
+                if (medal != null) stopMedal(medal, "Movement changed");
+                else end("Movement changed");
+                return;
+            }
+            if (medal != null && Double.isNaN(medal.value)) return;
             Control.leaseMapPoi();
             long now = SystemClock.elapsedRealtime();
             if (route != 0 && Control.engine.activeRouteToken() == route) {

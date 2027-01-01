@@ -53,14 +53,16 @@ public final class CollectionIntelligenceTest {
         if (args.length > 0) {
             byte[] bytes = java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(args[0]));
             MedalCatalog bundled = MedalCatalog.parse(new String(bytes, java.nio.charset.StandardCharsets.UTF_8));
-            int runs = 0;
+            int runs = 0, walks = 0;
             for (MedalCatalog.Medal medal : bundled.medals) {
+                if (medal.walkable()) walks++;
                 if (!medal.huntable()) continue;
                 runs++;
                 if ("pikachu-fan".equals(medal.id)) expect(medal.targets.cardinality() == 1 && medal.targets.get(25), "Pikachu only");
                 if ("type_catch".equals(medal.metric)) expect(!medal.targets.isEmpty(), "target species required");
                 for (int tier : medal.tiers) expect(tier > 0, "no unknown catch goal");
             }
+            equal(3, walks, "bundled automatic medal walks");
             equal(22, runs, "bundled automatic medal hunts");
         }
         overviewAndTraits();

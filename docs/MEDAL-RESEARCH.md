@@ -62,3 +62,13 @@ In Collection intelligence → Medals, choose Collector, Pikachu Fan, a size med
 Collector waits for a fresh lifetime reading and stops at the selected threshold. Other catch medals lack a verified lifetime field. An optional count copied from the game reduces the catch target. Leaving it empty requests the entire tier in new catches. Only successful catches count toward that run. The app cannot verify medal credit, and the game may award the medal earlier. A run ends at the destination limit even if the target is higher. Use the latest game count for another run.
 
 Type targets come from [PoGoAPI Pokémon types](https://pogoapi.net/api/v1/pokemon_types.json). To refresh the lists, group rows by Pokémon ID and intersect the types across all listed forms, then include that ID in each matching medal's huntSpecies list. This omits ambiguous regional variants. Size comes from the feed. Missing and conflicting sizes are skipped before coordinate lookup. The hunt checks the encounter ID and species on arrival.
+
+## Walking to a tier
+
+Open Automation → Medals and choose a tier. Jogger uses lifetime kilometres, Backpacker uses lifetime PokéStop visits and Breeder uses lifetime hatches. Each run waits for a new game reading before enabling its actions and ends when the reported counter reaches the target. The game may update a minute after the action. No local step, arrival or egg assignment counts toward a tier.
+
+- Jogger walks between loaded PokéStops at the current speed.
+- Backpacker temporarily runs only the Autopilot spin lane. A cooldown or spin limit ends the run.
+- Breeder uses the existing unlimited incubator and egg preference. Bring eggs. Stopping ends temporary incubation automation and leaves assigned eggs in their incubators.
+
+Check progress and stop from Automation → Medals. A walk needs loaded stops and game readiness. Missing stats, a counter rollback, a profile change or manual movement interrupt it. The temporary controls do not change the saved Autopilot or incubation settings. Pre-existing auto-incubation continues after a run.
