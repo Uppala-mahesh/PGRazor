@@ -5,6 +5,7 @@ import android.app.AlertDialog;
 import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.View;
@@ -43,6 +44,8 @@ final class CollectionIntelligenceDialog {
     private int tab = TAB_OVERVIEW;
     private String speciesQuery = "";
     private String showcaseQuery = "";
+    private static final long SHOWCASE_FRESH_MS = 120000, SHOWCASE_RETRY_MS = 60000, EXPORT_RETRY_MS = 10000;
+    private long nextShowcaseRead;
     private boolean savingGoals;
     private CollectionGoals.Type pendingGoalType;
     private String pendingGoalTargets = "";
@@ -131,11 +134,26 @@ final class CollectionIntelligenceDialog {
         for (int i = 0; i < tabs.length; i++) Theme.selected(tabs[i], i == tab);
     }
 
+    private void refreshShowcases(CollectionData snapshot) {
+        if (tab != TAB_SHOWCASES || profile == null || profile.isEmpty() || !children.isEmpty()
+                || !root.hasWindowFocus() || !Control.nearbyLive() || Control.catchScreenVisible()
+                || SmartHunt.running() || MultiAccount.running()) return;
+        long elapsed = SystemClock.elapsedRealtime();
+        if (elapsed < nextShowcaseRead) return;
+        if (snapshot != null && !snapshot.stale) {
+            long age = System.currentTimeMillis() - snapshot.capturedAt;
+            if (age >= 0 && age < SHOWCASE_FRESH_MS) return;
+        }
+        if (!sameProfile()) return;
+        nextShowcaseRead = elapsed + (PokemonDumpSettings.ensureScan(activity) ? SHOWCASE_RETRY_MS : EXPORT_RETRY_MS);
+    }
+
     private void refresh() {
         handler.removeCallbacksAndMessages(null);
         if (dialog == null || !dialog.isShowing()) return;
-        if (!sameProfile()) { dialog.dismiss(); return; }
+        if (activity.isFinishing() || activity.isDestroyed() || !sameProfile()) { dialog.dismiss(); return; }
         CollectionData now = PokemonDumpSettings.collection();
+        refreshShowcases(now);
         boolean stale = PokemonDumpSettings.snapshotStale();
         long stats = SessionStats.version();
         data = now;
@@ -144,7 +162,7 @@ final class CollectionIntelligenceDialog {
         // Session stats update about once a minute; only the medal progress tab displays them.
         // Re-rendering other tabs would close or clear an open search field unnecessarily.
         boolean statsChanged = renderedStats != stats && tab == TAB_MEDALS;
-        if (!rendered || renderedData != now || renderedStale != stale || statsChanged) renderTab();
+        if (!rendered || renderedData != now || renderedStale != stale && tab != TAB_SHOWCASES || statsChanged) renderTab();
         handler.postDelayed(this::refresh, 1000);
     }
 
@@ -157,7 +175,7 @@ final class CollectionIntelligenceDialog {
             long now = System.currentTimeMillis();
             String age = Hunt.snapshotAge(data.capturedAt, now);
             text = (lastStale ? "Previous snapshot captured " : "Snapshot captured ") + age + "."
-                + (lastStale ? " Read storage again to confirm current progress." : "")
+                + (lastStale && tab != TAB_SHOWCASES ? " Read storage again to confirm current progress." : "")
                 + "\n" + data.total() + " stored · " + data.speciesCount() + " species · "
                 + data.shinyCount() + " shiny · " + data.incompleteCount() + " with missing fields"
                 + (status.isEmpty() ? "" : "\n" + status);
@@ -717,9 +735,9 @@ final class CollectionIntelligenceDialog {
     // ------------------------------------------------------------------ Showcase Intelligence
 
     private void renderShowcases() {
-        if (data == null) { noData("Showcase Intelligence"); return; }
-        addCaption("Verified fields only: species, form, CP, IVs, size and the current inContest flag. "
-            + "Eligibility for future showcases is unknown and is not predicted; no score is invented.");
+        addCaption("Storage refreshes automatically while this tab is open on the map. Reads wait for hunts, account rotation and exports.");
+        if (data == null) return;
+        addCaption("Entries and sizes come from storage. The game does not report future eligibility or scores here.");
         final EditText search = searchField("Filter species, #dex or #entry", showcaseQuery);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(48));
         lp.topMargin = dp(4);
