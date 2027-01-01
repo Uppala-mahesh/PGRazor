@@ -62,6 +62,7 @@ public final class EzDailies {
     private static String statusDay = "";
     private static boolean running;
     private static long token = System.currentTimeMillis(), since;
+    private static Step[] runOrder = ORDER;
     private static int queue, current = -1, taskCount;
     private static String followProfile;
     private static boolean wrongProfile() { return followProfile != null && !followProfile.equals(AccountProfiles.currentId()); }
@@ -156,7 +157,9 @@ public final class EzDailies {
         synchronized (LOCK) {
             if (running && !standaloneIncense) {
                 int position = taskCount - Integer.bitCount(queue);
-                return "Dailies | " + (position > 0 ? position + "/" + taskCount + " · " : "") + message;
+                String next = "";
+                for (Step step : runOrder) if ((queue & step.bit()) != 0) { next = " · Next: " + step.label; break; }
+                return "Dailies | " + (position > 0 ? position + "/" + taskCount + " · " : "") + message + next;
             }
         }
         if (!standaloneIncenseRunning()) return "Dailies | " + status();
@@ -221,13 +224,28 @@ public final class EzDailies {
     }
 
     public static void start(int mask) { start(mask, Control.incenseBirdAuto(), passMeters(), includeMaxMegas(), buddyBattle(), leaderFast(), leaderBattles(), incenseHeading(), incenseRoutes()); }
+    static void startOrdered(int mask, Step[] order) {
+        if (MultiAccount.running())
+            throw new IllegalStateException("Custom order is for a single account.");
+        if (order == null) throw new IllegalArgumentException("Choose a task order.");
+        Step[] copy = order.clone();
+        int seen = 0;
+        for (Step step : copy) {
+            if (step == null || (seen & step.bit()) != 0 || (seen & Step.INCENSE.bit()) != 0)
+                throw new IllegalArgumentException("Choose each daily once and leave Incense last.");
+            seen |= step.bit();
+        }
+        if (seen != mask) throw new IllegalArgumentException("Check the selected dailies.");
+        start(mask, incenseHeading(), true, Control.incenseBirdAuto(), passMeters(), includeMaxMegas(),
+            buddyBattle(), leaderFast(), leaderBattles(), incenseRoutes(), null, copy);
+    }
     static void start(int mask, boolean birds, int meters, boolean maxMegas, boolean battle, boolean fastLeader, int battles, int heading, boolean routes) {
-        start(mask, heading, true, birds, meters, maxMegas, battle, fastLeader, battles, routes, null);
+        start(mask, heading, true, birds, meters, maxMegas, battle, fastLeader, battles, routes, null, ORDER);
     }
     /** Run only the incense step, preserving the EZ Button Dailies checklist. */
     public static void startIncense() {
         if (MultiAccount.running()) throw new IllegalStateException("Stop the current automation first.");
-        start(Step.INCENSE.bit(), incenseHeading(), false, Control.incenseBirdAuto(), 0, false, false, false, 1, incenseRoutes(), null);
+        start(Step.INCENSE.bit(), incenseHeading(), false, Control.incenseBirdAuto(), 0, false, false, false, 1, incenseRoutes(), null, ORDER);
     }
     static final Step[] AFTER_HUNT = {Step.BOX, Step.RAID, Step.STAMP, Step.LEADER};
     static boolean afterHunt(String profile, int mask) {
@@ -237,9 +255,9 @@ public final class EzDailies {
             throw new IllegalArgumentException("Invalid follow-up tasks.");
         if (!Control.automationMapReady() || MultiAccount.running() || Control.engine.walking || Control.gameRoutesRunning())
             throw new IllegalStateException("Map busy.");
-        return start(mask, CURRENT_HEADING, false, false, 0, false, false, false, 1, false, profile);
+        return start(mask, CURRENT_HEADING, false, false, 0, false, false, false, 1, false, profile, ORDER);
     }
-    private static boolean start(int mask, int heading, boolean remember, boolean birds, int meters, boolean maxMegas, boolean battle, boolean fastLeader, int battles, boolean routes, String profile) {
+    private static boolean start(int mask, int heading, boolean remember, boolean birds, int meters, boolean maxMegas, boolean battle, boolean fastLeader, int battles, boolean routes, String profile, Step[] order) {
         if ((mask & ALL) == 0) throw new IllegalArgumentException("Choose at least one daily.");
         if (!Control.automationReady()) throw new IllegalStateException("Wait for the game and location to be ready.");
         if (SmartHunt.running() || MultiAccount.blocks(MultiAccount.Kind.DAILIES) || AutoRaid.running() || AutoRocket.running() || AutoMax.running() || AutoGym.running() || StampRally.running() || OneShotAutomation.enabled()
@@ -257,6 +275,7 @@ public final class EzDailies {
                 mask &= ~progress.mask(profile, day);
                 if (mask == 0) return false;
             }
+            runOrder = order;
             if (remember) steps = mask & ALL;
             autoBird = birds;
             runMaxMegas = maxMegas;
@@ -423,10 +442,10 @@ public final class EzDailies {
             }
             if (current < 0) {
                 int next = -1;
-                for (Step s : ORDER) if ((queue & s.bit()) != 0) { next = s.ordinal(); break; }
+                for (Step s : runOrder) if ((queue & s.bit()) != 0) { next = s.ordinal(); break; }
                 if (next < 0) {
                     StringBuilder bad = new StringBuilder();
-                    for (Step s : ORDER) {
+                    for (Step s : runOrder) {
                         String r = results[s.ordinal()];
                         if (r != null && (r.startsWith("Stopped") || r.startsWith("Error") || r.toLowerCase(Locale.US).startsWith("batch stopped")))
                             bad.append(bad.length() == 0 ? "" : ", ").append(s.label);
