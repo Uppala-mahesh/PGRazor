@@ -178,6 +178,11 @@ public final class SmartHuntTest {
         check(SmartHunt.config()==null,"apply keeps confirmed Shundos");
         start(Hunt.SHINY|Hunt.PERFECT|Hunt.SKIP_SHUNDO,true);
         snapshot(local);tick();check(SmartHunt.config()==null,"new session waits for fresh storage");
+        int scans=PokemonDumpSettings.scans;
+        SystemClock.now+=60000;PokemonDumpSettings.exporting=true;snapshot(local);tick();
+        check(PokemonDumpSettings.scans==scans&&SmartHunt.config()==null,"retry waits for export");
+        PokemonDumpSettings.exporting=false;tick();tick();
+        check(PokemonDumpSettings.scans==scans+1&&SmartHunt.config()==null,"automatic retry waits for replacement inventory");
         PokemonDumpSettings.bag=new Hunt.Inventory();PokemonDumpSettings.bag.captured=12;
         tick();request();
         SmartHunt.stop();

@@ -61,6 +61,8 @@ final class SmartHunt {
     private static long next,started,session,request=1L<<40;
     private static NearbyData.NativeRow target;
     private static Hunt.Inventory previous;
+    private static final long STORAGE_RETRY_MS=60000;
+    private static long retryStorageAt;
 
     static boolean running(){return running;}
     static boolean automatic(){return running&&automatic;}
@@ -119,7 +121,7 @@ final class SmartHunt {
             lastReport=run.progress()+goal.status(SystemClock.elapsedRealtime())+" · "+run.size()+" destinations";
         }
         goal=new HuntGoal(0,0,0,0,0,0);
-        cancelLeg();run=new HuntRun(0,0);running=false;stops=false;refreshStorage=false;resetTarget();previous=null;tried.clear();status="";
+        cancelLeg();run=new HuntRun(0,0);running=false;stops=false;refreshStorage=false;retryStorageAt=0;resetTarget();previous=null;tried.clear();status="";
     }
     private static boolean current(){
         return running&&(stops||mask==Control.nearbyHunt)&&Objects.equals(profile,AccountProfiles.currentId());
@@ -310,7 +312,7 @@ final class SmartHunt {
                     &&!PokemonDumpSettings.ensureScan(activity)){
                 cancelLeg();report("Waiting for storage export");return;
             }
-            refreshStorage=false;
+            refreshStorage=false;retryStorageAt=now+STORAGE_RETRY_MS;
         }
         if(collectionSize>0&&completed.cardinality()>=collectionSize){
             stop();android.widget.Toast.makeText(activity,"Collection hunt finished",android.widget.Toast.LENGTH_LONG).show();return;
@@ -320,8 +322,13 @@ final class SmartHunt {
             return;
         }
         if(!storageReady()){
-            cancelLeg();String state=PokemonDumpSettings.scanStatus();
-            report(state.isEmpty()?"Read storage to refresh matches":state);return;
+            cancelLeg();
+            if(automatic&&now>=retryStorageAt){
+                if(!PokemonDumpSettings.ensureScan(activity)){report("Waiting for storage export");return;}
+                retryStorageAt=now+STORAGE_RETRY_MS;
+            }
+            String state=PokemonDumpSettings.scanStatus();
+            report(!state.isEmpty()?state:automatic?"Waiting for fresh storage":"Read storage to refresh matches");return;
         }
         Hunt.Inventory bag=PokemonDumpSettings.inventory();
         boolean stale=PokemonDumpSettings.snapshotStale();
