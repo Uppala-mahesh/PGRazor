@@ -51,6 +51,9 @@ public final class HuntTest {
         check(separate.accept(0,1,true,new JSONArray("[{dex:25,atk:15,def:15,hp:15,shiny:false},"
             +"{dex:25,atk:14,def:15,hp:15,shiny:true},{dex:415,atk:15,def:15,hp:15}]")),"split shiny and perfect");
         separate.captured=12;
+        int hundo=ACTIVE|PERFECT|SKIP_PERFECT;
+        check(!confirmed(hundo,25,false,15,15,15,separate),"owned perfect excluded even when non-shiny");
+        check(confirmed(hundo,4,false,15,15,15,separate)&&!confirmed(hundo,4,false,15,14,15,separate),"new species eligible only when perfect");
         check(confirmed(missingPerfect,25,true,15,15,15,separate),"separate shiny and perfect still eligible");
         check(!confirmed(missingPerfect,415,true,15,15,15,separate),"unknown perfect shiny is ambiguous");
         check(!confirmed(missingPerfect,25,false,15,15,15,separate)&&!confirmed(missingPerfect,25,true,14,15,15,separate),"both traits required");
@@ -169,7 +172,7 @@ public final class HuntTest {
         NearbyData.NativeRow otherRow=new NearbyData.NativeRow("31",25,null,4,null,1,2,null,0,50000,nearDetails);
         NearbyItem otherSpecies=NearbyItem.loaded(new NearbyData.Row(otherRow,NearbyData.Match.NONE,null,false));
         check(radius.fresh(Arrays.asList(otherSpecies),22000,true).size()==1,"different species after alias");
-        check(Hunt.ALL==(Hunt.ACTIVE|Hunt.LOADED|Hunt.SHINY|Hunt.COSTUME|Hunt.PERFECT|Hunt.ZERO|Hunt.DUST|Hunt.MISSING|Hunt.UPGRADE|Hunt.ALERT|Hunt.MISSING_SHINY|Hunt.SKIP_SHUNDO),"ALL covers every hunt flag");
+        check(Hunt.ALL==(Hunt.ACTIVE|Hunt.LOADED|Hunt.SHINY|Hunt.COSTUME|Hunt.PERFECT|Hunt.ZERO|Hunt.DUST|Hunt.MISSING|Hunt.UPGRADE|Hunt.ALERT|Hunt.MISSING_SHINY|Hunt.SKIP_SHUNDO|Hunt.SKIP_PERFECT),"ALL covers every hunt flag");
         check(Hunt.sanitizeGoal(-3)==0&&Hunt.sanitizeGoal(42)==42&&Hunt.sanitizeGoal(99999)==Hunt.MAX_GOAL,"goal sanitize bounds");
         check(Hunt.goalLine(3,40,0,60000,60000).equals("3 caught, 40 encountered since this hunt began."),"goal line without goal keeps catches separate");
         check(Hunt.goalLine(3,40,5,60000,60000).equals("Goal: 5 caught. 3 caught, 40 encountered since this hunt began."),"goal line unmet");

@@ -200,6 +200,15 @@ public final class SmartHuntTest {
     }
     static void delayedStorage(String local)throws Exception{
         Control.engine.position(1,2);Control.nearby.clearProvider();
+        for(int rule:new int[]{Hunt.PERFECT|Hunt.SKIP_PERFECT,Hunt.SHINY|Hunt.MISSING_SHINY}){
+            start(rule,true);
+            PokemonDumpSettings.bag=new Hunt.Inventory();PokemonDumpSettings.bag.captured=8;
+            snapshot(local);tick();long id=request();
+            SmartHunt.publish(event(id,(rule&Hunt.SHINY)!=0?"shiny":"keep"));SmartHunt.publish(event(id,"caught"));
+            PokemonDumpSettings.bag=new Hunt.Inventory();PokemonDumpSettings.bag.captured=9;
+            snapshot(local.replace("88","89"));tick();
+            check(SmartHunt.config()==null,"confirmed collection catch wins over lagging inventory");
+        }
         start(Hunt.SHINY|Hunt.PERFECT|Hunt.SKIP_SHUNDO,true);
         PokemonDumpSettings.bag=new Hunt.Inventory();PokemonDumpSettings.bag.captured=10;
         snapshot(local);tick();long req=request();
@@ -277,7 +286,7 @@ public final class SmartHuntTest {
         check(HuntPreset.decode("1|1|0|0|0|0||").excluded.isEmpty(),"unrestricted preset");
         check(HuntPreset.validName("Weekend ✨")&&!HuntPreset.validName(" ")&&!HuntPreset.validName("two\nlines"),"preset names");
         for(String bad:new String[]{"","2|1|0|0|0|0||","1|1|2|0|0|0||","1|1|0|1|0|0||","1|1|1|0|0|0|25|25",
-                "1|1|0|0|1|2||","1|1|0|0|0|4097||","1|4097|0|0|0|0||","1|49|0|0|0|0||","1|1|0|0|0|0||25,25"}){
+                "1|1|0|0|1|2||","1|1|0|0|0|4097||","1|8193|0|0|0|0||","1|49|0|0|0|0||","1|1|0|0|0|0||25,25"}){
             try{HuntPreset.decode(bad);throw new AssertionError("invalid preset "+bad);}
             catch(IllegalArgumentException expected){}
         }

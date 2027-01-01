@@ -34,9 +34,9 @@ final class Hunt {
     }
 
     static final int ACTIVE=1, LOADED=2, SHINY=4, COSTUME=8, PERFECT=16, ZERO=32, DUST=64,
-        MISSING=128, UPGRADE=256, ALERT=512, MISSING_SHINY=1024, SKIP_SHUNDO=2048;
-    static final int STORAGE=MISSING|UPGRADE|MISSING_SHINY|SKIP_SHUNDO;
-    static final int ALL=ACTIVE|LOADED|SHINY|COSTUME|PERFECT|ZERO|DUST|MISSING|UPGRADE|ALERT|MISSING_SHINY|SKIP_SHUNDO;
+        MISSING=128, UPGRADE=256, ALERT=512, MISSING_SHINY=1024, SKIP_SHUNDO=2048, SKIP_PERFECT=4096;
+    static final int STORAGE=MISSING|UPGRADE|MISSING_SHINY|SKIP_SHUNDO|SKIP_PERFECT;
+    static final int ALL=ACTIVE|LOADED|SHINY|COSTUME|PERFECT|ZERO|DUST|MISSING|UPGRADE|ALERT|MISSING_SHINY|SKIP_SHUNDO|SKIP_PERFECT;
     static final int MAX_GOAL=9999;
     static final int MAX_DUST_GOAL=9999999, MAX_DUST_MINUTES=10080;
     private static final int MAX_SPECIES=10000, MAX_STOCK=50000, MAX_ALERTS=4096;
@@ -357,6 +357,7 @@ final class Hunt {
         if(stale||bag==null||bag.captured==0)return false;
         Owned owned=bag.get(dex);
         if((rules&MISSING)!=0&&owned!=null)return false;
+        if((rules&SKIP_PERFECT)!=0&&owned!=null&&owned.perfect>0)return false;
         if((rules&SKIP_SHUNDO)!=0&&owned!=null&&(owned.shundo>0||owned.unknownPerfect>0))return false;
         if((rules&MISSING_SHINY)!=0&&owned!=null&&!owned.needsShiny())return false;
         return (rules&UPGRADE)==0||owned!=null&&sum>owned.best;

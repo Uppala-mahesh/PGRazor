@@ -181,12 +181,22 @@ final class HuntDialog {
         rule(Hunt.MISSING,"Species absent from storage");
         rule(Hunt.MISSING_SHINY,"No shiny of this species in storage");
         rule(Hunt.SKIP_SHUNDO,"Skip species with a Shundo in storage");
-        Button missing=button("Hunt missing Shundos");
+        rule(Hunt.SKIP_PERFECT,"Skip species with perfect IVs in storage");
+        Button missing=button("Choose missing collection");
         body.addView(missing,-1,-2);
         missing.setOnClickListener(v->{
-            for(int flag:new int[]{Hunt.MISSING,Hunt.MISSING_SHINY,Hunt.UPGRADE,Hunt.ZERO})rules.get(flag).setChecked(false);
-            for(int flag:new int[]{Hunt.SKIP_SHUNDO,Hunt.PERFECT,Hunt.SHINY})rules.get(flag).setChecked(true);
-            message("Shiny + perfect IVs selected. Review targets before starting.");
+            String[] collections={"Missing shinies","Missing Hundos","Missing Shundos"};
+            AlertDialog picker=new AlertDialog.Builder(ui).setTitle("Choose missing collection")
+                .setItems(collections,(dialog,index)->{
+                    for(int flag:new int[]{Hunt.MISSING,Hunt.UPGRADE,Hunt.ZERO})rules.get(flag).setChecked(false);
+                    rules.get(Hunt.MISSING_SHINY).setChecked(index==0);
+                    rules.get(Hunt.SKIP_PERFECT).setChecked(index==1);
+                    rules.get(Hunt.SKIP_SHUNDO).setChecked(index==2);
+                    rules.get(Hunt.PERFECT).setChecked(index!=0);
+                    rules.get(Hunt.SHINY).setChecked(index!=1);
+                    message(collections[index]+" selected. Species and other filters still apply.");
+                }).setNegativeButton("Cancel",null).create();
+            showChild(picker);
         });
         rule(Hunt.UPGRADE,"Better IVs than my best of this species");
         section("Match all selected conditions");
@@ -397,7 +407,7 @@ final class HuntDialog {
             if(!busy.isEmpty()){message("Stop "+busy+" first.");return;}
         }
         boolean unrestricted=!focus.isChecked()&&!background.isChecked()&&!mighty.isChecked()
-            &&(mask&~(Hunt.ACTIVE|Hunt.ALERT|Hunt.LOADED|Hunt.SKIP_SHUNDO))==0;
+            &&(mask&~(Hunt.ACTIVE|Hunt.ALERT|Hunt.LOADED|Hunt.SKIP_SHUNDO|Hunt.SKIP_PERFECT))==0;
         if(automatic.isChecked()&&mode!=SmartHunt.Travel.LOCAL){
             String block=SmartHunt.travelBlock();
             if(!block.isEmpty()){message(block);return;}

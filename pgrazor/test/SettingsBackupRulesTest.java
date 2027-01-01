@@ -491,7 +491,8 @@ public class SettingsBackupRulesTest {
         v=valid();v.getJSONObject("preferences").put("pgrazor-overlays",new JSONObject().put("transfer.fx",1.5));rejects(v);
         v=valid();v.getJSONObject("preferences").put("pgrazor-livefeed",new JSONObject().put("huntExcluded","25,415").put("nearbyHunt",2069));SettingsBackupRules.validate(v);
         v=valid();v.getJSONObject("preferences").put("pgrazor-livefeed",new JSONObject().put("huntExcluded","25,25"));rejects(v);
-        v=valid();v.getJSONObject("preferences").put("pgrazor-livefeed",new JSONObject().put("nearbyHunt",4096));rejects(v);
+        v=valid();v.getJSONObject("preferences").put("pgrazor-livefeed",new JSONObject().put("nearbyHunt",4113));SettingsBackupRules.validate(v);
+        v=valid();v.getJSONObject("preferences").put("pgrazor-livefeed",new JSONObject().put("nearbyHunt",8192));rejects(v);
         for(int r:new int[]{0,1,2,3}){v=valid();v.getJSONObject("preferences").put("pgrazor-livefeed",new JSONObject().put("radius",r));SettingsBackupRules.validate(v);}
         for(Object bad:new Object[]{-1,4,1.5,"2",true}){v=valid();v.getJSONObject("preferences").put("pgrazor-livefeed",new JSONObject().put("radius",bad));rejects(v);}
         v=valid();v.getJSONObject("preferences").put("pgrazor-livefeed",new JSONObject().put("nearbySources",7).put("nearbyShow",63).put("nearbyMinIv",100).put("nearbyOverlay",2).put("nearbyOverlayAlpha",50).put("nearbyOverlayTap",2).put("nearbyOverlayW1",130).put("nearbyOverlayH1",166).put("nearbyOverlayW2",292).put("nearbyOverlayH2",52));SettingsBackupRules.validate(v);

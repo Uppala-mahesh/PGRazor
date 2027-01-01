@@ -57,7 +57,8 @@ final class SmartHunt {
     private static String profile,name,id;
     private static int mask;
     private static volatile boolean automatic;
-    private static boolean throwing,refreshStorage,verifiedShundo,rare;
+    private static boolean throwing,refreshStorage,verifiedShiny,verifiedPerfect,rare;
+    private static final java.util.BitSet caughtShinies=new java.util.BitSet(),caughtPerfect=new java.util.BitSet();
     private static final java.util.BitSet caughtShundos=new java.util.BitSet();
     private static long next,started,session,request=1L<<40;
     private static NearbyData.NativeRow target;
@@ -106,7 +107,7 @@ final class SmartHunt {
         travel=auto?mode:Travel.LOCAL;
         if(!running||!automatic){originLat=Control.currentLatitude();originLon=Control.currentLongitude();}
         if(!running){
-            tried.clear();caughtShundos.clear();previous=null;
+            tried.clear();caughtShundos.clear();caughtShinies.clear();caughtPerfect.clear();previous=null;
             profile=AccountProfiles.currentId();
         }
         if(auto&&Hunt.usesStorage(rules)&&(!running||!automatic||!Hunt.usesStorage(mask)||!storageReady())){
@@ -115,7 +116,7 @@ final class SmartHunt {
         resetTarget();mask=rules;automatic=auto;running=true;
         report(!auto?"Monitoring matches":travel==Travel.LOCAL?"Looking for local targets":"Checking feeds");
     }
-    private static void resetTarget(){target=null;throwing=verifiedShundo=rare=false;next=0;}
+    private static void resetTarget(){target=null;throwing=verifiedShiny=verifiedPerfect=rare=false;next=0;}
     static synchronized void stop(){
         if(running){
             lastProfile=profile;
@@ -152,7 +153,10 @@ final class SmartHunt {
         walkToken=arrived=0;destination=null;
     }
     private static boolean wanted(NearbyFeeds feeds,int dex){
-        return stops?dex==KECLEON:feeds.huntSpecies(dex)&&((mask&Hunt.SKIP_SHUNDO)==0||!caughtShundos.get(dex));
+        return stops?dex==KECLEON:feeds.huntSpecies(dex)
+            &&((mask&Hunt.SKIP_SHUNDO)==0||!caughtShundos.get(dex))
+            &&((mask&Hunt.SKIP_PERFECT)==0||!caughtPerfect.get(dex))
+            &&((mask&Hunt.MISSING_SHINY)==0||!caughtShinies.get(dex));
     }
     private static String encounter(NearbyItem item){
         if(item.fort!=null)return null;
@@ -422,12 +426,14 @@ final class SmartHunt {
                     report("Skipped "+name);break;
                 }
                 boolean perfect=iv.optInt(0)==15&&iv.optInt(1)==15&&iv.optInt(2)==15;
-                verifiedShundo="shiny".equals(phase)&&perfect;
+                verifiedShiny="shiny".equals(phase);verifiedPerfect=perfect;
                 rare=perfect||"shiny".equals(phase)||Boolean.TRUE.equals(event.opt("background"))||Boolean.TRUE.equals(event.opt("mighty"));
                 throwing=true;report("Catching "+name);return true;
             case "caught":
                 if(!throwing)return true;
-                if(verifiedShundo)caughtShundos.set(target.speciesId);
+                if(verifiedShiny)caughtShinies.set(target.speciesId);
+                if(verifiedPerfect)caughtPerfect.set(target.speciesId);
+                if(verifiedShiny&&verifiedPerfect)caughtShundos.set(target.speciesId);
                 if(collectionSize>0)completed.set(target.speciesId);
                 run.caught();goal.caught();report("Caught "+name);
                 if(Hunt.usesStorage(mask)||collectionSize>0){previous=PokemonDumpSettings.inventory();refreshStorage=true;}
