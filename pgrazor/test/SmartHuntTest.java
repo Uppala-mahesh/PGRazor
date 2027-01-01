@@ -140,6 +140,39 @@ public final class SmartHuntTest {
         SmartHunt.publish(event(req,"caught"));SmartHunt.publish(event(req,"caught"));tick();
         check(saved[0]==3,"one saved increment for one confirmed catch");
         check(!SmartHunt.running()&&Control.nearbyHunt==Hunt.MISSING,"stop on confirmed goal, keep saved rules");
+        int before=Control.jumps;
+        HuntGoal show=new HuntGoal(SystemClock.now,0,0,0,0,0);
+        species.set(25);show.medal("Showcases",species,HuntGoal.XXL);species.clear();
+        show.showcase=java.util.BitSet::new;
+        check(SmartHunt.startShowcase(show),"start size run");
+        snapshot("");tick();
+        check(SmartHunt.running()&&Control.jumps==before,"wait for live inventory");
+        PokemonDumpSettings.bag=new Hunt.Inventory();PokemonDumpSettings.bag.captured=System.currentTimeMillis()-HuntGoal.FRESH_MS;
+        snapshot("");tick();
+        check(SmartHunt.running()&&Control.jumps==before,"expired inventory does not authorize a trip");
+        PokemonDumpSettings.bag=new Hunt.Inventory();PokemonDumpSettings.bag.captured=System.currentTimeMillis();
+        snapshot("");tick();
+        check(!SmartHunt.running()&&Control.jumps==before,"updated inventory cancels obsolete size run");
+        Control.engine.position(1,2);
+        species.set(25);species.set(1);
+        show.medal("Showcases",species,HuntGoal.XXL);
+        show.showcase=()->(java.util.BitSet)species.clone();
+        PogoFeedClient.feedSize=HuntGoal.XXL;
+        check(SmartHunt.startShowcase(show)&&SmartHunt.huntingShowcases(),"multi-species size hunt");
+        PokemonDumpSettings.bag=new Hunt.Inventory();PokemonDumpSettings.bag.captured=System.currentTimeMillis();
+        for(int i=0;i<100&&Control.currentLatitude()!=1.06;i++){snapshot("");tick();Thread.sleep(10);}
+        check(Control.currentLatitude()==1.06&&PogoFeedClient.query.isFilterXxl(),"size report starts travel");
+        snapshot("{species:25,id:'99',lat:1.06,lon:2}");tick();
+        check(SmartHunt.config()!=null,"size hunt confirms local arrival");
+        req=Long.parseLong(SmartHunt.config().split("[|]")[1]);
+        SmartHunt.publish(event(req,"keep"));SmartHunt.publish(event(req,"caught"));
+        snapshot("");tick();
+        check(SmartHunt.running()&&SmartHunt.config()==null,"rescan after catch");
+        species.clear(1);
+        PokemonDumpSettings.bag=new Hunt.Inventory();PokemonDumpSettings.bag.captured=System.currentTimeMillis();
+        snapshot("");tick();
+        check(!SmartHunt.running(),"skip new spare and do not repeat caught species");
+        PogoFeedClient.feedSize=0;species.clear();PokemonDumpSettings.bag=null;
         for(int size:new int[]{1,5}){
             HuntGoal plan=new HuntGoal(SystemClock.now,0,0,0,0,0);
             plan.medal("size medal",species,size);
@@ -633,7 +666,7 @@ class Control {
 }
 class PogoFeedClient {
     static class FeedException extends Exception {int status;long retryAfterMs;}
-    static volatile int reveals,failure;
+    static volatile int reveals,failure,feedSize;
     static volatile boolean worldwide;
     static volatile PogoFeedFilters query;
     void cancel(){}
@@ -642,7 +675,7 @@ class PogoFeedClient {
         worldwide=Double.isInfinite(radius);query=f;
         long now=System.currentTimeMillis();
         return PogoFeedData.parse(new org.json.JSONArray("[{dex_id:25,encounter_id:'77',reveal_code:'bad'},"
-            +"{dex_id:25,encounter_id:'99',reveal_code:'pin',despawn_ms:"+(now+300000)+"}]"),now);
+            +"{dex_id:25,encounter_id:'99',reveal_code:'pin',"+(feedSize==0?"":"size:"+feedSize+",")+"despawn_ms:"+(now+300000)+"}]"),now);
     }
     double[] revealOne(String id,String code)throws Exception{
         if(!id.equals("99")||!code.equals("pin"))throw new AssertionError("unknown expiry spent lookup");

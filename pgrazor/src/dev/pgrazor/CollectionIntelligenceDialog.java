@@ -58,6 +58,14 @@ final class CollectionIntelligenceDialog {
     private MedalCatalog catalog;
     private String catalogProblem = "";
 
+    static void showShowcases(Activity activity) {
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
+        if (SmartHunt.huntingShowcases()) { HuntDialog.show(activity); return; }
+        CollectionIntelligenceDialog panel = new CollectionIntelligenceDialog(activity);
+        panel.tab = TAB_SHOWCASES;
+        panel.open();
+    }
+
     static void showMedals(Activity activity) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
         CollectionIntelligenceDialog panel = new CollectionIntelligenceDialog(activity);
@@ -903,7 +911,7 @@ final class CollectionIntelligenceDialog {
     private void renderShowcases() {
         addCaption("Storage refreshes automatically while this tab is open on the map. Reads wait for hunts, account rotation and exports.");
         if (data == null) return;
-        addCaption("Search by exact species name or Pokédex number to hunt one missing XXL or XXS. Entered, deployed and unconfirmed candidates are hidden from the shortlists.");
+        addCaption("Hunt missing sizes for all entered species, or search for one by name or Pokédex number. Entered, deployed and unconfirmed candidates are hidden from the shortlists.");
         final EditText search = searchField("Filter species, #dex or #entry", showcaseQuery);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(48));
         lp.topMargin = dp(4);
@@ -928,6 +936,12 @@ final class CollectionIntelligenceDialog {
         String q = showcaseQuery == null ? "" : showcaseQuery.trim().toLowerCase(Locale.ROOT);
         List<Integer> entered = filterShowcase(data.enteredIndices(), q);
         int dex = data.showcaseSpecies(q);
+        if (q.isEmpty() && !entered.isEmpty()) {
+            for (boolean large : new boolean[]{true, false}) {
+                java.util.BitSet targets = data.showcaseTargets(large, PogoFeedFilters.MAX_SPECIES_ID);
+                if (!targets.isEmpty()) offerSizeHunt(container, targets, large, true);
+            }
+        }
         if (dex > 0 && dex <= PogoFeedFilters.MAX_SPECIES_ID) {
             showcaseHunt(container, dex, true);
             showcaseHunt(container, dex, false);
@@ -953,13 +967,25 @@ final class CollectionIntelligenceDialog {
             addListingLine(container, target + " · incomplete storage data", null);
             return;
         }
+        java.util.BitSet targets = new java.util.BitSet();
+        targets.set(dex);
+        offerSizeHunt(container, targets, large, false);
+    }
+
+    private void offerSizeHunt(LinearLayout container, java.util.BitSet targets, boolean large, boolean enteredOnly) {
         final CollectionData reviewed = data;
-        addListingLine(container, "Hunt one " + target, () -> {
+        StringBuilder names = new StringBuilder();
+        for (int dex = targets.nextSetBit(1); dex >= 0; dex = targets.nextSetBit(dex + 1)) {
+            if (names.length() > 0) names.append(", ");
+            names.append(data.name(dex));
+        }
+        String target = (large ? "XXL " : "XXS ") + names;
+        addListingLine(container, "Hunt " + target, () -> {
             if (!sameProfile() || !dialog.isShowing()) return;
-            AlertDialog review = new AlertDialog.Builder(ui).setTitle("Hunt one " + target)
+            AlertDialog review = new AlertDialog.Builder(ui).setTitle("Hunt " + target)
                 .setMessage("Auto-teleport worldwide via PoGoCoordinates. Uses lookups, balls and possibly berries. "
-                    + "Stops after one catch. Feed size can be wrong. Check eligibility and enter in game. "
-                    + "Stop early in Automation → Medals.")
+                    + "One catch per listed species. Feed size can be wrong. Check eligibility and enter in game. "
+                    + "Stop early in Automation → Showcases.")
                 .setNegativeButton("Cancel", null).setPositiveButton("Start hunt", null).create();
             trackChild(review);
             review.show();
@@ -972,14 +998,23 @@ final class CollectionIntelligenceDialog {
                     toast("Wait for a fresh storage read and review again");
                     return;
                 }
-                java.util.BitSet targets = new java.util.BitSet();
-                targets.set(dex);
                 HuntGoal plan = new HuntGoal(SystemClock.elapsedRealtime(), 0, 0, 0, 0, 0);
-                plan.medal(target, targets, large ? HuntGoal.XXL : HuntGoal.XXS);
-                if (SmartHunt.startMedal(plan, 1)) dialog.dismiss();
+                plan.medal("Showcases · " + target, targets, large ? HuntGoal.XXL : HuntGoal.XXS);
+                plan.showcase = () -> availableSizes(targets, large, enteredOnly);
+                if (SmartHunt.startShowcase(plan)) dialog.dismiss();
                 else toast("Could not start size hunt");
             });
         });
+    }
+
+    private static java.util.BitSet availableSizes(java.util.BitSet targets, boolean large, boolean enteredOnly) {
+        CollectionData snapshot = PokemonDumpSettings.collection();
+        if (snapshot == null || snapshot.stale) return null;
+        if (enteredOnly) return snapshot.showcaseTargets(large, PogoFeedFilters.MAX_SPECIES_ID);
+        java.util.BitSet available = (java.util.BitSet) targets.clone();
+        for (int dex = targets.nextSetBit(1); dex >= 0; dex = targets.nextSetBit(dex + 1))
+            if (snapshot.showcaseCandidate(dex, large) != CollectionData.Candidate.ABSENT) available.clear(dex);
+        return available;
     }
 
     private List<Integer> filterShowcase(List<Integer> source, String q) {

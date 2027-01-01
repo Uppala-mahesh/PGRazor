@@ -9,6 +9,7 @@ final class HuntGoal {
     int dailies;
     private String medalName="";
     private java.util.BitSet species;
+    java.util.function.Supplier<java.util.BitSet> showcase;
     private int size;
     static final int XXS=1,XXL=5;
     void medal(String name,java.util.BitSet targets,int feedSize){

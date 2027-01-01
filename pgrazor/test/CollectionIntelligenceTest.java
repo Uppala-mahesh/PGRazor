@@ -96,6 +96,8 @@ public final class CollectionIntelligenceTest {
         rows.add(entry(133, "Eevee", 600, 12, 12, 12, true,
             details("NONE", "NONE", "NONE", "NONE", false, false, false, -1, -1), null));
         CollectionData d = new CollectionData(rows, names(), 1000L, false, "A");
+        equal("{25}", d.showcaseTargets(true, 1025).toString(), "only entered species with no spare");
+        equal("{}", d.showcaseTargets(true, 24).toString(), "skip unsupported species");
         equal(25, d.showcaseSpecies("pikachu"), "species by name");
         equal(4, d.showcaseSpecies("4"), "species outside storage");
         equal(0, d.showcaseSpecies("#1"), "ambiguous entry number");

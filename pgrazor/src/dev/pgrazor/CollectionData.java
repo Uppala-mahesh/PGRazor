@@ -213,6 +213,15 @@ final class CollectionData {
         return result;
     }
 
+    java.util.BitSet showcaseTargets(boolean large, int maxDex) {
+        java.util.BitSet targets = new java.util.BitSet();
+        for (PokemonDump.Entry e : entries)
+            if (e.dex > 0 && e.dex <= maxDex && bool(e, D_CONTEST)) targets.set(e.dex);
+        for (int dex = targets.nextSetBit(1); dex >= 0; dex = targets.nextSetBit(dex + 1))
+            if (showcaseCandidate(dex, large) != Candidate.ABSENT) targets.clear(dex);
+        return targets;
+    }
+
     List<Integer> showcaseIndices(boolean large) {
         List<Integer> out = new ArrayList<>();
         for (int i = 0; i < entries.size(); i++) {

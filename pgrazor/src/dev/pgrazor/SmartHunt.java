@@ -28,6 +28,15 @@ final class SmartHunt {
         start(rules,true,Travel.FEED,plan.speciesCount(),0,0,plan);
         return true;
     }
+    private static final java.util.BitSet unavailable=new java.util.BitSet();
+    static synchronized boolean huntingShowcases(){return running&&goal.showcase!=null;}
+    static synchronized boolean startShowcase(HuntGoal plan){
+        if(running||!Control.automationReady()||!conflict().isEmpty()||!travelBlock().isEmpty()
+            ||plan.showcase==null||plan.feedSize()==0||plan.speciesCount()==0||!plan.medalRun())return false;
+        start(Hunt.ACTIVE,true,Travel.FEED,plan.speciesCount(),0,0,plan);
+        previous=PokemonDumpSettings.inventory();refreshStorage=true;
+        return true;
+    }
     static synchronized boolean startMedal(HuntGoal plan,int catches){
         if(running||!Control.automationReady()||!conflict().isEmpty()||!travelBlock().isEmpty()
             ||!plan.medalRun()||catches<0||catches>HuntRun.MAX_CHECKS||plan.collecting()!=(catches==0))return false;
@@ -148,7 +157,7 @@ final class SmartHunt {
         stops=false;stopWindows.clear();cancelLeg();releaseFeed();
         goal=nextGoal;
         run.limits(checks,catches);
-        completed.clear();ownedSkips=0;reviewed=null;
+        completed.clear();unavailable.clear();ownedSkips=0;reviewed=null;
         collectionSize=auto?speciesGoal:0;
         movement=Control.engine.routeGeneration();
         travel=auto?mode:Travel.LOCAL;
@@ -186,8 +195,12 @@ final class SmartHunt {
         return Hunt.inRange(row,Control.currentLatitude(),Control.currentLongitude(),System.currentTimeMillis());
     }
     private static boolean storageReady(){
-        if(!Hunt.usesStorage(mask))return true;
+        if(!Hunt.usesStorage(mask)&&goal.showcase==null)return true;
         Hunt.Inventory bag=PokemonDumpSettings.inventory();
+        if(goal.showcase!=null&&bag!=null){
+            long age=System.currentTimeMillis()-bag.captured;
+            if(age<0||age>=HuntGoal.FRESH_MS||target!=null&&reviewed!=bag)return false;
+        }
         return bag!=null&&bag!=previous&&!PokemonDumpSettings.snapshotStale();
     }
     static String travelBlock(){
@@ -223,7 +236,7 @@ final class SmartHunt {
             +(ownedSkips==0?"":" · "+ownedSkips+" already owned");
     }
     private static boolean wanted(NearbyFeeds feeds,int dex){
-        return stops?dex==KECLEON:selected(feeds,dex)
+        return stops?dex==KECLEON:selected(feeds,dex)&&!unavailable.get(dex)
             &&((mask&Hunt.MISSING)==0||!caughtSpecies.get(dex))
             &&((mask&Hunt.SKIP_SHUNDO)==0||!caughtShundos.get(dex))
             &&((mask&Hunt.SKIP_PERFECT)==0||!caughtPerfect.get(dex))
@@ -478,9 +491,10 @@ final class SmartHunt {
         next=now+POLL_MS;
         if(!current()||!Control.nearbyLive()){stop();return;}
         if(goal.medalRun()&&!automatic){
+            String kind=goal.showcase==null?"Medal hunt":"Showcase hunt";
             String detail=status;
-            stop();lastReport+=" · Medal hunt interrupted";
-            android.widget.Toast.makeText(activity,"Medal hunt stopped · "+detail,android.widget.Toast.LENGTH_LONG).show();return;
+            stop();lastReport+=" · "+kind+" interrupted";
+            android.widget.Toast.makeText(activity,kind+" stopped · "+detail,android.widget.Toast.LENGTH_LONG).show();return;
         }
         if(queue!=null&&!automatic){
             stop();lastReport+=" · Automatic catching interrupted, queue cancelled";
@@ -559,6 +573,17 @@ final class SmartHunt {
         Hunt.Inventory bag=PokemonDumpSettings.inventory();
         boolean stale=PokemonDumpSettings.snapshotStale();
         if(automatic&&collectionSize>0&&!stale){
+            if(goal.showcase!=null&&reviewed!=bag){
+                if(destination!=null)cancelLeg();
+                pending=null;
+                java.util.BitSet available=goal.showcase.get();
+                if(available==null){cancelLeg();stop();lastReport+=" · Showcase storage unavailable";return;}
+                reviewed=bag;unavailable.clear();
+                for(int dex=1;dex<=PogoFeedFilters.MAX_SPECIES_ID;dex++)
+                    if(goal.targetSpecies(dex)&&!completed.get(dex)&&!available.get(dex))unavailable.set(dex);
+                ownedSkips=unavailable.cardinality();
+                if(ownedSkips>0)releaseFeed();
+            }
             reviewCollection(feeds,bag);
             if(completed.cardinality()+ownedSkips>=collectionSize){
                 finish(activity,"Collection hunt finished",now);return;
