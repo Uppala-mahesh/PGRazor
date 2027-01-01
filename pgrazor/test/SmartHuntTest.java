@@ -314,6 +314,26 @@ public final class SmartHuntTest {
             catch(IllegalArgumentException expected){}
         }
     }
+    static void collectionFinish(String local)throws Exception{
+        SmartHunt.stop();Control.engine.position(1,2);Control.nearby.clearProvider();
+        java.util.LinkedHashMap<String,HuntPreset> stages=new java.util.LinkedHashMap<>();
+        stages.put("Missing",new HuntPreset("25,415","",true,true,Hunt.ACTIVE|Hunt.PERFECT|Hunt.SKIP_PERFECT,0,0));
+        check(SmartHunt.startQueue(new HuntQueue(AccountProfiles.id,stages,1,0,SmartHunt.Travel.LOCAL,0)),"collection queue");
+        Hunt.Inventory bag=new Hunt.Inventory();
+        check(bag.accept(0,1,true,new org.json.JSONArray("[{dex:415,atk:15,def:15,hp:15}]")),"stored perfect");
+        bag.captured=15;PokemonDumpSettings.bag=bag;
+        snapshot(local);tick();long id=request();
+        check(SmartHunt.status().contains("1 already owned")&&SmartHunt.status().contains("0 caught"),"owned species skipped without catch credit");
+        SmartHunt.publish(event(id,"keep"));SmartHunt.publish(event(id,"caught"));
+        PokemonDumpSettings.exporting=true;tick();PokemonDumpSettings.exporting=false;
+        check(!SmartHunt.running()&&SmartHunt.summary().contains("1 caught"),"final catch finishes without waiting for export");
+        stages.clear();stages.put("Unknown",new HuntPreset("415","",true,true,Hunt.ACTIVE|Hunt.SKIP_SHUNDO,0,0));
+        PokemonDumpSettings.bag=null;
+        check(SmartHunt.startQueue(new HuntQueue(AccountProfiles.id,stages,1,0,SmartHunt.Travel.LOCAL,0)),"ambiguous queue");
+        PokemonDumpSettings.bag=bag;tick();
+        check(SmartHunt.running()&&SmartHunt.config()==null,"unknown shiny status never confirms ownership");
+        SmartHunt.stop();
+    }
     static void queues(String local)throws Exception{
         SmartHunt.stop();Control.engine.position(1,2);Control.nearby.clearProvider();
         int original=Control.nearbyHunt,starts=EzDailies.starts;
@@ -397,7 +417,7 @@ public final class SmartHuntTest {
         SmartHunt.publish(event(req,"shiny"));Control.ready=false;tick();Control.ready=true;
         snapshot(local.replace("88","89"));tick();
         check(!SmartHunt.automatic()&&SmartHunt.config()==null,"readiness loss during throw must not authorize another catch");
-        travel();kecleon();limits(local);retries();priority();farming();cluster();presets();delayedStorage(local);goals(local);traits(local);queues(local);
+        travel();kecleon();limits(local);retries();priority();farming();cluster();presets();delayedStorage(local);goals(local);traits(local);queues(local);collectionFinish(local);
         System.out.println("PASS Smart Hunt encounter selection, validation, confirmed catches, stop and recovery");
     }
 }

@@ -44,7 +44,9 @@ final class SmartHunt {
     private static long movement,departAt;
     private static String pending;
     private static final java.util.BitSet completed=new java.util.BitSet();
-    private static int collectionSize;
+    private static int collectionSize,ownedSkips;
+    private static Hunt.Inventory reviewed;
+    private static final java.util.BitSet caughtSpecies=new java.util.BitSet();
     static synchronized boolean collecting(){return running&&collectionSize>0;}
     private static long walkToken,arrived,progressAt;
     private static double closest;
@@ -89,7 +91,7 @@ final class SmartHunt {
     static boolean automatic(){return running&&automatic;}
     static String status(){return status;}
     private static void report(String text){
-        status=(queue==null?"":queue.title()+" · ")+text+(automatic&&goal.dailies!=0?" · Next: "+Integer.bitCount(goal.dailies)+" daily tasks":"")+"\n"+run.progress()+goal.status(SystemClock.elapsedRealtime())+(collectionSize>0?" · "+completed.cardinality()+"/"+collectionSize+" species":"");
+        status=(queue==null?"":queue.title()+" · ")+text+(automatic&&goal.dailies!=0?" · Next: "+Integer.bitCount(goal.dailies)+" daily tasks":"")+"\n"+run.progress()+goal.status(SystemClock.elapsedRealtime())+collectionProgress();
     }
     static String conflict(){
         if(MultiAccount.running())return "Multi-account session";
@@ -120,13 +122,13 @@ final class SmartHunt {
         stops=false;cancelLeg();
         goal=nextGoal;
         run.limits(checks,catches);
-        completed.clear();
+        completed.clear();ownedSkips=0;reviewed=null;
         collectionSize=auto?speciesGoal:0;
         movement=Control.engine.routeGeneration();
         travel=auto?mode:Travel.LOCAL;
         if(!running||!automatic){originLat=Control.currentLatitude();originLon=Control.currentLongitude();}
         if(!running){
-            tried.clear();caughtShundos.clear();caughtShinies.clear();caughtPerfect.clear();previous=null;
+            tried.clear();caughtSpecies.clear();caughtShundos.clear();caughtShinies.clear();caughtPerfect.clear();previous=null;
             profile=AccountProfiles.currentId();
         }
         if(auto&&Hunt.usesStorage(rules)&&(!running||!automatic||!Hunt.usesStorage(mask)||!storageReady())){
@@ -139,9 +141,9 @@ final class SmartHunt {
     static synchronized void stop(){
         if(running){
             lastProfile=profile;
-            lastReport=(queue==null?"":queue.history()+queue.title()+" · ")+run.progress()+goal.status(SystemClock.elapsedRealtime())+" · "+run.size()+" destinations";
+            lastReport=(queue==null?"":queue.history()+queue.title()+" · ")+run.progress()+collectionProgress()+goal.status(SystemClock.elapsedRealtime())+" · "+run.size()+" destinations";
         }
-        queue=null;goal=new HuntGoal(0,0,0,0,0,0);
+        reviewed=null;queue=null;goal=new HuntGoal(0,0,0,0,0,0);
         cancelLeg();run=new HuntRun(0,0);running=false;stops=false;refreshStorage=false;retryStorageAt=followUntil=0;resetTarget();previous=null;tried.clear();status="";
     }
     private static boolean current(){
@@ -171,8 +173,29 @@ final class SmartHunt {
         pending=null;
         walkToken=arrived=0;destination=null;
     }
+    private static boolean selected(NearbyFeeds feeds,int dex){
+        return queue==null?feeds.huntSpecies(dex):queue.current().species.accepts(dex);
+    }
+    private static void reviewCollection(NearbyFeeds feeds,Hunt.Inventory bag){
+        if(collectionSize==0||reviewed==bag||bag==null||bag.captured==0||
+                (mask&(Hunt.MISSING|Hunt.MISSING_SHINY|Hunt.SKIP_PERFECT|Hunt.SKIP_SHUNDO))==0)return;
+        reviewed=bag;ownedSkips=0;
+        for(int dex=1;dex<=NearbyData.MAX_SPECIES;dex++){
+            if(completed.get(dex)||!selected(feeds,dex))continue;
+            Hunt.Owned owned=bag.get(dex);
+            if((mask&Hunt.MISSING)!=0&&(caughtSpecies.get(dex)||owned!=null)
+                ||(mask&Hunt.MISSING_SHINY)!=0&&(caughtShinies.get(dex)||owned!=null&&owned.shiny>0)
+                ||(mask&Hunt.SKIP_PERFECT)!=0&&(caughtPerfect.get(dex)||owned!=null&&owned.perfect>0)
+                ||(mask&Hunt.SKIP_SHUNDO)!=0&&(caughtShundos.get(dex)||owned!=null&&owned.shundo>0))ownedSkips++;
+        }
+    }
+    private static String collectionProgress(){
+        return collectionSize==0?"":" · "+completed.cardinality()+"/"+(collectionSize-ownedSkips)+" species"
+            +(ownedSkips==0?"":" · "+ownedSkips+" already owned");
+    }
     private static boolean wanted(NearbyFeeds feeds,int dex){
-        return stops?dex==KECLEON:(queue==null?feeds.huntSpecies(dex):queue.current().species.accepts(dex))
+        return stops?dex==KECLEON:selected(feeds,dex)
+            &&((mask&Hunt.MISSING)==0||!caughtSpecies.get(dex))
             &&((mask&Hunt.SKIP_SHUNDO)==0||!caughtShundos.get(dex))
             &&((mask&Hunt.SKIP_PERFECT)==0||!caughtPerfect.get(dex))
             &&((mask&Hunt.MISSING_SHINY)==0||!caughtShinies.get(dex));
@@ -363,7 +386,7 @@ final class SmartHunt {
             if(followUntil==0)followUntil=now+ARRIVAL_MS;
             if(now<followUntil){report(reason+" · waiting for map");return;}
         }
-        if(advance&&ready&&queue.advance(reason+" · "+run.progress())){
+        if(advance&&ready&&queue.advance(reason+" · "+run.progress()+collectionProgress())){
             beginStage(now);return;
         }
         String owner=profile;
@@ -418,6 +441,9 @@ final class SmartHunt {
                 String why=goal.medalReached()?"Collector target reached":goal.reached()?"Stardust goal reached":"Hunt finished";
                 finish(activity,why,now);return;
             }
+            if(collectionSize>0&&completed.cardinality()+ownedSkips>=collectionSize){
+                finish(activity,"Collection hunt finished",now);return;
+            }
             if(!fresh){cancelLeg();report(goal.collecting()?"Waiting for current game counters":"Waiting for a fresh Stardust reading");return;}
         }
         NearbyController.View view=feeds.huntView(travel()!=Travel.LOCAL||!automatic||(mask&Hunt.ALERT)!=0);
@@ -428,9 +454,7 @@ final class SmartHunt {
             }
             refreshStorage=false;retryStorageAt=now+STORAGE_RETRY_MS;
         }
-        if(collectionSize>0&&completed.cardinality()>=collectionSize){
-            finish(activity,"Collection hunt finished",now);return;
-        }
+
         if(target!=null){
             if(session!=view.session)interrupted("Map changed");
             return;
@@ -446,6 +470,12 @@ final class SmartHunt {
         }
         Hunt.Inventory bag=PokemonDumpSettings.inventory();
         boolean stale=PokemonDumpSettings.snapshotStale();
+        if(automatic&&collectionSize>0&&!stale){
+            reviewCollection(feeds,bag);
+            if(completed.cardinality()+ownedSkips>=collectionSize){
+                finish(activity,"Collection hunt finished",now);return;
+            }
+        }
         if(pursuing(feeds,now,System.currentTimeMillis()))return;
         ArrayList<NearbyItem> matches=new ArrayList<>();
         NearbyData.NativeRow nearest=null;
@@ -507,6 +537,7 @@ final class SmartHunt {
                 throwing=true;report("Catching "+name);return true;
             case "caught":
                 if(!throwing)return true;
+                caughtSpecies.set(target.speciesId);
                 if(verifiedShiny)caughtShinies.set(target.speciesId);
                 if(verifiedPerfect)caughtPerfect.set(target.speciesId);
                 if(verifiedShiny&&verifiedPerfect)caughtShundos.set(target.speciesId);
