@@ -1092,6 +1092,7 @@ final class SettingsPanel {
         travel(tasks, "Shiny Sniper", () -> ShundoSniper.show(activity));
         launch(tasks, "Kecleon", () -> {hide();KecleonDialog.show(activity);});
         launch(tasks, "Smart Hunt", () -> {hide();HuntDialog.show(activity);});
+        launch(tasks, "Showcases", () -> {hide();CollectionIntelligenceDialog.showShowcases(activity);});
         launch(tasks, "Medals", () -> {hide();MedalWalkDialog.show(activity);});
         launch(tasks, "Shiny Scanner (Experimental)", () -> ShinyScanner.show(activity));
         travel(tasks, "Auto-Raid", () -> AutoRaidDialog.show(activity));
@@ -1099,10 +1100,10 @@ final class SettingsPanel {
         travel(tasks, "Auto Max", () -> AutoMaxDialog.show(activity));
         travel(tasks, "Auto Gym", () -> AutoGymDialog.show(activity));
         travel(tasks, "PokéStop Tour", () -> StampRallyDialog.show(activity));
-        travel(tasks, "Daily Incense Session", () -> AutomationPanel.showIncense(activity));
         launch(tasks, "Remote Gym Feeding", () -> AutomationPanel.showRemoteFeed(activity));
         launch(tasks, "My gym defenders", () -> DefenderPanel.show(activity));
         launch(tasks, "Send & Open Gifts", () -> GiftBatchDialog.show(activity));
+        launch(tasks, "Party Play · Wi-Fi finder", () -> {hide();PartyFinder.show(activity);});
         launch(tasks, "Friends", () -> FriendsDialog.show(activity));
         launch(tasks, "Trade", () -> TradeDialog.show(activity));
         launch(tasks, "Mass Evolve", () -> BatchEvolutionSettings.show(activity));

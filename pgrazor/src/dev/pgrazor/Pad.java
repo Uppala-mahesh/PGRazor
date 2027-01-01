@@ -832,6 +832,7 @@ public final class Pad {
         if (closed) return;
         MedalWalkDialog.close();
         SmartHunt.stop();
+        PartyFinder.stop();
         motion.close();
         closed = true;if(stopRouteDialog!=null)stopRouteDialog.dismiss(); stick.release(false); Control.suspendForBackground();  // leaving the game ends any walk, as before
         handler.removeCallbacks(tick);
