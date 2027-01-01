@@ -202,7 +202,7 @@ class LiveFeedJavaTests(unittest.TestCase):
                 target.write_text(text, encoding='utf-8')
                 sources.append(target)
             sources += [ROOT / 'src/dev/pgrazor' / (name + '.java') for name in
-                        ('HuntFeed', 'PogoFeedData', 'PogoFeedFilters', 'MotionEngine', 'NearbyData', 'NearbyMerger', 'NearbyProvider', 'NearbyController', 'IflowNearbyClient',
+                        ('Moonani', 'HuntFeed', 'PogoFeedData', 'PogoFeedFilters', 'MotionEngine', 'NearbyData', 'NearbyMerger', 'NearbyProvider', 'NearbyController', 'IflowNearbyClient',
                          'CatchDust', 'Hunt', 'SightingWalk', 'GpxRoute', 'GpxCodec',
                          'NearbyItem', 'NearbyResults', 'NearbyCombiner', 'PokemonTypes', 'NearbyLivePokeMap', 'LiveFeedData', 'PogoMapClient')]
             sources.append(ROOT / 'test/NearbyFixtureProvider.java')  # test-only provider

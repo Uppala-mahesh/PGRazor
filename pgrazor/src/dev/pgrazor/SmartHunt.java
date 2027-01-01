@@ -13,7 +13,8 @@ final class SmartHunt {
     private static final long POLL_MS=1000, TIMEOUT_MS=360000;
     enum Travel { LOCAL, WALK, TELEPORT, MIXED, FEED }
     private static HuntFeed feed;
-    private static void releaseFeed(){if(feed!=null){feed.close();feed=null;}}
+    private static Moonani moonani;
+    private static void releaseFeed(){if(moonani!=null){moonani.close();moonani=null;}if(feed!=null){feed.close();feed=null;}}
     private static final long ARRIVAL_MS=15000, MAP_LOAD_MS=8000, PREVIEW_MS=2000;
     private static final double PIN_METERS=20;
     private static final int KECLEON=352;
@@ -289,7 +290,9 @@ final class SmartHunt {
         ArrayList<FarmPin> pins=farming?new ArrayList<>():null;
         HashSet<String> locations=farming?new HashSet<>():null,ids=farming?new HashSet<>():null;
         boolean direct=travel==Travel.FEED;
-        if(direct){
+        if(direct&&stops){
+            if(moonani==null)moonani=new Moonani();
+        }else if(direct){
             if(feed==null)feed=new HuntFeed(feeds.huntClient(),profile);
             if(feed.due(clock)){
                 java.util.BitSet eligible=new java.util.BitSet();
@@ -298,7 +301,7 @@ final class SmartHunt {
                 feed.refresh(eligible,new HashSet<>(tried),mask,goal,bag,originLat,originLon,clock);
             }
         }
-        for(NearbyItem item:direct?feed.items(clock):view.items){
+        for(NearbyItem item:direct?(stops?moonani.items(clock):feed.items(clock)):view.items){
             boolean stop=stops&&item.fort!=null&&item.fort.type==NearbyItem.Fort.Type.STOP&&item.fort.kecleonActive(now);
             if(!stop){
                 if(!item.isPokemon()||item.dexId()<=0||!wanted(feeds,item.dexId())||completed.get(item.dexId())||!accepts(item))continue;
@@ -352,13 +355,13 @@ final class SmartHunt {
         }
         if(pick==null){
             pending=null;
-            report(wait!=Long.MAX_VALUE?"Travel cooldown · "+((wait+999)/1000)+"s":direct?feed.status():stops?"Searching for Kecleon stops nearby":"Searching for reachable matches · "+view.providerRecords+" feed reports");
+            report(wait!=Long.MAX_VALUE?"Travel cooldown · "+((wait+999)/1000)+"s":direct?(stops?moonani.status():feed.status()):stops?"Searching for Kecleon stops nearby":"Searching for reachable matches · "+view.providerRecords+" feed reports");
             return;
         }
         if(!current()||!Control.nearby.current(view.session)||!storageReady()||!travelBlock().isEmpty()||Control.catchScreenVisible()){pending=null;report("Waiting for the map");return;}
         name=pick.fort==null?feeds.speciesName(pick.dexId()):pick.fort.name.isEmpty()?"the PokéStop":pick.fort.name;
         if(area>1)name+=" · "+area+" nearby matches";
-        if(direct){
+        if(direct&&!stops){
             name+=" · PoGoCoordinates";
             if(best<=Hunt.RANGE){
                 pending=null;destination=pick;run.visit(pin(pick));arrived=clock;

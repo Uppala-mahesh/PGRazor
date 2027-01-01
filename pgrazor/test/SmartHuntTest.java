@@ -84,6 +84,56 @@ public final class SmartHuntTest {
         check(Control.jumps==4,"stop during countdown cancels departure");
         SmartHunt.stop();
     }
+    static void moonani()throws Exception{
+        long date=java.time.Instant.parse("2027-01-01T13:05:00Z").toEpochMilli();
+        String page="Server Time: <b>2027-01-01 20:05:00</b><th>Quest</th>";
+        String row="<tr><!--<td>2</td><td>hidden</td>--><td>Icon</td><td>352</td><td>Kecleon</td>"
+            +"<td><button data-clipboard-text=\"1.060000,2.000000\"></button></td>"
+            +"<td>2027-01-01 19:35:00</td><td>2027-01-01 20:35:00</td><td>sg</td></tr>";
+        List<NearbyItem> parsed=Moonani.parse(page+row+row+row.replace("1.060000","95.000000")
+            +row.replace("1.060000","1.100000").replace("20:35","20:00")
+            +row.replace("1.060000","1.200000").replace("19:35","20:30")
+            +row.replace("1.060000","1.300000").replace("Kecleon","Quest"),date,date);
+        check(parsed.size()==1&&parsed.get(0).fort.kecleonUntil==date+1800000,"Moonani server time, active stops and deduplication");
+        try{Moonani.parse(page+row,date,date+300000);throw new AssertionError("stale page");}
+        catch(java.io.IOException expected){}
+        long now=System.currentTimeMillis();
+        java.text.SimpleDateFormat fmt=new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss",java.util.Locale.US);
+        fmt.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
+        byte[] html=(page.replace("2027-01-01 20:05:00",fmt.format(now))
+            +row.replace("2027-01-01 19:35:00",fmt.format(now-60000)).replace("2027-01-01 20:35:00",fmt.format(now+60000)))
+            .getBytes("UTF-8");
+        java.net.URL.setURLStreamHandlerFactory(protocol->!"https".equals(protocol)?null:new java.net.URLStreamHandler(){
+            protected java.net.URLConnection openConnection(java.net.URL url){
+                return new java.net.HttpURLConnection(url){
+                    public boolean usingProxy(){return false;}
+                    public void connect(){}
+                    public void disconnect(){}
+                    public int getResponseCode(){return url.toString().equals("https://moonani.com/PokeList/quest.php")?200:404;}
+                    public long getDate(){return now;}
+                    public java.io.InputStream getInputStream(){return new java.io.ByteArrayInputStream(html);}
+                };
+            }
+        });
+        Control.engine.position(1,2);Control.nearby.clearProvider();
+        int jumps=Control.jumps;
+        Cooldown.away=120000;
+        check(SmartHunt.startStops(SmartHunt.Travel.FEED),"start Moonani");
+        for(int i=0;i<100&&!SmartHunt.status().contains("reachable stop");i++){
+            snapshot("");tick();Thread.sleep(10);
+        }
+        check(SmartHunt.status().contains("reachable stop")&&Control.jumps==jumps,"Moonani cooldown beyond expiry blocks travel");
+        Cooldown.away=0;
+        for(int i=0;i<100&&!SmartHunt.atStop();i++){
+            snapshot("{species:352,id:'42',lat:1,lon:2}");tick();Thread.sleep(10);
+        }
+        check(Control.jumps==jumps+1&&SmartHunt.atStop()&&SmartHunt.config()==null,"Moonani worldwide stop outranks local spawn");
+        snapshot("");tick();
+        check(SmartHunt.status().contains("Tap Kecleon off Moonani"),"ask for release at Moonani stop");
+        SmartHunt.skipStop();depart();
+        check(!SmartHunt.atStop()&&Control.jumps==jumps+1,"skipped Moonani report stays skipped");
+        SmartHunt.stop();
+    }
     static void kecleon()throws Exception{
         SmartHunt.stop();Control.engine.stop();Control.engine.position(1,2);Control.nearby.clearProvider();
         Control.nearbyHunt=Hunt.MISSING;int before=Control.jumps;
@@ -444,7 +494,7 @@ public final class SmartHuntTest {
         SmartHunt.publish(event(req,"shiny"));Control.ready=false;tick();Control.ready=true;
         snapshot(local.replace("88","89"));tick();
         check(!SmartHunt.automatic()&&SmartHunt.config()==null,"readiness loss during throw must not authorize another catch");
-        travel();kecleon();limits(local);retries();priority();farming();cluster();presets();delayedStorage(local);goals(local);traits(local);queues(local);collectionFinish(local);directFeed(local);
+        travel();kecleon();limits(local);retries();priority();farming();cluster();presets();delayedStorage(local);goals(local);traits(local);queues(local);collectionFinish(local);directFeed(local);moonani();
         System.out.println("PASS Smart Hunt encounter selection, validation, confirmed catches, stop and recovery");
     }
 }

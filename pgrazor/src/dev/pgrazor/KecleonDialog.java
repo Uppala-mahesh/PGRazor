@@ -20,8 +20,9 @@ final class KecleonDialog {
             builder.setMessage(SniperAccess.NEEDS_SIGN_IN).setPositiveButton("Sign in",(d,w)->SniperAccess.signIn(activity));
         }else{
             boolean live=feeds.kecleonReady();
-            String[] options=live?new String[]{"Stay here","Walk","Teleport","Walk up to 300 m, teleport farther"}:new String[]{"Stay here"};
-            SmartHunt.Travel[] modes=SmartHunt.Travel.values();
+            String global="Moonani · worldwide auto-teleport";
+            String[] options=live?new String[]{"Stay here",global,"Walk · LivePokeMap","Teleport · LivePokeMap","Walk up to 300 m, teleport farther · LivePokeMap"}:new String[]{"Stay here",global};
+            SmartHunt.Travel[] modes={SmartHunt.Travel.LOCAL,SmartHunt.Travel.FEED,SmartHunt.Travel.WALK,SmartHunt.Travel.TELEPORT,SmartHunt.Travel.MIXED};
             builder.setTitle("Kecleon · choose travel").setSingleChoiceItems(options,0,null)
                 .setPositiveButton("Continue",(d,w)->{
                     int index=((AlertDialog)d).getListView().getCheckedItemPosition();
@@ -33,14 +34,15 @@ final class KecleonDialog {
     }
     private static void confirm(Activity activity,SmartHunt.Travel mode){
         boolean travel=mode!=SmartHunt.Travel.LOCAL;
-        String info=travel?"Nearby feeds receive your map location. Visit reported stops within 2 km of your start. Each stop waits up to 45 seconds.":"Stay here and catch loaded Kecleon within "+Hunt.RANGE+" m.";
+        String info=mode==SmartHunt.Travel.FEED?"Automatically teleport worldwide to active Moonani reports. Stops may be empty. Travel respects cooldown and waits up to 45 seconds at each stop.":
+            travel?"Nearby feeds receive your map location. Visit reported stops within 2 km of your start. Each stop waits up to 45 seconds.":"Stay here and catch loaded Kecleon within "+Hunt.RANGE+" m.";
         display(activity,Theme.builder(Theme.wrap(activity)).setTitle("Start Kecleon?")
             .setMessage(info+"\n\nOpen the PokéStop, tap Kecleon until it jumps off, then return to the map. No spin needed. Catching can use balls and berries.")
             .setNegativeButton("Cancel",null).setPositiveButton("Start",(d,w)->{
                 String busy=SmartHunt.conflict();
                 String error=SmartHunt.running()?"Stop the current hunt first.":!busy.isEmpty()?"Stop "+busy+" first.":
                     !SniperAccess.signedIn(activity)?"Sign in again.":!Control.automationReady()?"Wait for game readiness.":
-                    travel&&!NearbyFeeds.get(activity).kecleonReady()?"Sign in to LivePokeMap.":
+                    travel&&mode!=SmartHunt.Travel.FEED&&!NearbyFeeds.get(activity).kecleonReady()?"Sign in to LivePokeMap.":
                     mode==SmartHunt.Travel.WALK&&Control.engine.speedKmh<=0?"Set a walking speed first.":
                     travel?SmartHunt.travelBlock():"";
                 if(error.isEmpty())SmartHunt.startStops(mode);
