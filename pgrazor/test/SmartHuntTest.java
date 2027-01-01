@@ -544,7 +544,7 @@ class PogoFeedClient {
 }
 class NearbyFeeds {
     PogoFeedClient huntClient(){return new PogoFeedClient();}
-    boolean kecleonReady(){return true;}
+    boolean kecleonReady(){return SmartHunt.travel()!=SmartHunt.Travel.FEED;}
     static NearbyFeeds get(Object a){return new NearbyFeeds();}
     NearbyController.View huntView(boolean reports){Control.nearby.touch();return Control.nearby.view(Control.currentLatitude(),Control.currentLongitude());}
     boolean huntSpecies(int dex){return dex==25||dex==2||dex==415;}

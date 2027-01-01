@@ -437,7 +437,7 @@ final class SmartHunt {
             stop();android.widget.Toast.makeText(activity,"Time limit reached · "+summary(),android.widget.Toast.LENGTH_LONG).show();return;
         }
         NearbyFeeds feeds=NearbyFeeds.get(activity);
-        if(stops&&travel!=Travel.LOCAL&&!feeds.kecleonReady()){
+        if(stops&&travel!=Travel.LOCAL&&travel!=Travel.FEED&&!feeds.kecleonReady()){
             cancelLeg();travel=Travel.LOCAL;report("LivePokeMap signed out · local only");return;
         }
         if(automatic){
