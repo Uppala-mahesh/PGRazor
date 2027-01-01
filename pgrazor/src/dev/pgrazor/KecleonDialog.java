@@ -12,8 +12,9 @@ final class KecleonDialog {
         if(SmartHunt.huntingStops()){
             builder.setMessage(SmartHunt.status()).setPositiveButton("Stop",(d,w)->{
                 if(SmartHunt.huntingStops())SmartHunt.stop();
-            });
-            if(SmartHunt.atStop())builder.setNeutralButton("Skip stop",(d,w)->SmartHunt.skipStop());
+            }).setNeutralButton("Details",(d,w)->showDetails(activity));
+            if(SmartHunt.atStop())builder.setNegativeButton("Skip stop",(d,w)->SmartHunt.skipStop());
+            else builder.setNegativeButton("Close",null);
         }else if(SmartHunt.running()){
             builder.setMessage("Stop Smart Hunt before starting Kecleon.");
         }else if(!SniperAccess.signedIn(activity)){
@@ -29,6 +30,13 @@ final class KecleonDialog {
                 });
             if(!live)builder.setNeutralButton("LivePokeMap sign-in",(d,w)->LiveFeedDialog.show(activity));
         }
+        display(activity,builder);
+    }
+    private static void showDetails(Activity activity){
+        if(activity.isFinishing()||activity.isDestroyed())return;
+        AlertDialog.Builder builder=Theme.builder(Theme.wrap(activity)).setTitle("Kecleon details")
+            .setMessage(SmartHunt.details()).setNegativeButton("Close",null);
+        if(SmartHunt.atStop())builder.setPositiveButton("Skip stop",(d,w)->SmartHunt.skipStop());
         display(activity,builder);
     }
     private static void confirm(Activity activity,SmartHunt.Travel mode){

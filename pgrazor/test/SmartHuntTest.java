@@ -97,12 +97,15 @@ public final class SmartHuntTest {
         check(Control.jumps==before+1&&SmartHunt.atStop()&&SmartHunt.config()==null,"travel without throwing at a stop");
         snapshot("{species:25,id:'88',lat:1.002,lon:2}");tick();
         check(SmartHunt.config()==null&&SmartHunt.status().contains("Tap Kecleon"),"ignore unrelated encounters");
+        check(SmartHunt.overlayStatus().contains("Tap Kecleon")&&!SmartHunt.overlayStatus().contains("\n"),
+            "overlay stays on the short current line");
         snapshot("{species:352,id:'88',lat:1.002,lon:2}");tick();
         long req=request();
         SmartHunt.publish(event(req,"keep").put("species",352));
         check(SmartHunt.config().endsWith("|88|1|1|0|0"),"verified Kecleon throw");
         SmartHunt.publish(event(req,"caught"));tick();
         check(SmartHunt.status().contains("1 caught")&&!SmartHunt.atStop(),"no repeat stop");
+        check(SmartHunt.details().contains("Confirmed catch: 1"),"confirmed catch reason shown");
         SmartHunt.stop();check(Control.nearbyHunt==Hunt.MISSING,"preserve hunt filters");
         SmartHunt.startStops(SmartHunt.Travel.WALK);
         snapshot("");tick();check(!SmartHunt.atStop()&&!Control.engine.walking,"remembered catch not revisited");
@@ -112,6 +115,7 @@ public final class SmartHuntTest {
             SystemClock.now,1,2,2,null,java.util.Collections.emptyList(),java.util.Collections.singletonList(stop)));
         snapshot("");tick();check(SmartHunt.atStop()&&!Control.engine.walking,"new sighting at same stop is eligible");
         SmartHunt.skipStop();tick();check(!SmartHunt.atStop(),"skip suppresses repeat");
+        check(SmartHunt.details().contains("Skipped by player: 1"),"player skip reason shown");
         SmartHunt.stop();SmartHunt.startStops(SmartHunt.Travel.WALK);
         snapshot("");tick();check(!SmartHunt.atStop(),"remembered skip survives restart");
         SmartHunt.stop();SmartHunt.startStops(SmartHunt.Travel.WALK);
@@ -121,6 +125,7 @@ public final class SmartHuntTest {
         snapshot("");tick();check(SmartHunt.atStop(),"next sighting");
         SystemClock.now+=46000;snapshot("");tick();
         check(!SmartHunt.atStop()&&SmartHunt.config()==null,"empty stop times out without a throw");
+        check(SmartHunt.details().contains("No spawn: 1"),"no spawn reason shown");
         SmartHunt.stop();SmartHunt.startStops(SmartHunt.Travel.WALK);
         snapshot("");tick();check(!SmartHunt.atStop(),"remembered empty stop not revisited");
         SmartHunt.stop();SmartHunt.startStops(SmartHunt.Travel.WALK);
@@ -131,13 +136,23 @@ public final class SmartHuntTest {
         snapshot("{species:352,id:'88',lat:1.002,lon:2}");tick();req=request();
         SmartHunt.publish(event(req,"keep").put("species",25));tick();
         check(SmartHunt.config()==null,"wrong species response not thrown");
+        check(SmartHunt.details().contains("Wrong species: 1"),"wrong species reason shown");
         SmartHunt.stop();SmartHunt.startStops(SmartHunt.Travel.WALK);
         snapshot("");tick();check(!SmartHunt.atStop(),"remembered failed stop not revisited");
+        SmartHunt.stop();SmartHunt.startStops(SmartHunt.Travel.TELEPORT);
+        stop.kecleonUntil=System.currentTimeMillis()+300000;
+        Control.nearby.acceptProvider(new NearbyData.ProviderSnapshot("LivePokeMap",Control.nearby.session(),
+            SystemClock.now,1,2,2,null,java.util.Collections.emptyList(),java.util.Collections.singletonList(stop)));
+        snapshot("");Cooldown.away=200000;depart();
+        check(!SmartHunt.atStop()&&Control.jumps==before+1&&SmartHunt.details().contains("Cooldown: 1"),
+            "cooldown skip explained without travel");
+        Cooldown.away=0;
         SmartHunt.stop();SmartHunt.startStops(SmartHunt.Travel.TELEPORT);
         stop.kecleonUntil=System.currentTimeMillis()-1;
         snapshot("");Control.nearby.acceptProvider(new NearbyData.ProviderSnapshot("LivePokeMap",Control.nearby.session(),
             SystemClock.now,1,2,2,null,java.util.Collections.emptyList(),java.util.Collections.singletonList(stop)));
         depart();check(!SmartHunt.atStop()&&Control.jumps==before+1,"expired report ignored");
+        check(SmartHunt.details().contains("Expired: 1"),"expired report reason shown");
         SmartHunt.stop();
     }
     public static void main(String[] args)throws Exception{
@@ -203,6 +218,7 @@ class KecleonOutcomeStore {
     static final KecleonOutcomes outcomes=new KecleonOutcomes();
     static boolean remembered(String stop,long expiry){return outcomes.remembered(stop,expiry,System.currentTimeMillis());}
     static boolean remember(String stop,long expiry,KecleonOutcomes.Outcome outcome){return outcomes.record(stop,expiry,outcome,System.currentTimeMillis());}
+    static KecleonOutcomes.Entry find(String stop,long expiry){return outcomes.find(stop,expiry,System.currentTimeMillis());}
 }
 class NearbyFeeds {
     boolean kecleonReady(){return true;}

@@ -1,4 +1,4 @@
-"""Kecleon stop outcomes: offline sighting memory, per-profile store and failed writes."""
+"""Kecleon stop outcomes: offline sighting memory, per-profile store, reason summary and failed writes."""
 from pathlib import Path
 import subprocess
 import tempfile
@@ -16,6 +16,16 @@ class KecleonOutcomesJavaTests(unittest.TestCase):
             result = subprocess.run([str(compiler), '-encoding', 'UTF-8', '-d', work, *map(str, sources)], capture_output=True, text=True, timeout=30)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             result = subprocess.run([str(runtime), '-cp', work, 'dev.pgrazor.KecleonOutcomesTest'], capture_output=True, text=True, timeout=30)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_reason_summary(self):
+        compiler, runtime = java_tools()
+        with tempfile.TemporaryDirectory(prefix='pgrazor-kecleon-reasons-') as work:
+            sources = [ROOT / 'src/dev/pgrazor/KecleonReasons.java',
+                       ROOT / 'test/KecleonReasonsTest.java']
+            result = subprocess.run([str(compiler), '-encoding', 'UTF-8', '-d', work, *map(str, sources)], capture_output=True, text=True, timeout=30)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            result = subprocess.run([str(runtime), '-cp', work, 'dev.pgrazor.KecleonReasonsTest'], capture_output=True, text=True, timeout=30)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_outcome_store(self):

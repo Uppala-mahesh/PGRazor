@@ -15,7 +15,7 @@ final class KecleonOutcomes {
     static final int MAX_IDENTITY = 256;
 
     enum Outcome {
-        CAUGHT("caught"), NO_SPAWN("no spawn"), SKIPPED("skipped by you"), FAILED("attempt failed");
+        CAUGHT("caught"), NO_SPAWN("no spawn"), WRONG_SPECIES("wrong species"), SKIPPED("skipped by you"), FAILED("attempt failed");
         final String label;
         Outcome(String label) { this.label = label; }
     }

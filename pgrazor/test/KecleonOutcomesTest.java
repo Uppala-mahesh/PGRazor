@@ -35,6 +35,15 @@ public final class KecleonOutcomesTest {
         check(restored.activeCount(now + 1000) == 1 && restored.remembered("stop|1;%20", first, now + 1000),
             "malformed and unknown lines skipped, valid line kept");
 
+        check(outcomes.record("stop:2", first, KecleonOutcomes.Outcome.WRONG_SPECIES, now + 1000), "record wrong species");
+        String withWrong = outcomes.save(now + 1000);
+        check(withWrong.contains("|WRONG_SPECIES|1"), "wrong species serialized");
+        KecleonOutcomes wrong = new KecleonOutcomes();
+        wrong.load(withWrong, now + 1000);
+        KecleonOutcomes.Entry wrongEntry = wrong.find("stop:2", first, now + 1000);
+        check(wrongEntry != null && wrongEntry.outcome == KecleonOutcomes.Outcome.WRONG_SPECIES,
+            "wrong species survives roundtrip");
+
         check(!outcomes.remembered("stop|1;%20", first, first), "entry expires at report expiry");
         check(outcomes.activeCount(first) == 0, "expired entries pruned");
         check(outcomes.save(first).isEmpty(), "expired entries not serialized");

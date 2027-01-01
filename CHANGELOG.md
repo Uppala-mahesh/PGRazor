@@ -4,7 +4,8 @@
 
 ### Fork phone test
 
-- **Kecleon** hunt remembers short-lived stop outcomes per profile. A stop that was caught, skipped, timed out or failed is not revisited until its report expires; a new report at the same stop is eligible again. Restarting the app keeps those outcomes but does not resume travel or catches.
+- **Kecleon** hunt remembers short-lived stop outcomes per profile. A stop that was caught, skipped, timed out, returned a wrong species or failed is not revisited until its report expires; a new report at the same stop is eligible again. Restarting the app keeps those outcomes but does not resume travel or catches.
+- **Kecleon details** separate expired, cooldown, no spawn, wrong species, skipped by player and confirmed catch reasons. The movable overlay stays on the short current line; tap the status and choose Details for the per-run breakdown and recent reasons.
 - **Smart Hunt** can automatically walk or teleport to matches from Nearby feeds. Mixed mode walks up to 300 m and teleports farther. Travel stays within 2 km of the starting point and checks cooldown and expiry before moving. Each departure has a short countdown.
 - **Collection goals** can stop a hunt after one matching catch per target species. Read storage before using collection rules. Applying changes starts a new species count.
 - **My gym defenders** shows reported placement times and estimated coins on return. Cross-user requests depend on Live service support.

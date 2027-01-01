@@ -65,7 +65,7 @@ public final class AutomationPanel {
         new Task("Catching","auto-shiny-scan.png",true,false,"Smart Hunt","Catch local matches or walk or teleport to feed reports",
             ()->SmartHunt.running()&&!SmartHunt.huntingStops(),SmartHunt::status,HuntDialog::show),
         new Task("Catching","auto-shiny-scan.png",true,false,"Kecleon","Visit reported stops and catch Kecleon after you tap it off",
-            SmartHunt::huntingStops,SmartHunt::status,KecleonDialog::show),
+            SmartHunt::huntingStops,SmartHunt::overlayStatus,KecleonDialog::show),
         new Task("Catching","auto-shundo.png",true,true,"Shiny Sniper","Walks or teleports to spawns and catches the shiny ones",
             ShundoSniper::active,ShundoSniper::overlayStep,ShundoSniper::show,Display.DEDICATED),
         new Task("Catching","auto-shiny-scan.png",true,false,"Shiny Scanner","Experimental · checks wild Pokémon within 80 m for shinies",

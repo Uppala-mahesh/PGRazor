@@ -209,7 +209,8 @@ class LiveFeedJavaTests(unittest.TestCase):
             sources.append(ROOT / 'test/NearbyTest.java')
             sources.append(ROOT / 'test/FieldGuideTest.java')
             sources.append(ROOT / 'test/HuntTest.java')
-            sources.extend([ROOT / 'src/dev/pgrazor/SmartHunt.java', ROOT / 'src/dev/pgrazor/KecleonOutcomes.java', ROOT / 'test/SmartHuntTest.java'])
+            sources.extend([ROOT / 'src/dev/pgrazor/SmartHunt.java', ROOT / 'src/dev/pgrazor/KecleonOutcomes.java',
+                            ROOT / 'src/dev/pgrazor/KecleonReasons.java', ROOT / 'test/SmartHuntTest.java'])
             for stub, body in {
                 'Activity': 'package android.app; public class Activity {}',
                 'SystemClock': 'package android.os; public class SystemClock {public static long now=1; public static long elapsedRealtime(){return now;}}',
