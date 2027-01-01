@@ -22,7 +22,15 @@ final class HuntFeed {
     private volatile List<NearbyItem> rows=Collections.emptyList();
     private volatile String note="Searching PoGoCoordinates";
     private volatile long next,received;
-    private int turn,offset;
+    private int turn,offset,failures;
+    private volatile String accessError;
+    String accessError(){return accessError;}
+    private void retry(long minimum){
+        long backoff=REFRESH<<Math.min(failures,3);
+        failures=Math.min(3,failures+1);
+        limited=true;
+        next=SystemClock.elapsedRealtime()+Math.max(minimum,backoff);
+    }
     private HashSet<String> offered=new HashSet<>();
 
     HuntFeed(PogoFeedClient client,String owner){this.client=client;this.owner=owner;}
@@ -41,18 +49,17 @@ final class HuntFeed {
         if(!due(now))return;
         busy=true;limited=false;next=now+REFRESH;rows=Collections.emptyList();note="Searching PoGoCoordinates";
         try{worker.execute(()->{
-            try{if(active())search(allowed,tried,mask,goal,bag,lat,lon);}
+            try{if(active())search(allowed,tried,mask,goal,bag,lat,lon);failures=0;}
             catch(PogoFeedClient.FeedException e){
-                long delay=Math.max(REFRESH,e.retryAfterMs);
-                next=SystemClock.elapsedRealtime()+delay;
                 if(e.status==401||e.status==403){
                     next=Long.MAX_VALUE;
-                    note=e.status==401?"Sign in to PoGoCoordinates and restart hunt":"PoGoCoordinates denied access · stop and check account";
+                    note=e.status==401?"Sign in to PoGoCoordinates and restart hunt":"PoGoCoordinates denied access · check account";
+                    accessError=note;
                 }else{
-                    limited=e.status==429;
-                    note=limited?"PoGoCoordinates limit":"PoGoCoordinates unavailable · retrying";
+                    retry(e.retryAfterMs);
+                    note=e.status==429?"PoGoCoordinates limit":"PoGoCoordinates unavailable";
                 }
-            }catch(Exception e){note="PoGoCoordinates unavailable · retrying";}
+            }catch(Exception e){retry(0);note="PoGoCoordinates unavailable";}
             finally{busy=false;}
         });}catch(RejectedExecutionException full){busy=false;next=now+1000;}
     }

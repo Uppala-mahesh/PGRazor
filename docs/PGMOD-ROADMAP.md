@@ -18,7 +18,7 @@ New Smart Hunt runs offer **PoGoCoordinates feed · auto-teleport** first. The c
 
 Smart Hunt searches the existing PoGoCoordinates client on a worker and rotates selected species in groups of up to 100. It checks expiry, filters and storage before attempting up to three locked coordinate lookups per refresh. It respects the provider refresh interval, rate limits and local cooldown. Missing encounter IDs or expiry times are skipped. A local spawn cannot replace an empty feed. After arrival the loaded map must confirm the target species, encounter ID and position. A feed report never authorizes a throw on its own.
 
-Stay here, Walk, Teleport and mixed regional travel remain separate choices. Feed hunts reject the loaded-only rule. Exact form and costume filters require numeric IDs. Names alone or conflicting values cannot confirm a match. The feed checks cached coordinates first.
+Stay here, Walk, Teleport and mixed regional travel remain separate choices. Feed hunts reject the loaded-only rule. Exact form and costume filters require numeric IDs. Names alone or conflicting values cannot confirm a match. The feed checks cached coordinates first. After a transient error it retries after 30, 60, 120 and then 240 seconds, or longer if required by the provider. A successful request resets the delay. Access denial ends the hunt with a sign-in or account message.
 
 ### Current player workflow
 
@@ -65,11 +65,14 @@ Each stage uses its saved rules and the tighter applicable time and radius limit
 
 After an unexpected exit, open **Run presets in sequence** to review the remaining stages. The interrupted stage restarts from zero with a new search origin. Travel and item use can repeat. Stop clears recovery.
 
-When the catcher reports no ordinary balls left, Smart Hunt requests inventory every 15 seconds. A fresh reading of Poké, Great or Ultra Balls lets the active hunt continue. Timers still apply. The app buys nothing.
+When the catcher reports no ordinary balls left, Smart Hunt requests inventory every 15 seconds. A fresh reading of Poké, Great or Ultra Balls lets the active hunt continue. Timers still apply. The app buys nothing. To restock automatically, enable **Settings → Autopilot → Smart Hunt · spin nearby stops when out of balls**. This uses the spin lane only, respects cooldown and spin limits, and stays in place. Spinning can start a cooldown. If no stops are in reach or the bag is full, the hunt keeps waiting.
 
 Visit-only GPX tours save progress on arrival. Resume the remaining stops from the tour screen. Older totals without recorded locations require restarting the tour. Opening the app never starts travel.
 
 ### Other automatic behaviors
+
+- **Game Routes → Daily distinct Routes** automatically skips routes rewarded in this mode today for the current profile. Restarts count toward the same daily route limit. No confirmation is needed. The game still requires tapping Cells. A Route reward cannot establish Cell pickup.
+- **Showcases** accepts an exact species name or bare Pokédex number. When storage shows no free XXL or XXS, review a worldwide feed hunt for one catch. A number prefixed with # only filters results because it can also refer to an entry. Verify size, eligibility and entry in game.
 
 - **EZ Dailies → Reorder & start** changes the order of checked tasks for one single-account run. Tap a task to move it up. Incense stays last. The overlay shows the next task. Multi-account and hunt follow-ups retain their own order.
 - **Smart Hunt farming** uses exact reachable feed reports to compare nearby groups for standalone Stardust and Collector runs with travel enabled. Scores consider bonus dust and nearby matches against travel and loading time. More than 128 candidate pins uses single-target ranking to bound work on the UI thread. There is no search outside the selected radius.
@@ -101,11 +104,13 @@ No verified game action was found for releasing Kecleon, joining a party, enteri
 
 **What this branch adds.** Open Automation → Kecleon → Moonani · worldwide auto-teleport → Continue → Start. The existing Discord sign-in is required for automatic catching. Moonani needs no provider sign-in. The hunt requests the public quest page without sending player coordinates. It checks the page clock against HTTP Date, filters for active Kecleon reports, and selects the closest reachable stop at the lowest visit count. It previews travel, checks cooldown and skips reports with insufficient time. When searching, it refreshes at most once per minute within a run. A network error leaves the hunt waiting. Moonani is a third-party HTML page and its format can change.
 
-Stay here remains available. Signing into LivePokeMap also enables Walk, Teleport or mixed travel within 2 km of the start. Those options send map coordinates to Nearby providers. Mixed mode walks up to 300 m. All stop visits use per-run history. An empty visit can retry after two minutes, up to three visits per sighting.
+Stay here remains available. Signing into LivePokeMap also enables Walk, Teleport or mixed travel within 2 km of the start. Those options send map coordinates to Nearby providers. Mixed mode walks up to 300 m. All stop visits use per-run history. An empty visit can retry after two minutes, up to three visits per sighting. Adjusting the reported expiry during a visit window does not reset the visit count. A stale Skip button cannot skip a different visit.
 
 **What still requires the player.** Open the stop, tap Kecleon until it comes off and return to the map. The hunt waits up to 45 seconds, bounded by the report expiry. If the game loads a valid Kecleon encounter within 80 m, the existing catch flow checks the species and response before throwing. Items may be spent. An expired or empty stop advances to the next candidate. Tap the status to skip or stop. A stop report alone cannot establish a catch.
 
 **Completion gate for hands-free detachment.** Verify the game version in the repository first. The reviewed fork targets 0.441.2 (2026121002). The supplied utility APK does not include the matching game metadata. Obtain a matching, authorized game build and device observations for an occupied stop and an empty one. Establish which supported game event identifies a Kecleon on the selected stop and which action releases it. Confirm that the state transition is distinguishable from an ordinary spin, Rocket interaction, unrelated spawn or map refresh. Keep the action disabled on unsupported builds. Do not guess a tap count or screen coordinates.
+
+**What the supplied APK verifies.** The Java host receives a resolved fort and incident pair, deduplicates it per account and separately handles the result. The bundled native check library includes Kecleon candidate validation and stop binding. PGRazor reads incident IDs for Rocket stops in `auto_rocket.cpp`, but the recognized types there are Rocket characters. Neither an incident ID alone nor a feed report identifies a releasable Kecleon. No verified Cell collection action was found in this APK. In PGRazor, `routes_actions.cpp` exposes Route reward state, which is independent of Cell pickup.
 
 ### Next Kecleon changes in order
 

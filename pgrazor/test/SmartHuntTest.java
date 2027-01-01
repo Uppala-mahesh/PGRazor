@@ -90,9 +90,9 @@ public final class SmartHuntTest {
         long req=request();SmartHunt.publish(event(req,"keep"));
         SmartHunt.publish(event(req,"failed").put("message","No Poké, Great or Ultra Balls left"));
         snapshot("{species:25,id:'188',lat:1,lon:2}");tick();tick();
-        check(SmartHunt.automatic()&&SmartHunt.config()==null&&Control.bagReads==1,"pause, throttle inventory and do not throw");
+        check(SmartHunt.automatic()&&SmartHunt.config()==null&&Control.bagReads==1&&Control.spinning,"pause, throttle inventory and do not throw");
         Control.restock=SystemClock.now;tick();
-        check(SmartHunt.config()!=null&&SmartHunt.config().contains("|188|"),"fresh stock resumes matching");
+        check(!Control.spinning&&SmartHunt.config()!=null&&SmartHunt.config().contains("|188|"),"fresh stock resumes matching");
         SmartHunt.stop();
     }
     static void longRuns()throws Exception{
@@ -222,7 +222,9 @@ public final class SmartHuntTest {
         check(Control.jumps==before+1&&SmartHunt.atStop()&&SmartHunt.config()==null,"travel without throwing at a stop");
         snapshot("{species:25,id:'88',lat:1.002,lon:2}");tick();
         check(SmartHunt.config()==null&&SmartHunt.status().contains("Tap Kecleon"),"ignore unrelated encounters");
+        SystemClock.now+=46000;
         snapshot("{species:352,id:'88',lat:1.002,lon:2}");tick();
+        check(SmartHunt.config()!=null,"released Kecleon on first tick back takes priority over stop timeout");
         long req=request();
         SmartHunt.publish(event(req,"keep").put("species",352));
         check(SmartHunt.config().endsWith("|88|1|1|0|0"),"verified Kecleon throw");
@@ -230,10 +232,19 @@ public final class SmartHuntTest {
         check(SmartHunt.status().contains("1 caught")&&!SmartHunt.atStop(),"no repeat stop");
         SmartHunt.stop();check(Control.nearbyHunt==Hunt.MISSING,"preserve hunt filters");
         SmartHunt.startStops(SmartHunt.Travel.WALK);
-        snapshot("");tick();check(SmartHunt.atStop()&&!Control.engine.walking,"stop already within reach");
-        SmartHunt.skipStop();tick();check(!SmartHunt.atStop(),"skip suppresses repeat");
+        snapshot("");
+        check(Control.nearby.acceptProvider(new NearbyData.ProviderSnapshot("LivePokeMap",Control.nearby.session(),
+            SystemClock.now,1,2,2,null,java.util.Collections.emptyList(),java.util.Collections.singletonList(stop))),"refresh after release");
+        tick();check(SmartHunt.atStop()&&!Control.engine.walking,"stop already within reach");
+        long skipped=SmartHunt.currentStop();
+        SmartHunt.skipStop(skipped);
+        stop.kecleonUntil+=1500;
+        check(Control.nearby.acceptProvider(new NearbyData.ProviderSnapshot("LivePokeMap",Control.nearby.session(),
+            SystemClock.now,1,2,2,null,java.util.Collections.emptyList(),java.util.Collections.singletonList(stop))),"updated expiry");
+        tick();check(!SmartHunt.atStop(),"expiry correction cannot revive a skipped stop");
         SmartHunt.stop();SmartHunt.startStops(SmartHunt.Travel.WALK);
-        snapshot("");tick();check(SmartHunt.atStop(),"new session");
+        snapshot("");tick();SmartHunt.skipStop(skipped);
+        check(SmartHunt.atStop(),"old dialog cannot skip a new visit");
         SystemClock.now+=46000;snapshot("");tick();
         check(!SmartHunt.atStop()&&SmartHunt.config()==null,"empty stop times out without a throw");
         for(int attempt=1;attempt<=HuntRun.MAX_VISITS;attempt++){
@@ -484,6 +495,18 @@ public final class SmartHuntTest {
         }
         check(!PogoFeedClient.worldwide&&SmartHunt.status().contains("0 matching reports"),"out-of-radius coordinate rejected after reveal");
         depart();check(Control.jumps==jumps+1&&SmartHunt.config()==null,"no fallback to local catch or regional reports");
+        for(int failure:new int[]{401,403,429,503}){
+            PogoFeedClient.failure=failure;
+            runTravel(SmartHunt.Travel.FEED);
+            for(int i=0;i<100&&SmartHunt.running()&&!SmartHunt.status().contains("retry in");i++){
+                snapshot(local);tick();Thread.sleep(10);
+            }
+            if(failure==401||failure==403)check(!SmartHunt.running()&&SmartHunt.summary().contains("PoGoCoordinates"),"stop on denied feed");
+            else check(SmartHunt.running()&&SmartHunt.status().contains("retry in"),"automatic feed retry");
+            check(Control.jumps==jumps+1&&SmartHunt.config()==null,"failed feed cannot jump or catch locally");
+            SmartHunt.stop();
+        }
+        PogoFeedClient.failure=0;
         SmartHunt.stop();
     }
     static void queues(String local)throws Exception{
@@ -601,16 +624,21 @@ class Control {
     static boolean automationMapReady(){return mapReady;}
     static boolean automationReady(){return ready;}
     static boolean nearbyLive(){return true;}
-    static boolean vgpEnabled(){return false;}
+    static boolean spinning;
+    static boolean requestHuntSpin(String owner){return spinning=true;}
+    static void endHuntSpin(){spinning=false;}
+    static boolean otherAutopilot(){return false;}
+    static boolean vgpEnabled(){return spinning;}
     static String automationWait(){return "Waiting";}
 }
 class PogoFeedClient {
     static class FeedException extends Exception {int status;long retryAfterMs;}
-    static volatile int reveals;
+    static volatile int reveals,failure;
     static volatile boolean worldwide;
     static volatile PogoFeedFilters query;
     void cancel(){}
     PogoFeedData.Snapshot fetch(double x,double y,double radius,PogoFeedFilters f)throws Exception{
+        if(failure!=0){FeedException e=new FeedException();e.status=failure;throw e;}
         worldwide=Double.isInfinite(radius);query=f;
         long now=System.currentTimeMillis();
         return PogoFeedData.parse(new org.json.JSONArray("[{dex_id:25,encounter_id:'77',reveal_code:'bad'},"

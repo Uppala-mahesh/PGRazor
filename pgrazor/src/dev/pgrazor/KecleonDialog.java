@@ -13,7 +13,8 @@ final class KecleonDialog {
             builder.setMessage(SmartHunt.status()).setPositiveButton("Stop",(d,w)->{
                 if(SmartHunt.huntingStops())SmartHunt.stop();
             });
-            if(SmartHunt.atStop())builder.setNeutralButton("Skip stop",(d,w)->SmartHunt.skipStop());
+            long shown=SmartHunt.currentStop();
+            if(shown!=0)builder.setNeutralButton("Skip stop",(d,w)->SmartHunt.skipStop(shown));
         }else if(SmartHunt.running()){
             builder.setMessage("Stop Smart Hunt before starting Kecleon.");
         }else if(!SniperAccess.signedIn(activity)){

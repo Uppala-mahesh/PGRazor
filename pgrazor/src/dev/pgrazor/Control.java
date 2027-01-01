@@ -313,14 +313,36 @@ public final class Control {
         Control::event, Control::saveSettings);
     static boolean medalSpin(){return AutoWalkDynamic.workingOn(SessionStatsHistory.STOPS);}
     static boolean medalSpinReady(){return vgpReady&&(SmartCatchSettings.vgpHeldLanes()&2)==0;}
-    public static boolean vgpEnabled(){guardVgpCooldown();return medalSpin()||vgpOverlay&&vgpEnabled;}
+    private static volatile boolean huntRestock;
+    private static volatile String restockOwner;
+    private static volatile long restockUntil;
+    private static final long RESTOCK_LEASE_MS=3000;
+    static boolean huntRestock(){return huntRestock;}
+    static void setHuntRestock(boolean enabled){
+        huntRestock=enabled;
+        if(!enabled)endHuntSpin();
+        saveSettings();
+    }
+    static void endHuntSpin(){restockUntil=0;restockOwner=null;}
+    static boolean huntSpin(){
+        return huntRestock&&restockUntil>SystemClock.elapsedRealtime()&&!vgpEnabled
+            &&AccountProfiles.currentId().equals(restockOwner)&&medalSpinReady()&&Cooldown.remaining()==0;
+    }
+    static boolean requestHuntSpin(String owner){
+        if(!huntRestock||vgpEnabled||!automationReady()||!AccountProfiles.currentId().equals(owner)
+                ||!medalSpinReady()||Cooldown.remaining()>0){endHuntSpin();return false;}
+        restockOwner=owner;restockUntil=SystemClock.elapsedRealtime()+RESTOCK_LEASE_MS;
+        return vgpAllowed();
+    }
+    static boolean otherAutopilot(){guardVgpCooldown();return medalSpin()||vgpOverlay&&vgpEnabled;}
+    public static boolean vgpEnabled(){return otherAutopilot()||huntSpin();}
     public static boolean vgpOverlay(){return vgpOverlay;}
     public static void setVgpOverlay(boolean value){vgp.setOverlay(value);}
     public static boolean vgpOverlayVisible(){return vgpOverlay&&hostLive();}
     public static boolean vgpStatusOverlay(){return vgpStatusOverlay;}
     public static void setVgpStatusOverlay(boolean value){if(vgpStatusOverlay==value)return;vgpStatusOverlay=value;saveSettings();}
     /** The VGP+ options native runs with: the user's choice minus any lane an auto off trigger holds. */
-    public static int vgpOptions(){return (medalSpin()?2:vgpOptions)&~SmartCatchSettings.vgpHeldLanes();}
+    public static int vgpOptions(){return (medalSpin()||restockOwner!=null&&!vgpEnabled?2:vgpOptions)&~SmartCatchSettings.vgpHeldLanes();}
     /** VGP+ option bit 8: collect Max Particles at Power Spots in reach. An auto off trigger never holds it. */
     public static final int VGP_POWER_SPOTS=8;
     /** The lanes VGP+ acts on: catching (1), spinning (2) and Power Spots (8); push notifications (4) is not one. */
@@ -396,7 +418,7 @@ public final class Control {
     // An auto off trigger stops VGP+ only once every lane the user has on is held (a catch limit keeps spinning,
     // and Power Spots, which no trigger holds, keep collecting).
     private static boolean vgpTriggerHoldsAll(){int held=SmartCatchSettings.vgpHeldLanes();return held!=0&&(vgpOptions&VGP_LANES&~held)==0;}
-    public static boolean vgpAllowed(){if(!locationKnown())return false;guardVgpCooldown();boolean spin=medalSpin();return (spin?medalSpinReady()&&Cooldown.remaining()==0:vgpEnabled&&!vgpTriggerHoldsAll())&&vgpReady&&itemAccessAllowed()&&!ShundoSniper.pausesVgp()&&!AutoRaid.running()&&!AutoRocket.pausesVgp()&&!AutoMax.pausesVgp()&&!AutoGym.pausesVgp()&&!StampRally.pausesVgp();}
+    public static boolean vgpAllowed(){if(!locationKnown())return false;guardVgpCooldown();boolean spin=medalSpin()||huntSpin();return (spin?medalSpinReady()&&Cooldown.remaining()==0:vgpEnabled&&!vgpTriggerHoldsAll())&&vgpReady&&itemAccessAllowed()&&!ShundoSniper.pausesVgp()&&!AutoRaid.running()&&!AutoRocket.pausesVgp()&&!AutoMax.pausesVgp()&&!AutoGym.pausesVgp()&&!StampRally.pausesVgp();}
     public static void vgpResult(String action,boolean success){vgp.result(action,success);}
     private static volatile boolean autoIncubate, incubateLongest, incubatorReady;
     private static volatile String incubatorStatus="Waiting for incubation support";
@@ -1878,6 +1900,7 @@ public final class Control {
                 vgpEnabled=false;vgp.clearTarget();
                 vgpOverlay=Boolean.parseBoolean(p.getProperty("vgpOverlay","false"));
                 vgpStatusOverlay=Boolean.parseBoolean(p.getProperty("vgpStatusOverlay","true"));
+                endHuntSpin();huntRestock=Boolean.parseBoolean(p.getProperty("huntRestock","false"));
                 vgpStopOnCooldown=Boolean.parseBoolean(p.getProperty("vgpStopOnCooldown","false"));
                 try{int m=Integer.parseInt(p.getProperty("vgpTimerMinutes","0"));vgpTimerMinutes=validVgpTimer(m)?m:0;}catch(NumberFormatException ignored){vgpTimerMinutes=0;}
                 vgp.setTimer(vgpTimerMinutes);
@@ -2071,6 +2094,7 @@ public final class Control {
         p.setProperty("giftOptions",String.valueOf(giftOptions));
         p.setProperty("vgpOverlay",String.valueOf(vgpOverlay));
         p.setProperty("vgpStatusOverlay",String.valueOf(vgpStatusOverlay));
+        p.setProperty("huntRestock",String.valueOf(huntRestock));
         p.setProperty("vgpStopOnCooldown",String.valueOf(vgpStopOnCooldown));
         p.setProperty("vgpTimerMinutes",String.valueOf(vgpTimerMinutes));
         p.setProperty("vgpOptions",String.valueOf(vgpOptions));

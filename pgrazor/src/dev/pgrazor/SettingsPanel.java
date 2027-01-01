@@ -115,7 +115,7 @@ final class SettingsPanel {
     private Switch healSwitch, healReviveSwitch, smartBattleSwitch, gymRepeatSwitch, raidPremiumSwitch, pinapSwitch, scatterbugSwitch;
     private Button healWhen, healThreshold, healItems;
     private final CheckBox[] vgpChoices=new CheckBox[4];
-    private CheckBox vgpStatusToggle, vgpCooldownStop;
+    private CheckBox vgpStatusToggle, vgpCooldownStop, huntRestock;
     private TextView vgpTimer;
     private static String timerLabel(){int m=Control.vgpTimerMinutes();return "Auto-off timer: "+(m==0?"Off":m<60||m%60!=0?m+" min":m/60+" h");}
     // Status / caption lines (muted, readiness driven).
@@ -901,6 +901,10 @@ final class SettingsPanel {
                 if(bit==4&&box.isChecked()&&Build.VERSION.SDK_INT>=33&&activity.checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=android.content.pm.PackageManager.PERMISSION_GRANTED)activity.requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},7301);
             });
         }
+        huntRestock=new CheckBox(ui);huntRestock.setText("Smart Hunt · spin nearby stops when out of balls");vgpC.addView(huntRestock);
+        huntRestock.setChecked(Control.huntRestock());
+        huntRestock.setOnClickListener(v->Control.setHuntRestock(huntRestock.isChecked()));
+        vgpC.addView(SettingsUi.caption(ui,"Spins in reach while the hunt waits. Can start a cooldown. No purchases or changes to saved Autopilot lanes."));
         vgpCooldownStop=new CheckBox(ui);vgpCooldownStop.setText("Stop on cooldown (estimated)");vgpCooldownStop.setContentDescription("Stop Autopilot during the estimated action cooldown");vgpCooldownStop.setChecked(Control.vgpStopOnCooldown());vgpC.addView(vgpCooldownStop);
         vgpCooldownStop.setOnClickListener(v->{if(vgpCooldownStop.isChecked()!=Control.vgpStopOnCooldown())Control.setVgpStopOnCooldown(vgpCooldownStop.isChecked());host.refresh();});
         vgpTimer=new android.widget.Button(ui);vgpTimer.setText(timerLabel());((android.widget.Button)vgpTimer).setAllCaps(false);vgpC.addView(vgpTimer);
@@ -1779,6 +1783,7 @@ final class SettingsPanel {
     private void refreshVgpOptions() {
         for(int i=0;i<vgpChoices.length;i++)vgpChoices[i].setChecked((Control.vgpOptionsSetting()&(1<<i))!=0);
         vgpStatusToggle.setChecked(Control.vgpStatusOverlay());
+        huntRestock.setChecked(Control.huntRestock());
         vgpCooldownStop.setChecked(Control.vgpStopOnCooldown());
         if(vgpTimer!=null)NewFeatures.setLabel(vgpTimer,timerLabel());
     }

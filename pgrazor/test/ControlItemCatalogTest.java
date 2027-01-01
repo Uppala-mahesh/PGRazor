@@ -25,6 +25,15 @@ public final class ControlItemCatalogTest {
         android.os.SystemClock.now+=5001;Control.renewLease();check(Control.itemCatalogMode()==0,"Closed settings demand expires");
         Control.requestBerryCatalog();check(Control.itemCatalogMode()==1,"Buddy controls request only berry quantities");
         android.os.SystemClock.now+=5001;Control.renewLease();check(Control.itemCatalogMode()==0,"Berry UI demand expires");
+        flag("vgpReady",true);
+        check(!Control.requestHuntSpin("test"),"Restocking requires opt-in");
+        flag("huntRestock",true);
+        Control.requestHuntSpin("test");
+        check(Control.huntSpin()&&Control.vgpOptions()==2&&!Control.otherAutopilot(),"Spin only, no conflicting user Autopilot");
+        AccountProfiles.id="other";check(!Control.huntSpin(),"Profile switches block spins");
+        AccountProfiles.id="test";android.os.SystemClock.now+=3001;Control.renewLease();
+        check(!Control.huntSpin(),"Paused hunts cannot keep spinning");
+        Control.endHuntSpin();flag("huntRestock",false);flag("vgpReady",false);
         long empty=android.os.SystemClock.now;
         Control.setItemCatalog("1|PokeBall|10");
         check(!Control.ballsAvailableAfter(empty),"Pre-failure catalog ignored");
