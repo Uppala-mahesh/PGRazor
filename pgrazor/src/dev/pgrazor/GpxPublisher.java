@@ -42,6 +42,7 @@ final class GpxPublisher<T> {
     private final Source source;
     private final String name;
     private final Decoder<T> decoder;
+    private final java.util.function.ToLongFunction<T> validUntil;
     private State<T> current;
     private long due;
     private boolean running;
@@ -49,7 +50,19 @@ final class GpxPublisher<T> {
     GpxPublisher(String name, Decoder<T> decoder) { this(name,decoder,() -> download(name)); }
 
     GpxPublisher(String name, Decoder<T> decoder, Source source) {
-        this.name = name; this.decoder = decoder; this.source = source;
+        this(name,decoder,source,entry -> Long.MAX_VALUE);
+    }
+
+    GpxPublisher(String name, Decoder<T> decoder, java.util.function.ToLongFunction<T> validUntil) {
+        this(name,decoder,() -> download(name),validUntil);
+    }
+
+    private GpxPublisher(String name, Decoder<T> decoder, Source source, java.util.function.ToLongFunction<T> validUntil) {
+        this.name = name; this.decoder = decoder; this.source = source; this.validUntil = validUntil;
+    }
+
+    private long interval(T edition, long checked) {
+        return Math.max(RETRY,Math.min(INTERVAL,validUntil.applyAsLong(edition) - checked));
     }
 
     Runnable watch(Context app, Consumer<State<T>> observer) {
@@ -93,8 +106,9 @@ final class GpxPublisher<T> {
             }
         } catch (IOException | RuntimeException unavailable) {}
         long age = System.currentTimeMillis() - checked;
-        if (checked > 0 && age >= 0 && age < INTERVAL) {
-            publish(best,"Saved copy",INTERVAL - age);
+        long lifetime = best == null ? RETRY : interval(best,checked);
+        if (checked > 0 && age >= 0 && age < lifetime) {
+            publish(best,"Saved copy",lifetime - age);
             return;
         }
         publish(best,"Checking for updates…",0);
@@ -108,7 +122,7 @@ final class GpxPublisher<T> {
             try (InputStream in = cache.openRead()) {
                 if (!Arrays.equals(data,GpxCodec.readBounded(in))) throw new IOException("Write failed.");
             }
-            publish(next,"Up to date",INTERVAL);
+            publish(next,"Up to date",interval(next,System.currentTimeMillis()));
         } catch (IOException | RuntimeException failed) {
             publish(best,checked > 0 ? "Update unavailable · saved copy" : best != null
                 ? "Update unavailable · built-in list" : "Update unavailable",RETRY);

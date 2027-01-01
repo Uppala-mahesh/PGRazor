@@ -58,7 +58,7 @@ final class NestDialog extends BaseAdapter {
     private List<Report> ordered;
     private int generation;
     private NestStore store;
-    private static final GpxPublisher<Edition> NESTS = new GpxPublisher<>("nests",Edition::update);
+    private static final GpxPublisher<Edition> NESTS = new GpxPublisher<>("nests",Edition::update,Edition::validUntil);
     private final GpxPublisher<Edition> library;
     private GpxPublisher.State<Edition> directory;
     private Runnable detach;
@@ -204,8 +204,17 @@ final class NestDialog extends BaseAdapter {
                 + personal + " imported" + (feeds.focused() ? "  ·  Targets on" : "") + "\n"
                 + NestCatalog.freshnessLabel(directory.edition == null ? 0 : directory.edition.published, directory.status));
         }
-        empty.setText(bundled + personal == 0 ? "No current nest reports.\nNew reports appear here automatically."
-            : feeds.focused() ? "No matching reports. Check Targets in Nearby." : "No matching reports. Try another search or filter.");
+        if (rows.isEmpty()) {
+            String reason;
+            if (scope == 2 && personal == 0) reason = "No active personal reports for this profile.";
+            else if (bundled == 0 && (scope == 1 || personal == 0)) {
+                reason = directory.edition == null ? "No published list available." : directory.edition.emptyReason(now);
+                reason += "\nUpdates are checked automatically while this page is open.";
+            } else if (bonus) reason = "No matches with the Stardust filter. Try turning it off.";
+            else if (feeds.focused()) reason = "No matching reports. Check Targets in Nearby.";
+            else reason = "No matching reports. Try another search or filter.";
+            empty.setText(reason);
+        }
         notifyDataSetChanged();
     }
 

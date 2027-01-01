@@ -23,7 +23,11 @@ import org.json.JSONObject;
  */
 public final class StampRally {
     private StampRally() {}
-    private enum Phase {NEXT, TRAVEL, ARRIVED, JOB}
+    private enum Phase {NEXT, TRAVEL, ARRIVED, JOB, SAVING}
+    private static final java.util.concurrent.ExecutorService SAVES = java.util.concurrent.Executors.newSingleThreadExecutor(task -> {
+        Thread t = new Thread(task, "pgrazor-tour-progress"); t.setDaemon(true); return t;
+    });
+    private static volatile boolean saving;
     private static final Object LOCK = new Object();
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final double ARRIVE_M = 25;
@@ -47,6 +51,7 @@ public final class StampRally {
     private static long holdThrowUntil;
     private static final Set<Integer> visited = new HashSet<>();
 
+    static boolean savingVisit() { return saving; }
     public static boolean running() { synchronized (LOCK) { return running; } }
     public static String runningId() { synchronized (LOCK) { return running && rally != null ? rally.id : null; } }
     /** VGP+ would catch or spin between teleports; it may run only while walking. */
@@ -70,12 +75,13 @@ public final class StampRally {
         if (SmartHunt.running() || EzDailies.running() || AutoRaid.running() || AutoRocket.running() || AutoMax.running() || AutoGym.running() || OneShotAutomation.enabled() || GiftBatchSettings.running()||Friends.running()||Trade.running()
             || BatchEvolutionSettings.enabled() || ShundoSniper.active() || GymAutomationSettings.running())
             throw new IllegalStateException("Stop the current automation before starting PokéStop Tour.");
-        if (Control.engine.walking || Control.gameRoutesRunning() || Control.automationPlanning())
+        if (AutoWalkDynamic.running() || Control.engine.walking || Control.gameRoutesRunning() || Control.automationPlanning())
             throw new IllegalStateException("Stop the current walk or Route first.");
         StampRallyStore s = StampRallyStore.get(context);
         if ((walking || s.mixed()) && !(Control.engine.speedKmh > 0))
             throw new IllegalStateException("Choose a walking speed before starting.");
         StampRallyData r = s.find(id);
+        if (s.damaged()) throw new IllegalStateException("Tour progress cannot be saved.");
         if (r == null) throw new IllegalStateException("That tour no longer exists.");
         boolean visit = s.visitOnly();
         if (!visit && !s.stampStops() && !s.spinStops()) throw new IllegalStateException("Turn on stamping or spinning.");
@@ -84,11 +90,13 @@ public final class StampRally {
             throw new IllegalStateException("Already complete. Reset its progress to run it again.");
         synchronized (LOCK) {
             if (running) throw new IllegalStateException("PokéStop Tour is already running.");
+            if (saving) throw new IllegalStateException("Finishing the last visit. Try again in a moment.");
             store = s; rally = r; walk = walking; mixed = s.mixed(); retryMissed = retry; catchRewards = s.catchRewards(); spinStops = !visit && s.spinStops(); stampStops = !visit && s.stampStops();
             visitOnly = visit; loadedAt = 0;
-            if (visit) r.setVisitOnlyCount(0);
             token++; job = 0; travelSerial = 0; route = 0; point = -1; stampedNow = 0; spunNow = 0; timeouts = 0;
-            visited.clear(); phase = Phase.NEXT; phaseAt = SystemClock.elapsedRealtime();
+            visited.clear();
+            if (visit) r.resumeVisits(visited);
+            phase = Phase.NEXT; phaseAt = SystemClock.elapsedRealtime();
             motionGeneration = Control.engine.routeGeneration();
             running = true; message = retry ? "Retrying missed stops" : "Starting";
         }
@@ -104,10 +112,6 @@ public final class StampRally {
         if (route != 0) { Control.engine.stopRoute(route); route = 0; }
         if (running && !visitOnly && !catchRewards) holdThrowUntil = SystemClock.elapsedRealtime() + 15000;
         running = false; message = why;
-        if (visitOnly && rally != null) {
-            try { store.saveVisits(); }
-            catch (IOException e) { Control.event("stamp-rally", "Could not save visit count: " + e.getMessage()); }
-        }
         if (rally != null) Control.event("stamp-rally-session", why + "; " + rally.name() + " " + rally.summary(visitOnly));
     }
 
@@ -120,6 +124,7 @@ public final class StampRally {
             long now = SystemClock.elapsedRealtime();
             if (manual || Control.engine.routeGeneration() != motionGeneration) { end("Stopped: movement changed"); return; }
             switch (phase) {
+                case SAVING: break;
                 case NEXT: next(now); break;
                 case TRAVEL: {
                     double d = StampRallyData.distanceM(Control.currentLatitude(), Control.currentLongitude(), targetLat, targetLon);
@@ -190,10 +195,23 @@ public final class StampRally {
         visited();
     }
     private static void visited() {
-        // The target joins 'visited' before travel. Only count it once we actually arrive.
-        rally.setVisitOnlyCount(visited.size());
-        phase = Phase.NEXT;
-        phaseAt = SystemClock.elapsedRealtime();
+        final long session = token;
+        final int reached = point;
+        final StampRallyStore target = store;
+        final String id = rally.id;
+        saving = true; phase = Phase.SAVING; message = "Saving visit " + label();
+        SAVES.execute(() -> {
+            boolean saved = false;
+            try { target.saveVisit(id,reached); saved = true; }
+            catch (IOException | RuntimeException failed) { Control.event("stamp-rally", "Visit could not be saved"); }
+            synchronized (LOCK) {
+                saving = false;
+                if (!running || token != session || phase != Phase.SAVING) return;
+                if (!saved) { end("Stopped: visit could not be saved."); return; }
+                phase = Phase.NEXT;
+                phaseAt = SystemClock.elapsedRealtime();
+            }
+        });
     }
     /** PokéStops and Gyms in the native map snapshot, as {lat, lon}; empty when there is none. */
     private static double[][] pois(String snapshot) {

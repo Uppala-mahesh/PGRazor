@@ -207,10 +207,12 @@ public final class StampRallyDialog {
             });
             return;
         }
+        if (StampRally.savingVisit()) { toast(activity, "Finishing the last visit. Try again in a moment."); return; }
         boolean visit = store.visitOnly();
         boolean finished = rally.complete(), retry = !visit && finished && rally.count(StampRallyData.MISSED) > 0;
         boolean canStart = !StampRally.running() && (visit || !finished || retry);
-        String action = retry ? "Retry missed" : !visit && rally.visited() > 0 ? "Resume" : "Start";
+        String action = retry ? "Retry missed" : visit ? (rally.resumable() ? "Resume remaining visits"
+            : rally.visitOnlyCount() > 0 ? "Restart all visits" : "Start") : rally.visited() > 0 ? "Resume" : "Start";
         String reset = visit ? "Reset visit count" : "Reset progress";
         String[] labels = canStart ? new String[]{"View progress",action,"Rename",reset,"Delete"}
             : new String[]{"View progress","Rename",reset,"Delete"};

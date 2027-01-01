@@ -49,6 +49,9 @@ public final class NestCatalogTest {
         Edition first = Edition.update(bytes(xml),null,NOW);
         List<Report> release = first.reports;
         Report r = release.get(0);
+        check(first.validUntil() == r.expires && first.emptyReason(r.expires).contains("expired"),"last active report expiry");
+        Edition withdrawn = Edition.update(bytes(edition("",0,"2026-12-03T03:04:05Z")),first,NOW);
+        check(withdrawn.validUntil() == 0 && withdrawn.emptyReason(NOW).contains("no nest reports"),"withdrawal refresh and message");
         check(r.bundled && r.dex == 415 && r.place.equals("Test & <Park>") && r.source.equals("Fixture"), "metadata");
         check(!r.active(r.reported-1) && r.active(r.reported) && r.active(r.expires-1) && !r.active(r.expires), "date bounds");
         check(!NestCatalog.read(new ByteArrayInputStream(bytes(xml))).get(0).bundled,"copies stay personal");

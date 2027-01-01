@@ -223,6 +223,18 @@ final class NestCatalog {
             reports = Collections.unmodifiableList(rows);
         }
 
+        long validUntil() {
+            long latest = 0;
+            for (Report report : reports) latest = Math.max(latest,report.expires);
+            return latest;
+        }
+
+        String emptyReason(long now) {
+            if (reports.isEmpty()) return "The published list contains no nest reports.";
+            if (validUntil() <= now) return "All published nest reports have expired.";
+            return "No published reports are active yet.";
+        }
+
         static Edition asset(byte[] data) throws IOException { return new Edition(data,true); }
         static Edition update(byte[] data, Edition previous, long now) throws IOException {
             Edition next = asset(data);

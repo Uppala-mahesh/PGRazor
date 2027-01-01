@@ -44,7 +44,15 @@ public final class TourStopsTest {
         StampRallyData same = store.useRoute(reordered);
         require(same == first && store.list().size() == 1 && same.name().equals("My tour"),"Reopen by coordinates");
         require(same.statesText().equals("03124") && same.pointName(3).equals("Shrine"),"Remap labels, keep states");
+        store.saveVisit(id,4);
+        store.saveVisit(id,1);
+        store.saveVisit(id,4);
         StampRallyData loaded = restart(root).find(id);
+        java.util.Set<Integer> skip = new java.util.HashSet<>();
+        loaded.resumeVisits(skip);
+        require(loaded.resumable() && loaded.visitOnlyCount() == 2 && loaded.nearestAny(0,5,skip) == 3,
+            "Resume exact non-sequential visits after process restart");
+        require(skip.size() == 2 && skip.contains(4) && skip.contains(1), "No repeated visit credit");
         require(loaded.stamped() == 2 && loaded.visited() == 4 && loaded.pointName(0).equals("Café & A"),"Reload");
         TourStops stops = new TourStops(loaded);
         stops.locate(0,5);
@@ -68,6 +76,9 @@ public final class TourStopsTest {
         File file = new File(root,"pgrazor-stamp-rallies.json");
         File blocked = new File(root,file.getName()+".tmp");
         require(blocked.mkdir(),"Block temporary file");
+        fail(() -> current.reset(id,true));
+        fail(() -> current.saveVisit(id,0));
+        require(persisted.visitMask().equals("01001"),"Failed visit writes roll back");
         fail(() -> current.reset(id));
         fail(() -> current.delete(id));
         fail(() -> current.rename(id,"Lost"));
@@ -76,6 +87,8 @@ public final class TourStopsTest {
         require(current.mixed() && !current.walk() && current.find(id) == persisted && persisted.statesText().equals(states)
             && persisted.name().equals("My tour"),"Failed writes rolled back");
         require(blocked.delete() && restart(root).find(id).statesText().equals(states),"Saved file intact");
+        current.reset(id,true);
+        require(restart(root).find(id).visitOnlyCount() == 0 && persisted.statesText().equals(states),"Reset visit history only");
         current.setState(id,0,StampRallyData.SPUN);
         require(current.find(id).complete(),"Completion");
         long time = current.find(id).completedAt();

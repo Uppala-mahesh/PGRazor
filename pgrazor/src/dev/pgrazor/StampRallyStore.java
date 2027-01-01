@@ -163,13 +163,19 @@ public final class StampRallyStore {
         if (!visitOnly) { reset(id); return; }
         synchronized (LOCK) {
             StampRallyData r = need(id);
-            int before = r.visitOnlyCount();
+            int before = r.visitOnlyCount(); String mask = r.visitMask();
             r.setVisitOnlyCount(0);
-            commit(() -> r.setVisitOnlyCount(before));
+            commit(() -> r.restoreVisits(before,mask));
         }
     }
-    /** Flush once on stop or finish, without rewriting every GPX on each arrival. */
-    void saveVisits() throws IOException { synchronized (LOCK) { save(); } }
+    void saveVisit(String id, int point) throws IOException {
+        synchronized (LOCK) {
+            StampRallyData r = need(id);
+            int before = r.visitOnlyCount(); String mask = r.visitMask();
+            r.arrived(point);
+            commit(() -> r.restoreVisits(before,mask));
+        }
+    }
     public void setState(String id, int point, char state) throws IOException {
         synchronized (LOCK) {
             StampRallyData r = need(id);
@@ -232,7 +238,7 @@ public final class StampRallyStore {
                         for (int j = 0; j < labels.length; j++) labels[j] = saved.getString(j);
                         tour.labels(labels);
                     }
-                    tour.setVisitOnlyCount(o.optInt("visitOnlyCount", 0));
+                    tour.restoreVisits(o.optInt("visitOnlyCount", 0),o.has("visitMask") ? o.getString("visitMask") : "");
                     rallies.add(tour);
                 } catch (JSONException | IllegalArgumentException skipped) {
                     damaged = true;
@@ -276,6 +282,8 @@ public final class StampRallyStore {
                 o.put("states", r.statesText());
                 o.put("completedAt", r.completedAt());
                 o.put("visitOnlyCount", r.visitOnlyCount());
+                String mask = r.visitMask();
+                if (!mask.isEmpty()) o.put("visitMask",mask);
                 list.put(o);
             }
             root.put("rallies", list);

@@ -22,7 +22,8 @@ public final class StampRallyData {
     private final char[] states;
     private String[] labels;
     private long completedAt;
-    // Visit only always tours every point again. It never consumes pending stamps or retries.
+    // Older saves only counted arrivals, so their point identities cannot be reconstructed.
+    private final java.util.BitSet arrivals = new java.util.BitSet();
     private int visitOnlyCount;
 
     public StampRallyData(String id, String name, double[][] points, String states, long completedAt) {
@@ -81,7 +82,36 @@ public final class StampRallyData {
     public synchronized long completedAt() { return completedAt; }
     public synchronized int visitOnlyCount() { return visitOnlyCount; }
     public synchronized void setVisitOnlyCount(int count) {
+        arrivals.clear();
         visitOnlyCount = count >= 0 && count <= size() ? count : 0;
+    }
+    synchronized boolean resumable() {
+        return visitOnlyCount > 0 && visitOnlyCount < size() && arrivals.cardinality() == visitOnlyCount;
+    }
+    synchronized void resumeVisits(Set<Integer> skip) {
+        if (!resumable()) { setVisitOnlyCount(0); return; }
+        for (int i = arrivals.nextSetBit(0); i >= 0; i = arrivals.nextSetBit(i + 1)) skip.add(i);
+    }
+    synchronized void arrived(int i) {
+        if (i < 0 || i >= size()) throw new IllegalArgumentException("Invalid visit point.");
+        arrivals.set(i);
+        visitOnlyCount = arrivals.cardinality();
+    }
+    synchronized String visitMask() {
+        if (arrivals.isEmpty()) return "";
+        StringBuilder out = new StringBuilder(size());
+        for (int i = 0; i < size(); i++) out.append(arrivals.get(i) ? '1' : '0');
+        return out.toString();
+    }
+    synchronized void restoreVisits(int count, String mask) {
+        if (mask.isEmpty()) { setVisitOnlyCount(count); return; }
+        if (mask.length() != size() || !mask.matches("[01]+"))
+            throw new IllegalArgumentException("Invalid visit progress.");
+        java.util.BitSet candidate = new java.util.BitSet(size());
+        for (int i = 0; i < size(); i++) if (mask.charAt(i) == '1') candidate.set(i);
+        if (candidate.cardinality() != count) throw new IllegalArgumentException("Visit count mismatch.");
+        setVisitOnlyCount(count);
+        arrivals.or(candidate);
     }
 
     /** Records a point's result; the rally is marked complete (with {@code now}) when no point is left pending. */
