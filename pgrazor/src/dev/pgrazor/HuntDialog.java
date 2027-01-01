@@ -31,6 +31,14 @@ final class HuntDialog {
         if(SmartHunt.huntingStops()){KecleonDialog.show(activity);return;}
         if(SmartHunt.queued()){HuntQueueDialog.running(activity);return;}
         if(activity.isFinishing()||activity.isDestroyed())return;
+        HuntGoal active=SmartHunt.goal();
+        if(SmartHunt.running()&&active.medalRun()){
+            AlertDialog d=new AlertDialog.Builder(MapTheme.wrap(activity)).setTitle(active.medalName())
+                .setMessage(SmartHunt.status()).setNegativeButton("Close",null)
+                .setPositiveButton("Stop hunt",(dialog,w)->{if(SmartHunt.goal()==active)SmartHunt.stop();}).create();
+            DialogLifecycle.bind(activity,d,()->{});
+            d.show();MapTheme.styleButtons(d);return;
+        }
         NearbyFeeds feeds=NearbyFeeds.get(activity);
         feeds.reloadTargets();
         new HuntDialog(activity,MapTheme.wrap(activity),feeds,new java.util.ArrayList<>()).show();

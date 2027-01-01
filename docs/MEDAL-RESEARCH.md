@@ -54,3 +54,11 @@ Each medal records:
 - `pgrazor/test/test_collection_intelligence_java.py` validates asset shape, unique ids, required fields, tier arity, support/field consistency (EXACT must have available fields, PARTIAL/UNAVAILABLE must have missing dependencies), source/caveat, counts, sections, exact/partial/type/region mappings, and absence of placeholders such as `?` in requirements.
 - `CollectionIntelligenceTest.java` exercises the catalog parser with a synthetic fixture covering EXACT, PARTIAL, UNAVAILABLE, unknown metric, blank tier, missing readings, stale storage, fractional/grouped formatting, zero/negative readings, top tier, empty catalog and malformed JSON.
 - No claim that the catalog matches the current game build is made: the community source is marked outdated, and the app tells the player to verify exact numbers in game.
+
+## Automatic catch runs
+
+In Collection intelligence → Medals, choose Collector, Pikachu Fan, a size medal or a type medal, then choose a tier. Review the worldwide travel and item use before starting. The run uses Smart Hunt and PoGoCoordinates with independent filters. Sign in to both PGRazor and PoGoCoordinates. Open Smart Hunt to stop it.
+
+Collector waits for a fresh lifetime reading and stops at the selected threshold. Other catch medals lack a verified lifetime field. An optional count copied from the game reduces the catch target. Leaving it empty requests the entire tier in new catches. Only successful catches count toward that run. The app cannot verify medal credit, and the game may award the medal earlier. A run ends at the destination limit even if the target is higher. Use the latest game count for another run.
+
+Type targets come from [PoGoAPI Pokémon types](https://pogoapi.net/api/v1/pokemon_types.json). To refresh the lists, group rows by Pokémon ID and intersect the types across all listed forms, then include that ID in each matching medal's huntSpecies list. This omits ambiguous regional variants. Size comes from the feed. Missing and conflicting sizes are skipped before coordinate lookup. The hunt checks the encounter ID and species on arrival.

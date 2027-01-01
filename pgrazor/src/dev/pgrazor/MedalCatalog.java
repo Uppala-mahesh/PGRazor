@@ -30,6 +30,11 @@ final class MedalCatalog {
         final String id, name, section, task, requirement, metric, qualification, support,
             confidence, evidenceLevel, evidence, notes, source;
         final int[] tiers;
+        final java.util.BitSet targets = new java.util.BitSet();
+        boolean huntable() {
+            return tiers.length == 4 && tiers[3] > 0 && (exact() && "caught".equals(metric)
+                || !targets.isEmpty() || "storage_xxs".equals(metric) || "storage_xxl".equals(metric));
+        }
         final boolean exactProgress;
         final List<String> availableFields, missingDependencies;
 
@@ -52,6 +57,14 @@ final class MedalCatalog {
             int n = t == null ? 0 : t.length();
             tiers = new int[n];
             for (int i = 0; i < n; i++) tiers[i] = t.isNull(i) ? -1 : (int) t.optLong(i);
+            if ("pikachu-fan".equals(id)) targets.set(25);
+            JSONArray species = o.optJSONArray("huntSpecies");
+            if ("type_catch".equals(metric) && species != null) {
+                for (int i = 0; i < species.length(); i++) {
+                    long dex = species.optLong(i);
+                    if (dex > 0 && dex <= 1025) targets.set((int) dex);
+                }
+            }
             availableFields = strings(o.optJSONArray("availableFields"));
             missingDependencies = strings(o.optJSONArray("missingDependencies"));
         }

@@ -7,6 +7,21 @@ final class HuntGoal {
     final int radius,minutes,dust,form,costume;
     final long started;
     int dailies;
+    private String medalName="";
+    private java.util.BitSet species;
+    private int size;
+    static final int XXS=1,XXL=5;
+    void medal(String name,java.util.BitSet targets,int feedSize){
+        if(name==null||name.isEmpty()||feedSize!=0&&feedSize!=XXS&&feedSize!=XXL)throw new IllegalArgumentException();
+        medalName=name;
+        species=(java.util.BitSet)targets.clone();
+        size=feedSize;
+    }
+    boolean medalRun(){return !medalName.isEmpty();}
+    String medalName(){return medalName;}
+    boolean targetSpecies(int dex){return species==null||species.isEmpty()||dex>0&&species.get(dex);}
+    int feedSize(){return size;}
+    boolean targetSize(int actual){return size==0||size==actual;}
     boolean background,mighty,adaptiveBerries;
     private static final String CANDY="|B=708,705",RARE="|B=706,701";
     boolean acceptsTraits(Object scene,Object strong){
@@ -68,7 +83,7 @@ final class HuntGoal {
     }
     int priority(int dex){return dust==0?0:CatchDust.bonus(dex);}
     String status(long now){
-        String line=dust==0?"":" · "+gained+"/"+dust+" dust";
+        String line=medalRun()?" · "+medalName:dust==0?"":" · "+gained+"/"+dust+" dust";
         if(threshold>=0)line+=" · "+progress()+"/"+threshold+" Collector";
         if(minutes>0)line+=" · "+Math.max(0,(minutes*60000L-(now-started)+59999)/60000)+" min left";
         return line;

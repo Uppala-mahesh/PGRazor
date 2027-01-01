@@ -39,7 +39,7 @@ final class HuntFeed {
             try{if(active())search(allowed,tried,mask,goal,bag,lat,lon);}
             catch(PogoFeedClient.FeedException e){
                 next=SystemClock.elapsedRealtime()+Math.max(REFRESH,e.retryAfterMs);
-                note=e.status==429?"PoGoCoordinates lookup limit · waiting":"PoGoCoordinates unavailable · retrying";
+                note=e.status==401?"Sign in again to PoGoCoordinates":e.status==429?"PoGoCoordinates lookup limit · waiting":"PoGoCoordinates unavailable · retrying";
             }catch(Exception e){note="PoGoCoordinates unavailable · retrying";}
             finally{busy=false;}
         });}catch(RejectedExecutionException full){busy=false;next=now+1000;}
@@ -57,6 +57,7 @@ final class HuntFeed {
         }
         if((mask&Hunt.PERFECT)!=0)f.put("min_iv",100);
         if((mask&Hunt.ZERO)!=0)f.put("max_iv",0);
+        if(goal.feedSize()!=0)f.put(goal.feedSize()==HuntGoal.XXS?"filter_xxs":"filter_xxl",true);
         if(goal.background)f.put("background_only",true);
         PogoFeedData.Snapshot snapshot=client.fetch(lat,lon,goal.radius>0?goal.radius/1000.0:Double.POSITIVE_INFINITY,PogoFeedFilters.fromJson(f));
         long now=SystemClock.elapsedRealtime();
@@ -72,7 +73,7 @@ final class HuntFeed {
             if(id==null||tried.contains(id)||!seen.add(id))continue;
             PogoFeedData.Attrs a=e.attrs;
             Integer form=a.form<0?null:a.form,costume=a.costume<0?null:a.costume;
-            if(!goal.variant(form,costume))continue;
+            if(!goal.targetSize(a.size)||!goal.variant(form,costume))continue;
             NearbyData.Ivs iv=NearbyData.Ivs.of(a.atkIv,a.defIv,a.staIv);
             if(iv==null&&e.hasStats&&e.iv==100)iv=NearbyData.Ivs.of(15,15,15);
             if(iv==null&&e.hasStats&&e.iv==0)iv=NearbyData.Ivs.of(0,0,0);

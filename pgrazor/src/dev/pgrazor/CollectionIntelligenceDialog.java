@@ -24,7 +24,7 @@ import java.util.Objects;
 
 /**
  * Collection Intelligence: overview, search, saved goals, Platinum Medal Hunter, Showcase
- * Intelligence and read-only Smart Storage Analysis. It never transfers, evolves or spends.
+ * Intelligence and read-only Smart Storage Analysis. Medal runs require explicit confirmation.
  */
 final class CollectionIntelligenceDialog {
     private static final int TAB_OVERVIEW = 0, TAB_SPECIES = 1, TAB_GOALS = 2, TAB_MEDALS = 3,
@@ -379,7 +379,7 @@ final class CollectionIntelligenceDialog {
         addTitle("What this covers");
         addBody("Collection totals and search use the verified storage snapshot. Eggs are excluded. "
             + "Species counts include only fields the game reported for each row; missing fields stay unknown. "
-            + "Goals, medals, showcases and storage analysis are read-only and never transfer, evolve or spend.");
+            + "Medal hunts can spend items after you confirm. Viewing your storage never spends items.");
         addNote("Privacy: this analysis stays on this device for the active account profile. Nothing is uploaded or exported.");
     }
 
@@ -686,19 +686,20 @@ final class CollectionIntelligenceDialog {
         double stops = SessionStats.latest(SessionStatsHistory.STOPS);
         if (!hasReading) addNote("Lifetime session stats have not been measured yet. The game publishes them about once a minute while running on the map.");
 
-        addTitle("Progress available");
+        addTitle("Automatic medal hunts");
+        addCaption("Choose a medal and tier to hunt with PoGoCoordinates. Progress comes from the game for Collector. Other hunts track catches this run.");
         for (MedalCatalog.Medal m : catalog.medals) {
-            if (m.unavailable()) continue;
-            final MedalCatalog.Medal medal = m;
-            final MedalCatalog.Progress p = catalog.progress(m, data, hasReading, caught, km, hatched, stops);
-            clickable(medal.name + " · " + MedalCatalog.tiersText(medal) + "\n" + p.status,
-                () -> showMedal(medal, p));
+            if (!m.huntable()) continue;
+            MedalCatalog.Progress p = catalog.progress(m, data, hasReading, caught, km, hatched, stops);
+            clickable(m.name + "   ›\n" + (m.exact() ? p.status : m.task.replace("___", String.valueOf(m.tiers[3])) + " · Platinum"),
+                () -> showMedal(m, p));
         }
-        addCaption("Tap any medal for requirement evidence, available fields and missing dependencies.");
 
         for (String section : catalog.sections()) {
-            addTitle(section);
+            boolean first = true;
             for (MedalCatalog.Medal m : catalog.inSection(section)) {
+                if (m.huntable()) continue;
+                if (first) { addTitle(section); first = false; }
                 final MedalCatalog.Medal medal = m;
                 final MedalCatalog.Progress p = catalog.progress(m, data, hasReading, caught, km, hatched, stops);
                 String status = p.status;
@@ -729,7 +730,73 @@ final class CollectionIntelligenceDialog {
         if (!m.notes.isEmpty()) b.append("Notes: ").append(m.notes).append('\n');
         if (!m.evidence.isEmpty()) b.append("Evidence: ").append(m.evidence).append('\n');
         b.append("Source: ").append(m.source);
-        showMessage(m.name, b.toString());
+        if (!m.huntable()) { showMessage(m.name, b.toString()); return; }
+        String[] options = new String[m.tiers.length];
+        for (int i = 0; i < options.length; i++) {
+            int goal = m.tiers[i];
+            options[i] = MedalCatalog.tierName(i) + " · " + goal
+                + (m.exact() && Double.isFinite(p.value) ? p.value >= goal ? " · reached" : " · " + (goal - (int)p.value) + " left" : "");
+        }
+        AlertDialog choose = new AlertDialog.Builder(ui).setTitle(m.name + " · choose tier")
+            .setItems(options, (d, i) -> {
+                if (m.exact() && p.value >= m.tiers[i]) { toast("Already reached"); return; }
+                reviewMedal(m, i);
+            })
+            .setNeutralButton("Details", (d, w) -> showMessage(m.name, b.toString()))
+            .setNegativeButton("Cancel", null).create();
+        trackChild(choose);
+        choose.show();
+        MapTheme.styleButtons(choose);
+    }
+
+    private void reviewMedal(MedalCatalog.Medal m, int tier) {
+        if (!sameProfile() || !dialog.isShowing()) return;
+        String title = m.name + " · " + MedalCatalog.tierName(tier);
+        int target = m.tiers[tier];
+        int size = "storage_xxs".equals(m.metric) ? HuntGoal.XXS : "storage_xxl".equals(m.metric) ? HuntGoal.XXL : 0;
+        String rule = m.task.replace("___", String.valueOf(target));
+        if (size != 0) rule += " Size comes from the feed and can be wrong.";
+        if ("type_catch".equals(m.metric)) rule += " Includes " + m.targets.cardinality() + " species whose listed forms share this type.";
+        String progress = m.exact() ? "Wait for a fresh lifetime count, then stop at " + target + "."
+            : "Game progress unavailable. Enter your in-game count to hunt the remainder, or leave blank for " + target
+                + " new catches. Only confirmed catches count here. Check medal credit in game.";
+        AlertDialog.Builder builder = new AlertDialog.Builder(ui).setTitle(title)
+            .setMessage(rule + "\n\n" + progress + "\n\nAuto-teleport worldwide using PoGoCoordinates. This run replaces your usual filters temporarily and can spend lookups, balls and berries. Stop from Smart Hunt. Each run is limited to " + HuntRun.MAX_CHECKS + " destinations.");
+        EditText count = new EditText(ui);
+        if (!m.exact()) {
+            count.setHint("Current medal count (optional)");
+            count.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+            builder.setView(count);
+        }
+        AlertDialog review = builder.setNegativeButton("Cancel", null).setPositiveButton("Start hunt", null).create();
+        trackChild(review);
+        review.show();
+        MapTheme.styleButtons(review);
+        review.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            if (!sameProfile() || !dialog.isShowing()) return;
+            String input = count.getText().toString().trim();
+            int current;
+            try { current = input.isEmpty() ? 0 : Integer.parseInt(input); }
+            catch (NumberFormatException invalid) { count.setError("Enter a whole number"); return; }
+            if (current < 0 || current >= target) { count.setError("Enter 0–" + (target - 1) + " or choose a higher tier"); return; }
+            if (SmartHunt.running()) { toast("Stop the active hunt first"); return; }
+            if (!SniperAccess.signedIn(activity)) { SniperAccess.signIn(activity); return; }
+            if (!LiveFeedSession.pogoCoordinates(activity).signedIn()) {
+                toast("Sign in to PoGoCoordinates, then return to start");
+                PogoFeedDialog.show(activity);
+                return;
+            }
+            if (!Control.nearbyLive() || !Control.automationReady()) { toast("Wait for the game map"); return; }
+            String conflict = SmartHunt.conflict();
+            if (!conflict.isEmpty()) { toast("Stop " + conflict + " first"); return; }
+            String block = SmartHunt.travelBlock();
+            if (!block.isEmpty()) { toast(block); return; }
+            HuntGoal plan = new HuntGoal(SystemClock.elapsedRealtime(), 0, 0, 0, 0, 0);
+            plan.medal(title, m.targets, size);
+            if (m.exact()) plan.collector(new int[]{target});
+            if (SmartHunt.startMedal(plan, m.exact() ? 0 : target - current)) dialog.dismiss();
+            else toast("Could not start medal hunt");
+        });
     }
 
     // ------------------------------------------------------------------ Showcase Intelligence

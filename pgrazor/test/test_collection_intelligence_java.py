@@ -53,7 +53,8 @@ class CollectionIntelligenceJavaTests(unittest.TestCase):
             result = subprocess.run([str(compiler), '-encoding', 'UTF-8', '-d', str(work), *map(str, sources)],
                                     capture_output=True, text=True, timeout=120)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            result = subprocess.run([str(runtime), '-cp', str(work), 'dev.pgrazor.CollectionIntelligenceTest'],
+            result = subprocess.run([str(runtime), '-cp', str(work), 'dev.pgrazor.CollectionIntelligenceTest',
+                                     str(ROOT / 'assets/collection/medals.json')],
                                     capture_output=True, text=True, timeout=120)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertIn('CollectionIntelligence tests passed', result.stdout)
@@ -65,6 +66,17 @@ class MedalCatalogAssetTests(unittest.TestCase):
     def setUp(self):
         self.asset = json.loads((ROOT / 'assets/collection/medals.json').read_text(encoding='utf-8'))
         self.medals = self.asset['medals']
+
+    def test_medal_targets(self):
+        types = {m['id']: m['huntSpecies'] for m in self.medals if m['metric'] == 'type_catch'}
+        self.assertEqual(len(types), 18)
+        for ids in types.values():
+            self.assertTrue(ids and ids == sorted(set(ids)))
+            self.assertTrue(all(1 <= dex <= 1025 for dex in ids))
+        self.assertIn(25, types['rocker'])
+        self.assertIn(1, types['gardener'])
+        self.assertIn(1, types['punk-girl'])
+        self.assertNotIn(37, types['kindler'])  # Alolan Vulpix is Ice
 
     def test_machine_readable_catalog_shape(self):
         self.assertEqual(1, self.asset['schema'])

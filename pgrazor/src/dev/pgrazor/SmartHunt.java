@@ -21,6 +21,12 @@ final class SmartHunt {
     private static final long STOP_WAIT_MS=45000;
     private static volatile boolean stops;
     static boolean huntingStops(){return running&&stops;}
+    static synchronized boolean startMedal(HuntGoal plan,int catches){
+        if(running||!Control.automationReady()||!conflict().isEmpty()||!travelBlock().isEmpty()
+            ||!plan.medalRun()||catches<0||catches>HuntRun.MAX_CHECKS||plan.collecting()!=(catches==0))return false;
+        start(Hunt.ACTIVE,true,Travel.FEED,0,0,catches,plan);
+        return true;
+    }
     static synchronized boolean startStops(Travel mode){
         if(running)return false;
         start(Hunt.ACTIVE,true,mode);
@@ -150,7 +156,7 @@ final class SmartHunt {
         cancelLeg();run=new HuntRun(0,0);running=false;stops=false;refreshStorage=false;retryStorageAt=followUntil=0;resetTarget();previous=null;tried.clear();status="";
     }
     private static boolean current(){
-        return running&&(stops||queue!=null||mask==Control.nearbyHunt)&&Objects.equals(profile,AccountProfiles.currentId());
+        return running&&(stops||queue!=null||goal.medalRun()||mask==Control.nearbyHunt)&&Objects.equals(profile,AccountProfiles.currentId());
     }
     private static boolean accepts(NearbyItem item){
         if(!automatic||stops)return true;
@@ -197,7 +203,7 @@ final class SmartHunt {
             +(ownedSkips==0?"":" · "+ownedSkips+" already owned");
     }
     private static boolean wanted(NearbyFeeds feeds,int dex){
-        return stops?dex==KECLEON:selected(feeds,dex)
+        return stops?dex==KECLEON:(goal.medalRun()?goal.targetSpecies(dex):selected(feeds,dex))
             &&((mask&Hunt.MISSING)==0||!caughtSpecies.get(dex))
             &&((mask&Hunt.SKIP_SHUNDO)==0||!caughtShundos.get(dex))
             &&((mask&Hunt.SKIP_PERFECT)==0||!caughtPerfect.get(dex))
@@ -428,6 +434,9 @@ final class SmartHunt {
         if(!running||now<next)return;
         next=now+POLL_MS;
         if(!current()||!Control.nearbyLive()){stop();return;}
+        if(goal.medalRun()&&!automatic){
+            stop();lastReport+=" · Medal hunt interrupted";return;
+        }
         if(queue!=null&&!automatic){
             stop();lastReport+=" · Automatic catching interrupted, queue cancelled";
             android.widget.Toast.makeText(activity,"Automatic catching interrupted, queue cancelled",android.widget.Toast.LENGTH_LONG).show();
@@ -460,7 +469,7 @@ final class SmartHunt {
         if(automatic&&target==null){
             boolean fresh=!goal.needsStats()||SessionStats.updateGoal(goal,now);
             if(goal.reached()||run.finished()){
-                String why=goal.medalReached()?"Collector target reached":goal.reached()?"Stardust goal reached":"Hunt finished";
+                String why=goal.medalRun()?"Catch target reached · check medal in game":goal.medalReached()?"Collector target reached":goal.reached()?"Stardust goal reached":"Hunt finished";
                 finish(activity,why,now);return;
             }
             if(collectionSize>0&&completed.cardinality()+ownedSkips>=collectionSize){

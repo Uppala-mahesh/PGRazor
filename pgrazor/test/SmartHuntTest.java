@@ -84,6 +84,44 @@ public final class SmartHuntTest {
         check(Control.jumps==4,"stop during countdown cancels departure");
         SmartHunt.stop();
     }
+    static void medals()throws Exception{
+        SmartHunt.stop();Control.engine.position(1,2);
+        Control.nearbyHunt=Hunt.MISSING;
+        java.util.BitSet species=new java.util.BitSet();
+        species.set(25);
+        HuntGoal fan=new HuntGoal(SystemClock.now,0,0,0,0,0);
+        fan.medal("Pikachu Fan · Bronze",species,0);
+        species.clear();
+        check(fan.targetSpecies(25)&&!fan.targetSpecies(2),"independent medal targets");
+        check(SmartHunt.startMedal(fan,1)&&!SmartHunt.startMedal(fan,1),"single medal run");
+        for(int i=0;i<100&&Control.currentLatitude()!=1.06;i++){snapshot("");tick();Thread.sleep(10);}
+        check(PogoFeedClient.query.getSpeciesList().equals(java.util.Collections.singletonList(25)),"feed uses only medal species");
+        snapshot("{species:25,id:'99',lat:1.06,lon:2}");tick();
+        check(SmartHunt.config()!=null&&SmartHunt.config().contains("|99|0|"),"confirm medal encounter ID");
+        long req=Long.parseLong(SmartHunt.config().split("[|]")[1]);
+        SmartHunt.publish(event(req,"keep"));tick();
+        check(SmartHunt.running()&&SmartHunt.status().contains("Pikachu Fan"),"encounter alone never credits medal");
+        SmartHunt.publish(event(req,"caught"));tick();
+        check(!SmartHunt.running()&&Control.nearbyHunt==Hunt.MISSING,"stop on confirmed goal, keep saved rules");
+        for(int size:new int[]{1,5}){
+            HuntGoal plan=new HuntGoal(SystemClock.now,0,0,0,0,0);
+            plan.medal("size medal",species,size);
+            check(plan.targetSize(size)&&!plan.targetSize(6-size)&&!plan.targetSize(-1),"size must match");
+            int reveals=PogoFeedClient.reveals;
+            check(SmartHunt.startMedal(plan,1),"size hunt");
+            for(int i=0;i<100&&!SmartHunt.status().contains("0 matching reports");i++){snapshot("");tick();Thread.sleep(10);}
+            check(PogoFeedClient.query.isFilterXxs()==(size==1)&&PogoFeedClient.query.isFilterXxl()==(size==5)
+                &&PogoFeedClient.reveals==reveals,"unknown size skipped before lookup");
+            SmartHunt.stop();
+        }
+        HuntGoal collector=new HuntGoal(SystemClock.now,0,0,0,0,0);
+        collector.medal("Collector · Gold",species,0);
+        collector.collector(new int[]{2000});
+        check(collector.observeCaught(SystemClock.now,SystemClock.now,499),"fresh collector sample");
+        collector.caught();
+        check(!collector.reached(),"do not stop at Silver for a Gold target");
+        check(collector.observeCaught(SystemClock.now,SystemClock.now,2000)&&collector.reached(),"selected tier reached");
+    }
     static void moonani()throws Exception{
         long date=java.time.Instant.parse("2027-01-01T13:05:00Z").toEpochMilli();
         String page="Server Time: <b>2027-01-01 20:05:00</b><th>Quest</th>";
@@ -494,7 +532,7 @@ public final class SmartHuntTest {
         SmartHunt.publish(event(req,"shiny"));Control.ready=false;tick();Control.ready=true;
         snapshot(local.replace("88","89"));tick();
         check(!SmartHunt.automatic()&&SmartHunt.config()==null,"readiness loss during throw must not authorize another catch");
-        travel();kecleon();limits(local);retries();priority();farming();cluster();presets();delayedStorage(local);goals(local);traits(local);queues(local);collectionFinish(local);directFeed(local);moonani();
+        travel();kecleon();limits(local);retries();priority();farming();cluster();presets();delayedStorage(local);goals(local);traits(local);queues(local);collectionFinish(local);directFeed(local);medals();moonani();
         System.out.println("PASS Smart Hunt encounter selection, validation, confirmed catches, stop and recovery");
     }
 }
