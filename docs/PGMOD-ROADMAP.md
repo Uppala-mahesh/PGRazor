@@ -7,10 +7,18 @@ Reference SHA-256 `6d73f099217bcf6e2ae45e92000ebc1802bd010a6cd5892a5a65c34ff1d2b
 ## Baseline on feat/pgmod-feature-pass
 
 - `bd9b5aed` adds the Kecleon flow below. Start from this branch for the additional changes. The older Kecleon branch alone does not contain the new run policy.
-- **Smart Hunt** now offers Checks and Confirmed catches under Travel for this run. For example, set 40 checks and 2 catches to finish at whichever limit arrives first. A final qualifying encounter may still finish its throw. A miss consumes no catch credit. Blank or zero disables that limit. Each field accepts 0–4096, matching the existing encounter memory bound. These controls apply to automatic Smart Hunt, not monitoring or the separate Kecleon screen.
+- **Smart Hunt** now offers Checks and Confirmed catches under Hunt source and travel. For example, set 40 checks and 2 catches to finish at whichever limit arrives first. A final qualifying encounter may still finish its throw. A miss consumes no catch credit. Blank or zero disables that limit. Each field accepts 0–4096, matching the existing encounter memory bound. These controls apply to automatic Smart Hunt, not monitoring or the separate Kecleon screen.
 - **Apply** retains session totals. Stop discards both limits and visit history. A separate saved catch or Stardust goal tracks a longer time window and never stops a run. Limits are temporary run arguments, not global settings or account backup data.
 - **Travel** filters by range, expiry, walking time and cooldown, then prefers the fewest prior visits. For Stardust runs, it compares bonus Stardust per estimated travel and map load time. Ties prefer shorter distance, then earlier expiry. An empty arrival or a walk stalled for 15 seconds can reopen a visit. At least two minutes must pass, longer than the one-minute feed lifetime. A current candidate must still pass all checks. Maximum three visits per key per run. Explicit skips and issued encounter requests do not schedule another visit. A stop key includes its sighting expiry. Wild pins use species and rounded position, so another spawn at exactly that pin can be suppressed during the same run.
 - **Code boundary** — `HuntRun` holds counters and bounded visit state. `SmartHunt` owns the clock, candidates, session checks, movement and correlated encounter results. `HuntDialog` collects input. No new network client, account access, native binding or background service is required.
+
+### Direct feed hunts
+
+New Smart Hunt runs offer **PoGoCoordinates feed · auto-teleport** first. The confirmation shows the search area. A blank or zero radius allows worldwide results. Enter a positive radius up to 2,000 metres to search around the starting location. A radius search shares that position with the provider. Travel can use the provider’s coordinate lookup allowance and catches can spend items.
+
+Smart Hunt searches the existing PoGoCoordinates client on a worker and rotates selected species in groups of up to 100. It checks expiry, filters and storage before attempting up to three locked coordinate lookups per refresh. It respects the provider refresh interval, rate limits and local cooldown. Missing encounter IDs or expiry times are skipped. A local spawn cannot replace an empty feed. After arrival the loaded map must confirm the target species, encounter ID and position. A feed report never authorizes a throw on its own.
+
+Stay here, Walk, Teleport and mixed regional travel remain separate choices. Loading an individual preset still resets travel to Stay here and turns catching off. Choose the feed again before starting, or use Run presets in sequence with the feed selected. Feed hunts reject the loaded-only rule.
 
 ### Current player workflow
 
@@ -83,7 +91,7 @@ No verified game action was found for releasing Kecleon, joining a party, enteri
 
 ## 1. Kecleon first
 
-**What the APK shows.** KecleonFeed, KecleonHost, KecleonQueue, KecleonHistory and KecleonRetryPolicy separate discovery, movement, remembered outcomes and retries. The host handles target requests, movement and stop resolution. The native Kecleon library is separate from the host. Java decompilation alone cannot establish how the game releases the Pokémon.
+**What the APK shows.** KecleonFeed, KecleonHost, KecleonQueue, KecleonHistory and KecleonRetryPolicy separate discovery, movement, remembered outcomes and retries. The host parses Moonani’s [quest table](https://moonani.com/PokeList/quest.php) for species 352, queues candidates, and handles target requests, movement and stop resolution. KecleonMovement lists the centre, four points approximately eight metres away and a return to centre. The host supports two nudge requests and checks resolved fort and incident IDs against account history. Unverified candidates retry after two minutes with at most three attempts. A verified stop is not proof of a catch. These are static observations from the supplied utility, not a live test or a PGRazor integration. The native Kecleon library is separate from the host. Java decompilation alone cannot establish how the game releases the Pokémon.
 
 **What this branch adds.** Open Automation → Kecleon. Choose Stay here, Walk, Teleport or mixed travel. Automatic catches require the existing Discord sign-in. LivePokeMap sign-in enables stop discovery. Travel sends map coordinates to Nearby providers. The hunt uses current reports within 2 km of the start, skips stops that cannot be reached before expiry, checks cooldown, previews travel and keeps a per-run list of visits. Mixed mode walks up to 300 m. No separate alerts or custom feed setup.
 

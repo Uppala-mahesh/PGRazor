@@ -44,6 +44,8 @@ final class HuntQueue {
         if(radius<0||radius>HuntGoal.MAX_RADIUS)throw new IllegalArgumentException("Review the search radius.");
         for(Map.Entry<String,HuntPreset> entry:picks.entrySet()){
             Stage s=new Stage(entry.getKey(),entry.getValue());
+            if(travel==SmartHunt.Travel.FEED&&(s.preset.mask&Hunt.LOADED)!=0)
+                throw new IllegalArgumentException("Remove the loaded-only rule from "+s.name+".");
             if(travel!=SmartHunt.Travel.LOCAL&&!s.preset.focus&&
                 (s.preset.mask&~(Hunt.ACTIVE|Hunt.ALERT|Hunt.LOADED|Hunt.SKIP_SHUNDO|Hunt.SKIP_PERFECT))==0)
                 throw new IllegalArgumentException("Set a travel target for "+s.name+".");

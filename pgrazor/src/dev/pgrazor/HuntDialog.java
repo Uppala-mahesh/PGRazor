@@ -37,7 +37,7 @@ final class HuntDialog {
     }
     private final Map<EzDailies.Step,CheckBox> followUp=new LinkedHashMap<>();
     private CheckBox automatic,collector,background,mighty,adaptiveBerries;
-    private SmartHunt.Travel mode=SmartHunt.travel();
+    private SmartHunt.Travel mode=SmartHunt.running()?SmartHunt.travel():SmartHunt.Travel.FEED;
     private TextView live;
     private final String profile=AccountProfiles.currentId();
     private final Handler handler=new Handler(Looper.getMainLooper());
@@ -94,15 +94,15 @@ final class HuntDialog {
         }
         automatic=check("Catch matches automatically",!SmartHunt.running()||SmartHunt.automatic());
         note("May spend Golden Razz Berries and Ultra Balls. Uncheck to monitor without moving or catching.");
-        section("Travel for this run");
+        section("Hunt source and travel");
         choices=new RadioGroup(ui);
         body.addView(choices,-1,-2);
         String[] labels={"Stay here · "+Hunt.RANGE+" m","Walk to matches","Teleport to matches",
-            "Walk up to "+(int)NearbyController.TELEPORT_METERS+" m, otherwise teleport"};
+            "Walk up to "+(int)NearbyController.TELEPORT_METERS+" m, otherwise teleport","PoGoCoordinates feed · auto-teleport"};
         for(SmartHunt.Travel option:SmartHunt.Travel.values()){
             RadioButton row=new RadioButton(ui);row.setId(View.generateViewId());
             row.setText(labels[option.ordinal()]);row.setMinHeight(dp(48));
-            choices.addView(row,-1,-2);
+            choices.addView(row,option==SmartHunt.Travel.FEED?0:choices.getChildCount(),new RadioGroup.LayoutParams(-1,-2));
             if(mode==option)choices.check(row.getId());
             row.setOnClickListener(v->mode=option);
         }
@@ -141,7 +141,7 @@ final class HuntDialog {
         automatic.setOnCheckedChangeListener((v,on)->{
             choices.setVisibility(on?View.VISIBLE:View.GONE);limits.setVisibility(choices.getVisibility());
         });
-        note("Travel searches within your run radius, up to 2 km from the start. It skips unreachable spawns, waits for cooldown and continues after each encounter. Shiny status is checked after arrival. Stop ends travel.");
+        note("Feed hunts search PoGoCoordinates worldwide unless you set a radius. Only feed targets can trigger a catch. Other travel modes use regional reports within 2 km. Shiny status is checked after arrival.");
 
         if(!SniperAccess.signedIn(activity)){
             Button login=button("Discord sign-in for automatic catching");
@@ -394,7 +394,7 @@ final class HuntDialog {
                     checkLimit.setText(saved.checks==0?"":String.valueOf(saved.checks));
                     catchLimit.setText(saved.catches==0?"":String.valueOf(saved.catches));
                     automatic.setChecked(false);mode=SmartHunt.Travel.LOCAL;
-                    choices.check(choices.getChildAt(mode.ordinal()).getId());
+                    choices.check(choices.getChildAt(1).getId());
                     message("Loaded for review. Enable automatic catching to use run limits.");
                 });
         }catch(IllegalArgumentException|ClassCastException invalid){choice.setMessage("This preset is damaged or unsupported.");}
@@ -420,6 +420,7 @@ final class HuntDialog {
         boolean unrestricted=!focus.isChecked()&&!background.isChecked()&&!mighty.isChecked()
             &&(mask&~(Hunt.ACTIVE|Hunt.ALERT|Hunt.LOADED|Hunt.SKIP_SHUNDO|Hunt.SKIP_PERFECT))==0;
         if(automatic.isChecked()&&mode!=SmartHunt.Travel.LOCAL){
+            if(mode==SmartHunt.Travel.FEED&&(mask&Hunt.LOADED)!=0){message("Uncheck the loaded-only rule for a feed hunt.");return;}
             String block=SmartHunt.travelBlock();
             if(!block.isEmpty()){message(block);return;}
             if(mode==SmartHunt.Travel.WALK&&Control.engine.speedKmh<=0){message("Set a walking speed first.");return;}
@@ -435,6 +436,14 @@ final class HuntDialog {
         int dustGoal=0;
         try{String text=dustInput==null?"":dustInput.getText().toString().trim();dustGoal=text.isEmpty()?0:Integer.parseInt(text);}
         catch(NumberFormatException invalid){message("Stardust goal must be a whole number.");return;}
+        if(automatic.isChecked()&&mode==SmartHunt.Travel.FEED){
+            final int all=mask,catches=goal,dust=dustGoal;
+            String area=radius.getText().toString().trim();
+            String scope=area.isEmpty()||area.matches("0+")?"worldwide":"within "+area+" m of your start";
+            showChild(new AlertDialog.Builder(ui).setTitle("Start feed hunt?")
+                .setMessage("Search PoGoCoordinates "+scope+" and teleport to matching reports. Searches can use coordinate lookups. Radius searches send your starting location. "+(unrestricted?"All eligible species can be caught. ":"")+"Catching uses balls and may use berries.")
+                .setNegativeButton("Cancel",null).setPositiveButton("Start feed hunt",(d,w)->apply(all,catches,dust)).create());return;
+        }
         if(automatic.isChecked()&&unrestricted){
             final int all=mask,catches=goal,dust=dustGoal;
             AlertDialog confirm=new AlertDialog.Builder(ui).setTitle("Catch all eligible species?")

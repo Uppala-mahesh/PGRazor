@@ -301,6 +301,8 @@ final class NearbyFeeds {
         }
     }
 
+    PogoFeedClient huntClient(){return new PogoFeedClient(LiveFeedSession.pogoCoordinates(app));}
+
     boolean kecleonReady(){
         for(Feed f:feeds)if(f.provider instanceof LivePokeMapFeed)return f.provider.ready();
         return false;

@@ -85,14 +85,15 @@ final class HuntQueueDialog {
         LinearLayout body=new LinearLayout(ui);body.setOrientation(LinearLayout.VERTICAL);
         int pad=Theme.dp(ui,18);body.setPadding(pad,pad,pad,pad);
         body.addView(SettingsUi.caption(ui,preview.review()));
-        String movement=travel==SmartHunt.Travel.LOCAL?"Stay here":travel==SmartHunt.Travel.MIXED?
+        boolean feed=travel==SmartHunt.Travel.FEED;
+        String movement=feed?"PoGoCoordinates · auto-teleport":travel==SmartHunt.Travel.LOCAL?"Stay here":travel==SmartHunt.Travel.MIXED?
             "Walk up to "+(int)NearbyController.TELEPORT_METERS+" m, otherwise teleport":
             travel==SmartHunt.Travel.WALK?"Walk":"Teleport";
         body.addView(SettingsUi.caption(ui,movement+" · Automatic catches may use balls and berries."+
-            (travel==SmartHunt.Travel.LOCAL?"":" Nearby feeds receive your map location.")+
+            (feed?" Uses coordinate lookups. Radius searches send your starting location.":travel==SmartHunt.Travel.LOCAL?"":" Nearby feeds receive your map location.")+
             " Each preset uses its saved rules and limits. Unsaved filters and goals do not apply. A time limit advances to the next preset. Stop cancels the whole queue."));
         EditText time=field(body,"Minutes per preset (required)");
-        EditText radius=field(body,"Radius from start in metres (blank = "+HuntGoal.MAX_RADIUS+")");
+        EditText radius=field(body,feed?"Radius in metres (blank or 0 = worldwide)":"Radius from start in metres (blank = "+HuntGoal.MAX_RADIUS+")");
         if(dailies!=0){
             StringBuilder text=new StringBuilder("After the last preset reaches a goal, skip completed dailies and run");
             for(EzDailies.Step step:EzDailies.AFTER_HUNT)if((dailies&step.bit())!=0)text.append("\n• ").append(step.label);

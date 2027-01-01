@@ -334,6 +334,33 @@ public final class SmartHuntTest {
         check(SmartHunt.running()&&SmartHunt.config()==null,"unknown shiny status never confirms ownership");
         SmartHunt.stop();
     }
+    static void directFeed(String local)throws Exception{
+        int jumps=Control.jumps;
+        runTravel(SmartHunt.Travel.FEED);
+        snapshot(local);tick();
+        for(int i=0;i<100&&!SmartHunt.status().contains("Teleport");i++){
+            Thread.sleep(10);snapshot(local);tick();
+            check(SmartHunt.config()==null,"local spawn cannot interrupt feed search");
+        }
+        check(PogoFeedClient.worldwide&&PogoFeedClient.query.getSpeciesList().contains(25)&&PogoFeedClient.reveals==1,"targeted feed lookup");
+        check(SmartHunt.status().contains("PoGoCoordinates")&&Control.jumps==jumps,"feed preview");
+        tick();tick();
+        check(Control.jumps==jumps+1&&Control.currentLatitude()==1.06,"travel beyond regional radius");
+        snapshot("{species:25,id:'88',lat:1.06,lon:2}");tick();
+        check(SmartHunt.config()==null,"unrelated local ID never selected");
+        snapshot("{species:25,id:'99',lat:1.06,lon:2}");tick();
+        check(SmartHunt.config()!=null&&SmartHunt.config().contains("|99|0|"),"verified feed encounter");
+        SmartHunt.stop();
+        Control.engine.position(1,2);
+        SmartHunt.start(Control.nearbyHunt,true,SmartHunt.Travel.FEED,0,0,0,new HuntGoal(SystemClock.now,500,0,0,0,0));
+        snapshot(local);tick();
+        for(int i=0;i<100&&!SmartHunt.status().contains("0 matching reports");i++){
+            Thread.sleep(10);snapshot(local);tick();
+        }
+        check(!PogoFeedClient.worldwide&&SmartHunt.status().contains("0 matching reports"),"out-of-radius coordinate rejected after reveal");
+        depart();check(Control.jumps==jumps+1&&SmartHunt.config()==null,"no fallback to local catch or regional reports");
+        SmartHunt.stop();
+    }
     static void queues(String local)throws Exception{
         SmartHunt.stop();Control.engine.position(1,2);Control.nearby.clearProvider();
         int original=Control.nearbyHunt,starts=EzDailies.starts;
@@ -417,7 +444,7 @@ public final class SmartHuntTest {
         SmartHunt.publish(event(req,"shiny"));Control.ready=false;tick();Control.ready=true;
         snapshot(local.replace("88","89"));tick();
         check(!SmartHunt.automatic()&&SmartHunt.config()==null,"readiness loss during throw must not authorize another catch");
-        travel();kecleon();limits(local);retries();priority();farming();cluster();presets();delayedStorage(local);goals(local);traits(local);queues(local);collectionFinish(local);
+        travel();kecleon();limits(local);retries();priority();farming();cluster();presets();delayedStorage(local);goals(local);traits(local);queues(local);collectionFinish(local);directFeed(local);
         System.out.println("PASS Smart Hunt encounter selection, validation, confirmed catches, stop and recovery");
     }
 }
@@ -448,7 +475,25 @@ class Control {
     static boolean vgpEnabled(){return false;}
     static String automationWait(){return "Waiting";}
 }
+class PogoFeedClient {
+    static class FeedException extends Exception {int status;long retryAfterMs;}
+    static volatile int reveals;
+    static volatile boolean worldwide;
+    static volatile PogoFeedFilters query;
+    void cancel(){}
+    PogoFeedData.Snapshot fetch(double x,double y,double radius,PogoFeedFilters f)throws Exception{
+        worldwide=Double.isInfinite(radius);query=f;
+        long now=System.currentTimeMillis();
+        return PogoFeedData.parse(new org.json.JSONArray("[{dex_id:25,encounter_id:'77',reveal_code:'bad'},"
+            +"{dex_id:25,encounter_id:'99',reveal_code:'pin',despawn_ms:"+(now+300000)+"}]"),now);
+    }
+    double[] revealOne(String id,String code){
+        if(!id.equals("99")||!code.equals("pin"))throw new AssertionError("unknown expiry spent lookup");
+        reveals++;return new double[]{1.06,2};
+    }
+}
 class NearbyFeeds {
+    PogoFeedClient huntClient(){return new PogoFeedClient();}
     boolean kecleonReady(){return true;}
     static NearbyFeeds get(Object a){return new NearbyFeeds();}
     NearbyController.View huntView(boolean reports){Control.nearby.touch();return Control.nearby.view(Control.currentLatitude(),Control.currentLongitude());}
