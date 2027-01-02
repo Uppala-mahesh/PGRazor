@@ -209,6 +209,7 @@ public final class PokemonDumpSettings {
                     }
                     startedAt=System.currentTimeMillis();
                     if(done){
+                        reading.readForms(event.optJSONObject("alternateForms"));
                         reading.captured=startedAt;
                         readingRows.addAll(part);
                         Map<Integer,String> names=speciesNames(readingContext);

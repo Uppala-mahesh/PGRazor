@@ -36,6 +36,7 @@ public final class PokemonDumpTest {
     public static void main(String[] args) throws Exception {
         formats();
         nativeRows();
+        evolution();
         tagList();
         System.out.println("PokemonDump tests passed");
     }
@@ -82,6 +83,24 @@ public final class PokemonDumpTest {
             + " Not available, written as null or []: size (5 Pokemon), tags (1 Pokemon).")
             .equals(PokemonDump.summary(5, "Download/PGRazor/", 0, true, missing, "tag cache not ready")),
             "summary names the tag problem, each unavailable field and how many Pokemon lack it");
+    }
+
+    private static void evolution() throws Exception {
+        JSONObject row = new JSONObject().put("dex", 25).put("shadow", false).put("purified", false)
+            .put("evolutionDex", 26).put("evolutionCandy", 50).put("candyCount", 49).put("candyXlCount", 999);
+        PokemonDump.Evolution e = PokemonDump.entries(new JSONArray().put(row), null).get(0).evolution;
+        expect(!e.enough() && e.line("Raichu").contains("Need 1 more"), "XL cannot cover missing candy");
+        expect(PokemonDump.Evolution.read(row.put("candyCount", 50)).enough(), "exact balance");
+        expect(PokemonDump.Evolution.read(row.put("evolutionCandy", 0).put("candyCount", 0)).enough(), "trade cost");
+        for (String key : Arrays.asList("dex", "evolutionDex", "evolutionCandy", "candyCount")) {
+            Object saved = row.get(key);
+            for (Object bad : Arrays.asList(-1, 0.5, "20", true, JSONObject.NULL, Long.MAX_VALUE))
+                expect(PokemonDump.Evolution.read(row.put(key, bad)) == null, "invalid " + key);
+            row.put(key, saved);
+        }
+        expect(PokemonDump.Evolution.read(row.put("shadow", true)) == null, "shadow cost unsupported");
+        expect(PokemonDump.Evolution.read(row.put("shadow", false).put("purified", true)) == null, "purified cost unsupported");
+        expect(PokemonDump.Evolution.read(row.put("purified", false).put("evolutionDex", 25)) == null, "self evolution");
     }
 
     private static void nativeRows() throws Exception {

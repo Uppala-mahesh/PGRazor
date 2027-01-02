@@ -264,7 +264,7 @@ final class CollectionGoals {
                 notes.add("Rule: Species absent from storage.");
                 break;
             case REGIONAL_FORMS:
-                return Proposal.unsupported("Smart Hunt has no form rule, so there are no compatible prefilters for this goal.");
+                return Proposal.unsupported("Use Auto hunt on the alternate forms goal to check against storage.");
             case XXL_SPECIES:
                 return Proposal.unsupported("Smart Hunt has no XXL size rule, so there are no compatible prefilters for this goal.");
             default:

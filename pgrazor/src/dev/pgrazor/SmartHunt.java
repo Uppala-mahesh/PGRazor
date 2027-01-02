@@ -22,6 +22,15 @@ final class SmartHunt {
     private static final long STOP_WAIT_MS=45000;
     private static volatile boolean stops;
     static boolean huntingStops(){return running&&stops;}
+    static synchronized boolean huntingObjectives(){return running&&goal.objectives!=null;}
+    static synchronized boolean startObjectives(HuntGoal plan){
+        if(running||!Control.automationReady()||!conflict().isEmpty()||!travelBlock().isEmpty()
+                ||plan.objectives==null||!plan.medalRun()||plan.speciesCount()==0)return false;
+        start(Hunt.ACTIVE,true,Travel.FEED,0,0,0,plan);
+        previous=PokemonDumpSettings.inventory();refreshStorage=true;
+        return true;
+    }
+    private static int pendingCredit;
     static synchronized boolean startCollection(HuntGoal plan,int rules){
         if(running||!Control.automationReady()||!conflict().isEmpty()||!travelBlock().isEmpty()
                 ||!plan.medalRun()||plan.speciesCount()==0||!Hunt.usesStorage(rules)||(rules&Hunt.ACTIVE)==0)return false;
@@ -189,15 +198,23 @@ final class SmartHunt {
     private static boolean accepts(NearbyItem item){
         if(!automatic||stops)return true;
         if(goal.radius>0&&!goal.contains(NearbyData.distanceMeters(originLat,originLon,item.lat,item.lon)))return false;
+        if(goal.objectives!=null){
+            Integer form=item.row==null?item.feed.form:item.row.base.form;
+            NearbyData.Ivs iv=item.ivs();
+            if(goal.objectives.matches(reviewed,item.dexId(),form,true,item.row!=null
+                    ||iv!=null&&iv.attack+iv.defense+iv.stamina==45)==0)return false;
+            if(item.row!=null&&destination!=null&&destination.feed!=null&&destination.feed.form!=null
+                    &&!destination.feed.form.equals(form))return false;
+        }
         return item.row==null?goal.variant(item.feed.form,item.feed.costume):goal.variant(item.row.base.form,item.row.base.costume);
     }
     private static boolean within(NearbyData.NativeRow row){
         return Hunt.inRange(row,Control.currentLatitude(),Control.currentLongitude(),System.currentTimeMillis());
     }
     private static boolean storageReady(){
-        if(!Hunt.usesStorage(mask)&&goal.showcase==null)return true;
+        if(!Hunt.usesStorage(mask)&&goal.showcase==null&&goal.objectives==null)return true;
         Hunt.Inventory bag=PokemonDumpSettings.inventory();
-        if(goal.showcase!=null&&bag!=null){
+        if((goal.showcase!=null||goal.objectives!=null)&&bag!=null){
             long age=System.currentTimeMillis()-bag.captured;
             if(age<0||age>=HuntGoal.FRESH_MS||target!=null&&reviewed!=bag)return false;
         }
@@ -215,6 +232,7 @@ final class SmartHunt {
         walkToken=arrived=0;destination=null;
     }
     private static boolean selected(NearbyFeeds feeds,int dex){
+        if(goal.objectives!=null)return goal.objectives.wants(dex);
         if(goal.medalRun())return goal.targetSpecies(dex);
         return queue==null?feeds.huntSpecies(dex):queue.current().species.accepts(dex);
     }
@@ -491,7 +509,7 @@ final class SmartHunt {
         next=now+POLL_MS;
         if(!current()||!Control.nearbyLive()){stop();return;}
         if(goal.medalRun()&&!automatic){
-            String kind=goal.showcase==null?"Medal hunt":"Showcase hunt";
+            String kind=goal.objectives!=null?"Collection hunt":goal.showcase==null?"Medal hunt":"Showcase hunt";
             String detail=status;
             stop();lastReport+=" · "+kind+" interrupted";
             android.widget.Toast.makeText(activity,kind+" stopped · "+detail,android.widget.Toast.LENGTH_LONG).show();return;
@@ -550,7 +568,7 @@ final class SmartHunt {
         }
         NearbyController.View view=feeds.huntView(travel()!=Travel.FEED&&(travel()!=Travel.LOCAL||!automatic||(mask&Hunt.ALERT)!=0));
         if(refreshStorage){
-            if((Hunt.usesStorage(mask)||collectionSize>0)&&previous==PokemonDumpSettings.inventory()
+            if((goal.objectives!=null||Hunt.usesStorage(mask)||collectionSize>0)&&previous==PokemonDumpSettings.inventory()
                     &&!PokemonDumpSettings.ensureScan(activity)){
                 cancelLeg();report("Waiting for storage export");return;
             }
@@ -572,6 +590,15 @@ final class SmartHunt {
         }
         Hunt.Inventory bag=PokemonDumpSettings.inventory();
         boolean stale=PokemonDumpSettings.snapshotStale();
+        if(automatic&&goal.objectives!=null&&reviewed!=bag){
+            if(stale||bag==null){cancelLeg();return;}
+            cancelLeg();reviewed=bag;
+            goal.objectives.refresh(bag);
+            if(goal.objectives.open==0){
+                finish(activity,goal.objectives.unknown>0?"No verified targets · check storage or form support":"Collection goals met",now);
+                return;
+            }
+        }
         if(automatic&&collectionSize>0&&!stale){
             if(goal.showcase!=null&&reviewed!=bag){
                 if(destination!=null)cancelLeg();
@@ -652,6 +679,10 @@ final class SmartHunt {
                 }
                 boolean perfect=iv.optInt(0)==15&&iv.optInt(1)==15&&iv.optInt(2)==15;
                 verifiedShiny="shiny".equals(phase);verifiedPerfect=perfect;
+                if(goal.objectives!=null){
+                    pendingCredit=goal.objectives.matches(reviewed,target.speciesId,target.form,verifiedShiny,perfect);
+                    if(pendingCredit==0){report("No missing goal matched");break;}
+                }
                 rare=perfect||"shiny".equals(phase)||Boolean.TRUE.equals(event.opt("background"))||Boolean.TRUE.equals(event.opt("mighty"));
                 throwing=true;report("Catching "+name);return true;
             case "caught":
@@ -661,8 +692,9 @@ final class SmartHunt {
                 if(verifiedPerfect)caughtPerfect.set(target.speciesId);
                 if(verifiedShiny&&verifiedPerfect)caughtShundos.set(target.speciesId);
                 if(collectionSize>0)completed.set(target.speciesId);
+                if(goal.objectives!=null)goal.objectives.caught(target.speciesId,pendingCredit);
                 run.caught();goal.caught();report("Caught "+name);
-                if(Hunt.usesStorage(mask)||collectionSize>0){previous=PokemonDumpSettings.inventory();refreshStorage=true;}
+                if(goal.objectives!=null||Hunt.usesStorage(mask)||collectionSize>0){previous=PokemonDumpSettings.inventory();refreshStorage=true;}
                 break;
             case "checked":if(throwing)return true;run.checked();report("Skipped "+name);break;
             case "fled":case "missing":report(name+" got away");break;

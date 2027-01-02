@@ -50,9 +50,13 @@ class CollectionIntelligenceJavaTests(unittest.TestCase):
                         ('PokemonDump', 'Hunt', 'NearbyData', 'NearbyItem', 'NearbyMerger', 'CatchDust',
                          'PokemonTypes', 'CollectionData', 'CollectionGoals', 'MedalCatalog')]
             sources.append(ROOT / 'test/CollectionIntelligenceTest.java')
+            sources.append(ROOT / 'src/dev/pgrazor/ShowcaseChanges.java')
+            sources.append(ROOT / 'test/ShowcaseChangesTest.java')
             result = subprocess.run([str(compiler), '-encoding', 'UTF-8', '-d', str(work), *map(str, sources)],
                                     capture_output=True, text=True, timeout=120)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            subprocess.run([str(runtime), '-cp', str(work), 'dev.pgrazor.ShowcaseChangesTest'],
+                           check=True, timeout=30)
             result = subprocess.run([str(runtime), '-cp', str(work), 'dev.pgrazor.CollectionIntelligenceTest',
                                      str(ROOT / 'assets/collection/medals.json')],
                                     capture_output=True, text=True, timeout=120)

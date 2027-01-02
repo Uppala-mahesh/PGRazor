@@ -117,6 +117,45 @@ public final class SmartHuntTest {
         snapshot("");tick();
         check(!SmartHunt.running()&&SmartHunt.summary().contains("1 already owned"),"no lookup when storage already covers collection");
     }
+    static void objectives()throws Exception{
+        SmartHunt.stop();
+        Hunt.Inventory bag=new Hunt.Inventory();
+        check(bag.accept(0,1,true,new org.json.JSONArray("[{dex:25,atk:15,def:15,hp:15,shiny:false,form:null},{dex:1,atk:0,def:0,hp:0,shiny:true,form:'ONE_OLD'}]")),"goal inventory");
+        bag.readForms(new JSONObject().put("77","PIKACHU_NEW").put("2","ONE_OLD").put("3","ONE_NEW"));
+        bag.captured=System.currentTimeMillis();
+        Hunt.Objectives all=new Hunt.Objectives();
+        all.add(25,Hunt.Objectives.SPARKLE);
+        all.add(25,Hunt.Objectives.SPARKLE);
+        all.add(25,Hunt.Objectives.SHUNDO);
+        all.add(25,Hunt.Objectives.ALTERNATE);
+        all.add(1,Hunt.Objectives.NEW_FORM);
+        all.refresh(bag);
+        check(all.open==4&&all.overlap==1&&all.targets.cardinality()==2,"deduplicate overlapping goals");
+        check(all.matches(bag,1,2,false,false)==0&&all.matches(bag,1,3,false,false)!=0,"distinct alternate forms");
+        check(all.matches(bag,25,0,false,false)==0&&all.matches(bag,25,999,false,false)==0,"unknown or ordinary forms cannot qualify");
+        check(all.matches(bag,25,77,false,false)==Hunt.Objectives.ALTERNATE,"ordinary alternate independent of shiny rule");
+        check(all.matches(bag,25,null,true,false)==Hunt.Objectives.SPARKLE,"shiny alone does not complete shundo");
+        all.caught(1,Hunt.Objectives.NEW_FORM);
+        Control.engine.position(1,2);
+        HuntGoal plan=new HuntGoal(SystemClock.now,0,0,0,0,0);
+        plan.medal("Saved collection goals",all.targets,0);plan.objectives=all;
+        PogoFeedClient.form=77;
+        check(SmartHunt.startObjectives(plan),"start combined goals");
+        PokemonDumpSettings.bag=bag;
+        for(int i=0;i<100&&Control.currentLatitude()!=1.06;i++){snapshot("");tick();Thread.sleep(10);}
+        check(Control.currentLatitude()==1.06,"feed travel for alternate form");
+        snapshot("{species:25,id:'99',form:2,lat:1.06,lon:2}");tick();
+        check(SmartHunt.config()==null,"mismatched form rejected");
+        snapshot("{species:25,id:'99',form:77,lat:1.06,lon:2}");tick();
+        check(SmartHunt.config()!=null,"matching feed and map form");
+        long req=Long.parseLong(SmartHunt.config().split("[|]")[1]);
+        SmartHunt.publish(event(req,"shiny"));SmartHunt.publish(event(req,"caught"));SmartHunt.publish(event(req,"caught"));
+        check(all.earned==4,"one catch credited to three goals exactly once");
+        PokemonDumpSettings.bag=new Hunt.Inventory();PokemonDumpSettings.bag.captured=System.currentTimeMillis();
+        snapshot("");tick();
+        check(!SmartHunt.running()&&all.open==0,"completed goals cannot repeat with delayed inventory");
+        PogoFeedClient.form=0;PokemonDumpSettings.bag=null;
+    }
     static void medals()throws Exception{
         SmartHunt.stop();Control.engine.position(1,2);
         Control.nearbyHunt=Hunt.MISSING;
@@ -625,7 +664,7 @@ public final class SmartHuntTest {
         SmartHunt.publish(event(req,"shiny"));Control.ready=false;tick();Control.ready=true;
         snapshot(local.replace("88","89"));tick();
         check(!SmartHunt.automatic()&&SmartHunt.config()==null,"readiness loss during throw must not authorize another catch");
-        travel();kecleon();limits(local);retries();priority();farming();cluster();presets();delayedStorage(local);goals(local);traits(local);queues(local);collectionFinish(local);directFeed(local);longRuns();medals();moonani();stockPause();
+        travel();kecleon();limits(local);retries();priority();farming();cluster();presets();delayedStorage(local);goals(local);traits(local);queues(local);collectionFinish(local);directFeed(local);longRuns();medals();moonani();stockPause();objectives();
         System.out.println("PASS Smart Hunt encounter selection, validation, confirmed catches, stop and recovery");
     }
 }
@@ -666,7 +705,7 @@ class Control {
 }
 class PogoFeedClient {
     static class FeedException extends Exception {int status;long retryAfterMs;}
-    static volatile int reveals,failure,feedSize;
+    static volatile int reveals,failure,feedSize,form;
     static volatile boolean worldwide;
     static volatile PogoFeedFilters query;
     void cancel(){}
@@ -675,7 +714,7 @@ class PogoFeedClient {
         worldwide=Double.isInfinite(radius);query=f;
         long now=System.currentTimeMillis();
         return PogoFeedData.parse(new org.json.JSONArray("[{dex_id:25,encounter_id:'77',reveal_code:'bad'},"
-            +"{dex_id:25,encounter_id:'99',reveal_code:'pin',"+(feedSize==0?"":"size:"+feedSize+",")+"despawn_ms:"+(now+300000)+"}]"),now);
+            +"{dex_id:25,encounter_id:'99',reveal_code:'pin',"+(form==0?"":"form:"+form+",")+(feedSize==0?"":"size:"+feedSize+",")+"despawn_ms:"+(now+300000)+"}]"),now);
     }
     double[] revealOne(String id,String code)throws Exception{
         if(!id.equals("99")||!code.equals("pin"))throw new AssertionError("unknown expiry spent lookup");

@@ -74,7 +74,7 @@ final class HuntFeed {
             f.put("species_filter_mode",PogoFeedFilters.MODE_ALLOWLIST);
             f.put("species_filter_list",new JSONArray(ids.subList(first,Math.min(first+BATCH,ids.size()))));
         }
-        if((mask&Hunt.PERFECT)!=0)f.put("min_iv",100);
+        if((mask&Hunt.PERFECT)!=0||goal.objectives!=null&&goal.objectives.onlyPerfect())f.put("min_iv",100);
         if((mask&Hunt.ZERO)!=0)f.put("max_iv",0);
         if(goal.feedSize()!=0)f.put(goal.feedSize()==HuntGoal.XXS?"filter_xxs":"filter_xxl",true);
         if(goal.background)f.put("background_only",true);
@@ -109,6 +109,8 @@ final class HuntFeed {
             NearbyData.Ivs iv=NearbyData.Ivs.of(a.atkIv,a.defIv,a.staIv);
             if(iv==null&&e.hasStats&&e.iv==100)iv=NearbyData.Ivs.of(15,15,15);
             if(iv==null&&e.hasStats&&e.iv==0)iv=NearbyData.Ivs.of(0,0,0);
+            if(goal.objectives!=null&&goal.objectives.matches(bag,e.dexId,form,true,e.hasStats&&e.iv==100
+                    ||iv!=null&&iv.attack+iv.defense+iv.stamina==45)==0)continue;
             NearbyData.Details details=new NearbyData.Details(NearbyData.Source.PROVIDER,null,null,iv,null,null);
             double x=e.lat,y=e.lon;
             if(!Hunt.matches(mask&~Hunt.SHINY,item(e,id,form,costume,x,y,now,details),bag,false))continue;

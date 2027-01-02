@@ -1092,6 +1092,7 @@ final class SettingsPanel {
         travel(tasks, "Shiny Sniper", () -> ShundoSniper.show(activity));
         launch(tasks, "Kecleon", () -> {hide();KecleonDialog.show(activity);});
         launch(tasks, "Smart Hunt", () -> {hide();HuntDialog.show(activity);});
+        launch(tasks, "Collection hunts", () -> {hide();CollectionIntelligenceDialog.showGoals(activity);});
         launch(tasks, "Showcases", () -> {hide();CollectionIntelligenceDialog.showShowcases(activity);});
         launch(tasks, "Medals", () -> {hide();MedalWalkDialog.show(activity);});
         launch(tasks, "Shiny Scanner (Experimental)", () -> ShinyScanner.show(activity));

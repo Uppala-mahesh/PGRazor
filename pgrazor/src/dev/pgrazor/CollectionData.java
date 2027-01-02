@@ -405,7 +405,7 @@ final class CollectionData {
     /**
      * Family candy balances are attached to each storage row by the native export. They describe the
      * shared candy family, not one Pokémon, so values are shown per species and never summed.
-     * The evolution graph and candy costs are not exposed by the available data in this build.
+     * The full evolution graph is unavailable. Single-branch candy checks use verified per-entry costs in Storage.
      */
     List<String> candyFamilyLines(List<Species> list) {
         List<String> out = new ArrayList<>();

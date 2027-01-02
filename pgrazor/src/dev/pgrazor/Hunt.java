@@ -100,8 +100,76 @@ final class Hunt {
         }
     }
 
+    static final class Objectives {
+        static final int SPECIES=1,SPARKLE=2,SHUNDO=4,ALTERNATE=8,NEW_FORM=16;
+        private final int[] requested=new int[NearbyData.MAX_SPECIES+1],credited=new int[requested.length];
+        private volatile int[] remaining=new int[requested.length];
+        final java.util.BitSet targets=new java.util.BitSet();
+        int total,overlap,earned,open,unknown;
+        void add(int dex,int kind){
+            if(dex<=0||dex>=requested.length||kind==0)return;
+            if((requested[dex]&kind)!=0){overlap++;return;}
+            requested[dex]|=kind;targets.set(dex);total++;
+        }
+        boolean needsForms(){for(int kinds:requested)if((kinds&(ALTERNATE|NEW_FORM))!=0)return true;return false;}
+        void refresh(Inventory bag){
+            int[] next=new int[requested.length];
+            open=unknown=0;
+            for(int dex=targets.nextSetBit(1);dex>=0;dex=targets.nextSetBit(dex+1)){
+                int need=requested[dex]&~credited[dex],blocked=0;
+                Owned o=bag.get(dex);
+                if(o!=null){
+                    need&=~SPECIES;
+                    if(o.shiny>0)need&=~SPARKLE;
+                    else if(o.unknownShiny>0)blocked|=SPARKLE;
+                    if(o.shundo>0)need&=~SHUNDO;
+                    else if(o.unknownPerfect>0)blocked|=SHUNDO;
+                    if(!o.forms.isEmpty())need&=~ALTERNATE;
+                    if(o.formUnknown>0)blocked|=ALTERNATE|NEW_FORM;
+                }
+                if(bag.alternate.isEmpty())blocked|=ALTERNATE|NEW_FORM;
+                unknown+=Integer.bitCount(need&blocked);
+                next[dex]=need&~blocked;
+                open+=Integer.bitCount(next[dex]);
+            }
+            remaining=next;
+        }
+        boolean wants(int dex){return dex>0&&dex<remaining.length&&remaining[dex]!=0;}
+        boolean onlyPerfect(){
+            for(int need:remaining)if((need&~SHUNDO)!=0)return false;
+            return true;
+        }
+        int matches(Inventory bag,int dex,Integer form,boolean shiny,boolean perfect){
+            if(!wants(dex)||bag==null)return 0;
+            int hits=SPECIES;
+            if(shiny)hits|=SPARKLE|(perfect?SHUNDO:0);
+            String name=bag.alternate.get(form);
+            Owned owned=bag.get(dex);
+            if(name!=null&&(owned==null||!owned.forms.containsKey(name)))hits|=NEW_FORM|ALTERNATE;
+            return hits&remaining[dex];
+        }
+        void caught(int dex,int hits){
+            int fresh=hits&requested[dex]&~credited[dex];
+            earned+=Integer.bitCount(fresh);credited[dex]|=fresh;
+        }
+    }
+
     static final class Inventory {
         private final HashMap<Integer,Owned> species=new HashMap<>();
+        final HashMap<Integer,String> alternate=new HashMap<>();
+        private static final java.util.regex.Pattern FORM_KEY=java.util.regex.Pattern.compile("[1-9][0-9]{0,8}");
+        private static final java.util.regex.Pattern FORM_NAME=java.util.regex.Pattern.compile("[A-Z][A-Z0-9_]{0,127}");
+        void readForms(JSONObject names){
+            alternate.clear();
+            if(names==null||names.length()>MAX_STOCK)return;
+            java.util.Iterator<String> keys=names.keys();
+            while(keys.hasNext()){
+                String key=keys.next();
+                Object name=names.opt(key);
+                if(FORM_KEY.matcher(key).matches()&&name instanceof String&&FORM_NAME.matcher((String)name).matches())
+                    alternate.put(Integer.parseInt(key),(String)name);
+            }
+        }
         private int parts,next;
         int total,shiny,perfect,entered,unknownContest,shundo;
         long captured;
@@ -150,7 +218,8 @@ final class Hunt {
                 // The storage read reports a form name, "" for the default form. A row without the
                 // field is unknown, never silently counted as the default form.
                 Object rawForm=row.opt("form");
-                if(!(rawForm instanceof String))owned.formUnknown++;
+                if(rawForm==JSONObject.NULL)owned.formDefault++;
+                else if(!(rawForm instanceof String))owned.formUnknown++;
                 else{
                     String form=((String)rawForm).toUpperCase(Locale.ROOT);
                     if(form.isEmpty()||form.equals("0")||form.equals("NONE")||form.equals("NORMAL")||form.equals("UNSET")||

@@ -10,6 +10,7 @@ final class HuntGoal {
     private String medalName="";
     private java.util.BitSet species;
     java.util.function.Supplier<java.util.BitSet> showcase;
+    Hunt.Objectives objectives;
     private int size;
     static final int XXS=1,XXL=5;
     void medal(String name,java.util.BitSet targets,int feedSize){
@@ -95,6 +96,8 @@ final class HuntGoal {
     int priority(int dex){return dust==0?0:CatchDust.bonus(dex);}
     String status(long now){
         String line=medalRun()?" · "+medalName:dust==0?"":" · "+gained+"/"+dust+" dust";
+        if(objectives!=null)line+=" · "+objectives.earned+" credited · "+objectives.open+" remaining"
+            +(objectives.unknown==0?"":" · "+objectives.unknown+" unverified");
         if(threshold>=0)line+=" · "+progress()+"/"+threshold+" Collector";
         if(minutes>0)line+=" · "+Math.max(0,(minutes*60000L-(now-started)+59999)/60000)+" min left";
         return line;

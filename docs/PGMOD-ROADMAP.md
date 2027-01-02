@@ -69,6 +69,13 @@ When the catcher reports no ordinary balls left, Smart Hunt requests inventory e
 
 Visit-only GPX tours save progress on arrival. Resume the remaining stops from the tour screen. Older totals without recorded locations require restarting the tour. Opening the app never starts travel.
 
+### Collection hunts and storage
+
+- **Automation → Collection hunts** checks fresh storage for missing shinies, Shundos or one new alternate form per species per run. A transferred Pokémon can become a target again. Starting a run enables worldwide PoGoCoordinates lookups and automatic teleportation. It can spend balls and berries. Unavailable targets can keep the hunt running until you stop it.
+- **Hunt saved goals together** combines supported species, shiny, Shundo and alternate form goals. A single confirmed catch can satisfy several goals once each. XXL and costume goals stay separate.
+- **Collection intelligence → Storage** compares fresh family Candy balances with verified single-branch costs, including applicable trade discounts. Enough Candy alone does not guarantee evolution eligibility. Nothing is spent.
+- **Collection intelligence → Showcases** compares complete storage reads for entries and exits. An exit does not prove a reward was collected.
+
 ### Other automatic behaviors
 
 - **Game Routes → Daily distinct Routes** automatically skips routes rewarded in this mode today for the current profile. Restarts count toward the same daily route limit. No confirmation is needed. The game still requires tapping Cells. A Route reward cannot establish Cell pickup.

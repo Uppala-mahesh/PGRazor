@@ -38,14 +38,47 @@ public final class PokemonDump {
         final String name, fast, charged1, charged2, nickname;
         final Object[] details;
         final List<String> missing;
+        final Evolution evolution;
 
         Entry(int dex, String name, boolean shadow, int cp, int levelHalf, int atk, int def, int hp,
               String fast, String charged1, String charged2, String nickname, Object[] details, List<String> missing) {
+            this(dex, name, shadow, cp, levelHalf, atk, def, hp, fast, charged1, charged2, nickname, details, missing, null);
+        }
+
+        private Entry(int dex, String name, boolean shadow, int cp, int levelHalf, int atk, int def, int hp,
+                      String fast, String charged1, String charged2, String nickname, Object[] details, List<String> missing,
+                      Evolution evolution) {
+            this.evolution = evolution;
             if (details.length != DETAIL_FIELDS.size()) throw new IllegalArgumentException("details must follow DETAIL_FIELDS");
             this.dex = dex; this.name = name; this.shadow = shadow; this.cp = cp; this.levelHalf = levelHalf;
             this.atk = atk; this.def = def; this.hp = hp;
             this.fast = fast; this.charged1 = charged1; this.charged2 = charged2; this.nickname = nickname;
             this.details = details.clone(); this.missing = missing;
+        }
+    }
+
+    /** Live-only eligibility evidence, kept out of the public export format. */
+    static final class Evolution {
+        final int target, cost, balance;
+        private Evolution(int target, int cost, int balance) {
+            this.target = target; this.cost = cost; this.balance = balance;
+        }
+        private static int exact(Object value) {
+            if (!(value instanceof Integer || value instanceof Long)) return -1;
+            long n = ((Number) value).longValue();
+            return n < 0 || n > Integer.MAX_VALUE ? -1 : (int) n;
+        }
+        static Evolution read(JSONObject row) {
+            if (!Boolean.FALSE.equals(row.opt("shadow")) || !Boolean.FALSE.equals(row.opt("purified"))) return null;
+            int source = exact(row.opt("dex")), target = exact(row.opt("evolutionDex"));
+            int cost = exact(row.opt("evolutionCandy")), balance = exact(row.opt("candyCount"));
+            if (source <= 0 || target <= 0 || source == target || cost < 0 || balance < 0) return null;
+            return new Evolution(target, cost, balance);
+        }
+        boolean enough() { return balance >= cost; }
+        String line(String name) {
+            return "→ " + name + " · " + balance + "/" + cost + " Candy · "
+                + (cost == 0 ? "Trade discount" : enough() ? "Enough Candy" : "Need " + (cost - balance) + " more");
         }
     }
 
@@ -71,7 +104,7 @@ public final class PokemonDump {
             out.add(new Entry(dex, name, r.optBoolean("shadow"), r.optInt("cp"), r.optInt("levelHalf", -1),
                 r.optInt("atk"), r.optInt("def"), r.optInt("hp"), r.optString("fast"),
                 charged == null ? "" : charged.optString(0), charged == null ? "" : charged.optString(1),
-                r.optString("nickname"), details, missing));
+                r.optString("nickname"), details, missing, Evolution.read(r)));
         }
         return out;
     }

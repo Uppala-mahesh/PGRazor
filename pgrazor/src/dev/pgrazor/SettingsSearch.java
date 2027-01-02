@@ -246,6 +246,7 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Nearby", "Browse local Pokémon, gyms, raids and stops without starting a hunt.");
         put(DESCRIPTIONS, "Kecleon", "Visit reported PokéStops and catch Kecleon after you tap it off the stop.");
         put(DESCRIPTIONS, "Smart Hunt", "Catch matches locally or walk or teleport to feed sightings. Track collection goals.");
+        put(DESCRIPTIONS, "Collection hunts", "Hunt missing shinies, Shundos and alternate forms together without duplicating goals.");
         put(DESCRIPTIONS, "Showcases", "Hunt missing XXL or XXS candidates for entered species using the feed.");
         put(DESCRIPTIONS, "Party Play", "Share a nine-digit party code and host location or find players on Wi-Fi.");
         put(DESCRIPTIONS, "Medals", "Choose a medal tier and walk, hatch eggs, spin PokéStops or hunt matching Pokémon.");

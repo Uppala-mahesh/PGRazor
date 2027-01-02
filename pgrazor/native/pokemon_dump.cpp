@@ -397,6 +397,56 @@ struct CandySnapshot {
  }
 };
 
+// Read the same single-branch candy rules as batch_evolution.cpp. Cache only inside
+// this snapshot. Eligibility, trade discounts and the candy family belong to the individual.
+struct EvolutionSnapshot {
+ struct Price {Root settings;int target=0,cost=0;bool free_trade=false;};
+ std::map<void*,Price> prices;
+ void *settings_method=nullptr,*no_evolve=nullptr,*traded=nullptr;
+ explicit EvolutionSnapshot(void *proto){
+  try{
+   no_evolve=method(proto,"IsNoEvolvePokemon",1);
+   traded=method(proto,"get_HasBeenTraded",0);
+   settings_method=method(proto,"GetPokemonSettings",2);
+  }catch(const Failure&){}
+ }
+ template<class T> static T scalar(void *v,const char *name){
+  require(v&&klass(v)==cls("System",name),name);
+  return unbox<T>(v);
+ }
+ template<class T> static T read(void *branch,const char *name,const char *type){
+  void *f=optional_field(klass(branch),name,type);require(f,name);
+  return value_of<T>(branch,f);
+ }
+ static void price(Price &p){
+  Root branches(call(p.settings.get(),"get_EvolutionBranch"));
+  if(!branches||scalar<int>(call(branches.get(),"get_Count"),"Int32")!=1)return;
+  int zero=0;void *args[]={&zero};
+  Root holder(call(branches.get(),"get_Item",1,args));
+  void *b=holder.get();
+  if(!b||klass(b)!=cls("Holoholo.Rpc","EvolutionBranchProto"))return;
+  if(read<int>(b,"TemporaryEvolution",nullptr)||read<bool>(b,"ShouldHideButton","System.Boolean"))return;
+  p.cost=read<int>(b,"CandyCost","System.Int32");
+  if(!p.cost)p.cost=scalar<int>(call(p.settings.get(),"get_CandyToEvolve"),"Int32");
+  if(p.cost<=0)return;
+  p.free_trade=read<bool>(b,"NoCandyCostViaTrade","System.Boolean");
+  p.target=read<int>(b,"Evolution",nullptr);
+ }
+ std::string json(void *pokemon,void *gm,const PgrPokemonDumpDetails &row){
+  if(!settings_method||!row.candy_count||row.purified.value_or(true))return {};
+  try{
+   bool flag=false;void *args[]={gm,&flag};
+   void *settings=invoke(settings_method,pokemon,args);if(!settings)return {};
+   auto [it,added]=prices.try_emplace(settings);
+   Price &p=it->second;
+   if(added){p.settings=Root(settings);price(p);}
+   if(p.target<=0||p.settings.get()!=settings||scalar<bool>(invoke(no_evolve,pokemon,args),"Boolean"))return {};
+   int cost=p.free_trade&&scalar<bool>(invoke(traded,pokemon),"Boolean")?0:p.cost;
+   return ",\"evolutionDex\":"+std::to_string(p.target)+",\"evolutionCandy\":"+std::to_string(cost);
+  }catch(const Failure&){return {};}
+ }
+};
+
 std::vector<std::string> dump(uint64_t token){
  Root gm=resolve("","IGameMasterData");require(bool(gm),"game master unavailable");
  load_levels(gm.get());
@@ -405,6 +455,7 @@ std::vector<std::string> dump(uint64_t token){
  void *proto=cls("Holoholo.Rpc","PokemonProto");
  resolve_proto_details(proto);
  CandySnapshot candy(proto);
+ EvolutionSnapshot evolution(proto);
  for(void *p:owned(hold)){
   if(get<bool>(p,"isEgg_"))continue;
   void *display=get<void*>(p,"pokemonDisplay_");
@@ -424,9 +475,23 @@ std::vector<std::string> dump(uint64_t token){
    +",\"fast\":"+pgr_pokemon_dump_json_string(move_name(get<int>(p,"move1_"),named))
    +",\"charged\":["+pgr_pokemon_dump_json_string(move_name(get<int>(p,"move2_"),named))+","+pgr_pokemon_dump_json_string(move_name(get<int>(p,"move3_"),named))+"]"
    +",\"nickname\":"+pgr_pokemon_dump_json_string(string(get<void*>(p,"nickname_")))
-   +pgr_pokemon_dump_details_json(row)+"}");
+   +pgr_pokemon_dump_details_json(row)
+   +(shadow_val>0&&!shadow?evolution.json(p,gm.get(),row):std::string())+"}");
  }
- return pgr_build_pokemon_dump_chunks(token,named,rows,kChunkBytes,tags_part());
+ std::string extra=tags_part();
+ if(details.form.f){
+  std::string forms=",\"alternateForms\":{";
+  bool first=true;
+  for(const auto &[id,name]:details.form.names){
+   if(id<=0||name.empty())continue;
+   if(!first)forms+=',';
+   first=false;
+   forms+='"'+std::to_string(id)+"\":"+pgr_pokemon_dump_json_string(name);
+  }
+  forms+='}';
+  if(extra.size()+forms.size()+128<=kChunkBytes)extra+=forms;
+ }
+ return pgr_build_pokemon_dump_chunks(token,named,rows,kChunkBytes,extra);
 }
 
 uint64_t parse_token(const char *s,uint32_t len){

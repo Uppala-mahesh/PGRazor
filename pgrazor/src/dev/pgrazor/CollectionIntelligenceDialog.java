@@ -53,7 +53,7 @@ final class CollectionIntelligenceDialog {
     private boolean lastStale;
     private boolean rendered;
     private CollectionData renderedData;
-    private boolean renderedStale;
+    private boolean renderedStale, renderedCandy;
     private long renderedStats = Long.MIN_VALUE;
     private MedalCatalog catalog;
     private String catalogProblem = "";
@@ -149,8 +149,8 @@ final class CollectionIntelligenceDialog {
         for (int i = 0; i < tabs.length; i++) Theme.selected(tabs[i], i == tab);
     }
 
-    private void refreshShowcases(CollectionData snapshot) {
-        if (tab != TAB_SHOWCASES || profile == null || profile.isEmpty() || !children.isEmpty()
+    private void refreshStorageTabs(CollectionData snapshot) {
+        if ((tab != TAB_SHOWCASES && tab != TAB_STORAGE) || profile == null || profile.isEmpty() || !children.isEmpty()
                 || !root.hasWindowFocus() || !Control.nearbyLive() || Control.catchScreenVisible()
                 || SmartHunt.running() || MultiAccount.running()) return;
         long elapsed = SystemClock.elapsedRealtime();
@@ -168,7 +168,7 @@ final class CollectionIntelligenceDialog {
         if (dialog == null || !dialog.isShowing()) return;
         if (activity.isFinishing() || activity.isDestroyed() || !sameProfile()) { dialog.dismiss(); return; }
         CollectionData now = PokemonDumpSettings.collection();
-        refreshShowcases(now);
+        refreshStorageTabs(now);
         boolean stale = PokemonDumpSettings.snapshotStale();
         long stats = SessionStats.version();
         data = now;
@@ -177,7 +177,10 @@ final class CollectionIntelligenceDialog {
         // Session stats update about once a minute; only the medal progress tab displays them.
         // Re-rendering other tabs would close or clear an open search field unnecessarily.
         boolean statsChanged = renderedStats != stats && tab == TAB_MEDALS;
-        if (!rendered || renderedData != now || renderedStale != stale && tab != TAB_SHOWCASES || statsChanged) renderTab();
+        boolean candy = tab == TAB_STORAGE && now != null && currentCandy();
+        boolean candyChanged = renderedCandy != candy;
+        renderedCandy = candy;
+        if (!rendered || renderedData != now || renderedStale != stale && tab != TAB_SHOWCASES || statsChanged || candyChanged) renderTab();
         handler.postDelayed(this::refresh, 1000);
     }
 
@@ -337,10 +340,23 @@ final class CollectionIntelligenceDialog {
         return field;
     }
 
+    private boolean currentCandy() {
+        long age = System.currentTimeMillis() - data.capturedAt;
+        return !lastStale && !data.stale && age >= 0 && age < SHOWCASE_FRESH_MS;
+    }
+
+    private String entryDescription(int index) {
+        String text = data.describeEntry(index);
+        PokemonDump.Evolution offer = data.entries.get(index).evolution;
+        if (offer == null) return text;
+        if (!currentCandy()) return text + "\nRead storage again to check evolution Candy.";
+        return text + "\nEvolution " + offer.line(data.name(offer.target)) + "\nCheck other requirements in game.";
+    }
+
     private void openEntry(int index) {
         if (data == null || index < 0 || index >= data.total()) return;
         PokemonDump.Entry e = data.entries.get(index);
-        showMessage(data.name(e.dex) + " #" + e.dex + " · entry #" + (index + 1), data.describeEntry(index));
+        showMessage(data.name(e.dex) + " #" + e.dex + " · entry #" + (index + 1), entryDescription(index));
     }
 
     private void showMessage(String title, String message) {
@@ -485,7 +501,7 @@ final class CollectionIntelligenceDialog {
         int limit = Math.min(entries.size(), 60);
         for (int i = 0; i < limit; i++) {
             if (i > 0) b.append("\n\n");
-            b.append(data.describeEntry(entries.get(i)));
+            b.append(entryDescription(entries.get(i)));
         }
         if (entries.size() > limit) b.append("\n\nShowing first ").append(limit).append(" of ").append(entries.size()).append(" entries.");
         showMessage(data.name(dex) + " #" + dex, b.toString());
@@ -493,7 +509,64 @@ final class CollectionIntelligenceDialog {
 
     // ------------------------------------------------------------------ saved goals
 
+    private void huntAll(String title, int kind) {
+        Hunt.Objectives list = new Hunt.Objectives();
+        for (int dex = 1; dex <= PogoFeedFilters.MAX_SPECIES_ID; dex++) list.add(dex, kind);
+        reviewObjectives(title, list);
+    }
+
+    private Hunt.Objectives mergeGoals(List<CollectionGoals.Goal> goals) {
+        Hunt.Objectives list = new Hunt.Objectives();
+        for (CollectionGoals.Goal g : goals) {
+            int kind;
+            switch (g.type) {
+                case KANTO_SHINY: kind = Hunt.Objectives.SPARKLE; break;
+                case MISSING_SHUNDOS: kind = Hunt.Objectives.SHUNDO; break;
+                case REGIONAL_FORMS: kind = Hunt.Objectives.ALTERNATE; break;
+                case SELECTED_SPECIES: kind = Hunt.Objectives.SPECIES; break;
+                default: continue;
+            }
+            for (int dex : g.targets) if (dex <= PogoFeedFilters.MAX_SPECIES_ID) list.add(dex, kind);
+        }
+        return list;
+    }
+
+    private void reviewObjectives(String title, Hunt.Objectives list) {
+        if (!sameProfile() || !dialog.isShowing() || list.targets.isEmpty()) return;
+        AlertDialog review = new AlertDialog.Builder(ui).setTitle(title)
+            .setMessage(list.targets.cardinality() + " species · " + list.total + " goals · " + list.overlap + " duplicate targets merged. "
+                + "Hunt missing matches in current storage. A single catch can satisfy several goals. "
+                + (list.needsForms() ? "Only named alternate forms verified on the map count. " : "")
+                + "Looks up worldwide PoGoCoordinates reports and teleports automatically. Uses balls and possibly berries. "
+                + "Unreleased or unavailable targets can keep the hunt running. Stop in Automation → Collection hunts.")
+            .setNegativeButton("Cancel", null).setPositiveButton("Start hunt", null).create();
+        trackChild(review);
+        review.show();
+        MapTheme.styleButtons(review);
+        review.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            if (!canStartFeed()) return;
+            HuntGoal plan = new HuntGoal(SystemClock.elapsedRealtime(), 0, 0, 0, 0, 0);
+            plan.medal(title, list.targets, 0);
+            plan.objectives = list;
+            if (SmartHunt.startObjectives(plan)) dialog.dismiss();
+            else toast("Could not start collection hunt");
+        });
+    }
+
+    static void showGoals(Activity activity) {
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
+        if (SmartHunt.huntingObjectives()) { HuntDialog.show(activity); return; }
+        CollectionIntelligenceDialog panel = new CollectionIntelligenceDialog(activity);
+        panel.tab = TAB_GOALS;
+        panel.open();
+    }
+
     private void renderGoals() {
+        addTitle("Collection hunts");
+        addCaption("Search the feed across species 1–" + PogoFeedFilters.MAX_SPECIES_ID + ". Each run checks storage before travel and after catches.");
+        addButton("Missing shinies", () -> huntAll("Missing shinies", Hunt.Objectives.SPARKLE));
+        addButton("Missing Shundos", () -> huntAll("Missing Shundos", Hunt.Objectives.SHUNDO));
+        addButton("One new alternate form per species", () -> huntAll("New forms", Hunt.Objectives.NEW_FORM));
         addTitle("Saved goals");
         addBody("Goals are saved for this account profile and recalculated after each verified storage read. "
             + "Targets stay fixed when a goal is saved; progress reflects the latest snapshot.");
@@ -502,6 +575,11 @@ final class CollectionIntelligenceDialog {
         if (goals.isEmpty()) addCaption("No saved goals yet.");
         else {
             long now = System.currentTimeMillis();
+            Hunt.Objectives combined = mergeGoals(goals);
+            if (!combined.targets.isEmpty()) {
+                addButton("Hunt saved goals together", () -> reviewObjectives("Saved collection goals", combined));
+                addCaption("Includes species, shiny, Shundo and alternate form goals within feed coverage. XXL and costume goals stay separate.");
+            }
             int limit = Math.min(goals.size(), 60);
             for (int i = 0; i < limit; i++) {
                 final CollectionGoals.Goal goal = goals.get(i);
@@ -521,7 +599,15 @@ final class CollectionIntelligenceDialog {
                     actions.add(direct);
                     open.setText("Customize");
                 }
-                actions.add(open);
+                if (goal.type == CollectionGoals.Type.REGIONAL_FORMS) {
+                    Button direct = button("Auto hunt");
+                    direct.setOnClickListener(v -> {
+                        Hunt.Objectives forms = mergeGoals(java.util.Collections.singletonList(goal));
+                        if (forms.targets.isEmpty()) toast("No targets within feed coverage.");
+                        else reviewObjectives(goal.type.label, forms);
+                    });
+                    actions.add(direct);
+                } else actions.add(open);
                 actions.add(delete);
                 addCard(goal.type.label + " · " + goal.targets.size() + " target species", body, actions);
             }
@@ -908,9 +994,13 @@ final class CollectionIntelligenceDialog {
 
     // ------------------------------------------------------------------ Showcase Intelligence
 
+    private static final ShowcaseChanges showcaseChanges = new ShowcaseChanges();
+
     private void renderShowcases() {
         addCaption("Storage refreshes automatically while this tab is open on the map. Reads wait for hunts, account rotation and exports.");
         if (data == null) return;
+        String changes = showcaseChanges.observe(data);
+        if (!changes.isEmpty()) addCaption(changes);
         addCaption("Hunt missing sizes for all entered species, or search for one by name or Pokédex number. Entered, deployed and unconfirmed candidates are hidden from the shortlists.");
         final EditText search = searchField("Filter species, #dex or #entry", showcaseQuery);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(48));
@@ -1121,8 +1211,22 @@ final class CollectionIntelligenceDialog {
         addTraitSection("Costume", data.costumeIndices(), "No costume entries reported.");
         addTraitSection("Background", data.backgroundIndices(), "No background entries reported.");
 
-        addTitle("Evolution candidates");
-        addBody("Unavailable from verified data. The snapshot provides family Candy and Candy XL balances, but this build does not expose the game's evolution graph or Candy costs, so no species is labeled evolvable and no evolution is offered.");
+        addTitle("Evolution Candy readiness");
+        if (!currentCandy()) addCaption("Waiting for a fresh storage read.");
+        else {
+            List<Integer> ready = new ArrayList<>(), shortfall = new ArrayList<>();
+            for (int i = 0; i < data.total(); i++) {
+                PokemonDump.Evolution offer = data.entries.get(i).evolution;
+                if (offer != null) (offer.enough() ? ready : shortfall).add(i);
+            }
+            if (ready.isEmpty() && shortfall.isEmpty()) addCaption("No verified single-branch Candy costs in this snapshot.");
+            else {
+                addBody("Each entry compares its own cost with the same shared family balance. Check items, tasks and other conditions in game. Shadow, purified and multiple-choice evolutions are excluded.");
+                evolutionRows("Enough Candy", ready);
+                evolutionRows("More Candy needed", shortfall);
+            }
+        }
+        addTitle("Family Candy balances");
         List<String> candy = data.candyFamilyLines(data.species());
         if (candy.isEmpty()) addCaption("No family Candy balances were supplied for this snapshot.");
         else {
@@ -1130,6 +1234,17 @@ final class CollectionIntelligenceDialog {
             for (int i = 0; i < candyLimit; i++) addListingLine(page, candy.get(i), null);
             if (candy.size() > candyLimit) addCaption("Showing first " + candyLimit + " of " + candy.size() + " species with family Candy balances.");
             addNote("Family Candy is shared across an evolution family; balances are not summed across entries and are shown only when the game supplied them. Collection gaps are tracked in Goals; storage absence alone does not prove a Pokédex gap.");
+        }
+    }
+
+    private void evolutionRows(String title, List<Integer> rows) {
+        addCaption(title + " · " + rows.size() + " entries");
+        java.util.HashSet<Integer> shown = new java.util.HashSet<>();
+        for (int index : rows) {
+            PokemonDump.Entry e = data.entries.get(index);
+            if (!shown.add(e.dex)) continue;
+            if (shown.size() > 30) { addCaption("More species available in Species."); break; }
+            addListingLine(page, e.name + " · CP " + e.cp + " " + e.evolution.line(data.name(e.evolution.target)), () -> openEntry(index));
         }
     }
 
