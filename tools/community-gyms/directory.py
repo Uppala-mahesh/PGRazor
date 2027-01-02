@@ -8,6 +8,7 @@ import unicodedata
 from contextlib import closing
 
 DAY = 86_400_000
+PARTY_MS = 300_000
 TEAMS = ("Mystic", "Instinct", "Valor")
 
 
@@ -29,6 +30,9 @@ class Directory:
         self.path, self.clock = path, clock
         with closing(sqlite3.connect(path)) as db:
             db.executescript("""
+                CREATE TABLE IF NOT EXISTS parties (
+                    owner TEXT PRIMARY KEY, code TEXT, lat REAL, lon REAL, until INTEGER);
+                CREATE INDEX IF NOT EXISTS party_expiry ON parties(until);
                 CREATE TABLE IF NOT EXISTS gyms (
                     owner TEXT, token TEXT, until INTEGER, latitude REAL, payload TEXT,
                     PRIMARY KEY(owner, token), UNIQUE(token));
@@ -83,6 +87,25 @@ class Directory:
         found.sort(key=lambda pair: pair[0])
         return {"gyms": [row for _, row in found[:50]]}
 
+    def parties(self, db, owner, action, body, now):
+        if action == "publish":
+            code = body["code"]
+            if not isinstance(code, str) or not re.fullmatch("[0-9]{9}", code) or code == "000000000":
+                raise ValueError()
+            lat = number(body, "lat", -90, 90, False)
+            lon = number(body, "lon", -180, 180, False)
+            if lat == lon == 0:
+                raise ValueError()
+            db.execute("INSERT OR REPLACE INTO parties VALUES (?,?,?,?,?)",
+                       (owner, code, lat, lon, now+PARTY_MS))
+        elif action == "remove":
+            db.execute("DELETE FROM parties WHERE owner=?", (owner,))
+        rows = db.execute("SELECT owner,code,lat,lon,until FROM parties "
+                          "ORDER BY (owner=?) DESC, until DESC LIMIT 100", (owner,))
+        return {"ok": True, "parties": [
+            dict(code=code, lat=lat, lon=lon, remaining=until-now, mine=user == owner)
+            for user, code, lat, lon, until in rows]}
+
     def __call__(self, env, start):
         def reply(status, result=None):
             start(status, [("Content-Type", "application/json"), ("Cache-Control", "no-store")])
@@ -92,8 +115,10 @@ class Directory:
             return reply("401 Unauthorized")
         if env["REQUEST_METHOD"] != "POST":
             return reply("405 Method Not Allowed")
-        action = env["PATH_INFO"].removeprefix("/v1/community-gyms/")
-        if action not in ("publish", "remove", "nearby"):
+        party = env["PATH_INFO"].startswith("/v1/parties/")
+        prefix = "/v1/parties/" if party else "/v1/community-gyms/"
+        action = env["PATH_INFO"].removeprefix(prefix)
+        if not env["PATH_INFO"].startswith(prefix) or action not in ("publish", "remove", "list" if party else "nearby"):
             return reply("404 Not Found")
         try:
             length = int(env.get("CONTENT_LENGTH") or 0)
@@ -103,7 +128,10 @@ class Directory:
             with closing(sqlite3.connect(self.path)) as db, db:
                 now = self.clock()
                 db.execute("DELETE FROM gyms WHERE until<=?", (now,))
-                result = self.handle(db, owner, action, body, now)
+                db.execute("DELETE FROM parties WHERE until<=?", (now,))
+                if not isinstance(body, dict):
+                    raise ValueError()
+                result = (self.parties if party else self.handle)(db, owner, action, body, now)
             return reply("200 OK", result)
         except (ValueError, KeyError, TypeError, RecursionError):
             return reply("400 Bad Request")

@@ -1103,7 +1103,7 @@ final class SettingsPanel {
         launch(tasks, "Remote Gym Feeding", () -> AutomationPanel.showRemoteFeed(activity));
         launch(tasks, "My gym defenders", () -> DefenderPanel.show(activity));
         launch(tasks, "Send & Open Gifts", () -> GiftBatchDialog.show(activity));
-        launch(tasks, "Party Play · Wi-Fi finder", () -> {hide();PartyFinder.show(activity);});
+        launch(tasks, "Party Play", () -> {hide();PartyDirectory.show(activity);});
         launch(tasks, "Friends", () -> FriendsDialog.show(activity));
         launch(tasks, "Trade", () -> TradeDialog.show(activity));
         launch(tasks, "Mass Evolve", () -> BatchEvolutionSettings.show(activity));

@@ -15,12 +15,34 @@ class TestDirectory(unittest.TestCase):
                         at=self.now-500*60000, reported=self.now)
         self.query = dict(lat=0, lon=-179.999, team="Mystic", km=1, minutes=500, species=25)
 
-    def send(self, owner, action, body, code=200):
+    def send(self, owner, action, body, code=200, prefix="/v1/community-gyms/"):
         raw = json.dumps(body).encode()
-        env = {"REMOTE_USER": owner, "REQUEST_METHOD": "POST", "PATH_INFO": "/v1/community-gyms/"+action,
+        env = {"REMOTE_USER": owner, "REQUEST_METHOD": "POST", "PATH_INFO": prefix+action,
                "wsgi.input": io.BytesIO(raw), "CONTENT_LENGTH": str(len(raw)), "HTTP_X_USER": "alice"}
         response = self.app(env, lambda status, headers: self.assertEqual(int(status[:3]), code))
         return json.loads(response[0])
+
+    def party(self, owner, action, body=None, code=200):
+        return self.send(owner, action, body or {}, code, "/v1/parties/").get("parties", [])
+
+    def test_party_share(self):
+        invite = dict(code="012345678", lat=-33.123, lon=145.001)
+        self.party("", "publish", invite, 401)
+        self.assertTrue(self.party("alice", "publish", invite)[0]["mine"])
+        self.assertEqual(self.party("bob", "list"), [dict(invite, remaining=300000, mine=False)])
+        self.assertEqual(len(self.party("bob", "remove")), 1)
+        self.assertEqual(len(self.party("alice", "publish", dict(invite, code="987654321"))), 1)
+        self.assertEqual(self.party("bob", "list")[0]["code"], "987654321")
+        self.assertFalse(self.party("alice", "remove"))
+        self.party("alice", "publish", invite)
+        self.now += 300000
+        self.assertFalse(self.party("bob", "list"))
+
+    def test_party_validation(self):
+        for changes in (dict(code="123"), dict(code="000000000"), dict(code=123456789),
+                        dict(lat=True), dict(lon=185), dict(lat=0, lon=0)):
+            self.party("alice", "publish", dict(dict(code="123456789", lat=1, lon=2), **changes), 400)
+        self.assertFalse(self.party("bob", "list"))
 
     def nearby(self, owner="bob", **args):
         return self.send(owner, "nearby", dict(self.query, **args))["gyms"]

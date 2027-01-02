@@ -247,7 +247,7 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Kecleon", "Visit reported PokéStops and catch Kecleon after you tap it off the stop.");
         put(DESCRIPTIONS, "Smart Hunt", "Catch matches locally or walk or teleport to feed sightings. Track collection goals.");
         put(DESCRIPTIONS, "Showcases", "Hunt missing XXL or XXS candidates for entered species using the feed.");
-        put(DESCRIPTIONS, "Party Play · Wi-Fi finder", "Discover players on the same Wi-Fi and suggest a host for up to four players.");
+        put(DESCRIPTIONS, "Party Play", "Share a nine-digit party code and host location or find players on Wi-Fi.");
         put(DESCRIPTIONS, "Medals", "Choose a medal tier and walk, hatch eggs, spin PokéStops or hunt matching Pokémon.");
         put(DESCRIPTIONS, "Shiny Sniper", "Walk or teleport to spawns and catch the shiny ones.");
         put(DESCRIPTIONS, "Shiny Scanner (Experimental)", "Check nearby wild Pokémon for shinies without catching.");

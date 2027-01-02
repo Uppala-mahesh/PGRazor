@@ -5,6 +5,17 @@ import java.util.*;
 
 public final class PartyPeersTest {
     public static void main(String[] args)throws Exception{
+        PartyInvite invite=new PartyInvite("012 345 678",-33.456789,145.001);
+        PartyInvite restored=PartyInvite.parse(invite.message().replace("\n","\r\n"));
+        if(restored==null||!restored.code.equals("012345678")||restored.lat!=invite.lat||restored.lon!=invite.lon)
+            throw new AssertionError("share round trip");
+        if(PartyInvite.parse(invite.message()+" extra")!=null||PartyInvite.parse("123456789")!=null
+                ||PartyInvite.parse(invite.message().replace("145.001000","999.001000"))!=null)
+            throw new AssertionError("invalid clipboard");
+        for(String bad:new String[]{"000000000","1234","1234567890","12A456789"}){
+            try{new PartyInvite(bad,10,11);throw new AssertionError("invalid code");}
+            catch(IllegalArgumentException expected){}
+        }
         for(int n=2;n<=13;n++){
             PartyPeers[] p=new PartyPeers[n];
             for(int i=0;i<n;i++)p[i]=new PartyPeers();
