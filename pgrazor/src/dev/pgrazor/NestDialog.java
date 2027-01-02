@@ -59,9 +59,11 @@ final class NestDialog extends BaseAdapter {
     private int generation;
     private NestStore store;
     private static final GpxPublisher<Edition> NESTS = new GpxPublisher<>("nests",Edition::update,Edition::validUntil);
+    private static final GpxPublisher<Edition> COMMUNITY = new GpxPublisher<>("pogonest",Edition::update,PoGoNest::download,Edition::validUntil);
     private final GpxPublisher<Edition> library;
     private GpxPublisher.State<Edition> directory;
-    private Runnable detach;
+    private GpxPublisher.State<Edition> community;
+    private Runnable detach, detachCommunity;
     private boolean bonus, picking, busy;
     private int scope;
 
@@ -120,6 +122,7 @@ final class NestDialog extends BaseAdapter {
             | android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         DialogLifecycle.bind(activity, dialog, () -> {
             if (detach != null) detach.run();
+            if (detachCommunity != null) detachCommunity.run();
             main.removeCallbacksAndMessages(null);
             for (AlertDialog child : new ArrayList<>(children)) child.dismiss();
             children.clear();
@@ -132,6 +135,10 @@ final class NestDialog extends BaseAdapter {
                 directory = state;
                 if (changed) rebuild(); else refresh();
             });
+            if (library == NESTS) detachCommunity = COMMUNITY.watch(app,state -> {
+                community = state;
+                rebuild();
+            });
             main.postDelayed(this::tick, 15000);
         });
     }
@@ -139,6 +146,7 @@ final class NestDialog extends BaseAdapter {
     private void tick() {
         if (!dialog.isShowing()) return;
         library.check(app);
+        if (detachCommunity != null) COMMUNITY.check(app);
         rebuild();
         main.postDelayed(this::tick, 15000);
     }
@@ -153,7 +161,9 @@ final class NestDialog extends BaseAdapter {
     }
 
     private List<Report> reports() {
-        return directory.edition == null ? Collections.emptyList() : directory.edition.reports;
+        List<Report> admin = directory.edition == null ? Collections.emptyList() : directory.edition.reports;
+        if (community == null || community.edition == null) return admin;
+        return NestCatalog.visible(admin,community.edition.reports,System.currentTimeMillis());
     }
 
     private void rebuild() {
@@ -202,7 +212,8 @@ final class NestDialog extends BaseAdapter {
             status.setTextColor(store.notice.isEmpty() ? MapTheme.muted() : SettingsUi.warn());
             status.setText(!store.notice.isEmpty() ? store.notice : rows.size() + " shown  ·  " + bundled + " published  ·  "
                 + personal + " imported" + (feeds.focused() ? "  ·  Targets on" : "") + "\n"
-                + NestCatalog.freshnessLabel(directory.edition == null ? 0 : directory.edition.published, directory.status));
+                + NestCatalog.freshnessLabel(directory.edition == null ? 0 : directory.edition.published, directory.status)
+                + (community == null ? "" : "\nPoGO Nest · recent reports · " + community.status));
         }
         if (rows.isEmpty()) {
             String reason;

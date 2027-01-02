@@ -57,7 +57,7 @@ final class GpxPublisher<T> {
         this(name,decoder,() -> download(name),validUntil);
     }
 
-    private GpxPublisher(String name, Decoder<T> decoder, Source source, java.util.function.ToLongFunction<T> validUntil) {
+    GpxPublisher(String name, Decoder<T> decoder, Source source, java.util.function.ToLongFunction<T> validUntil) {
         this.name = name; this.decoder = decoder; this.source = source; this.validUntil = validUntil;
     }
 
