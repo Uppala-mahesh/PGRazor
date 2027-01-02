@@ -7,6 +7,7 @@
 - **Smart Hunt** can automatically walk or teleport to matches from Nearby feeds. Mixed mode walks up to 300 m and teleports farther. Travel stays within 2 km of the starting point and checks cooldown and expiry before moving. Each departure has a short countdown.
 - **Collection goals** can stop a hunt after one matching catch per target species. Read storage before using collection rules. Applying changes starts a new species count.
 - **My gym defenders** shows reported placement times and estimated coins on return. Cross-user requests depend on Live service support.
+- **My gym defenders** leases the game map before refreshing and re-leases before retrying a busy refresh, so gym names and coordinates use a fresh map snapshot while the game is live. Without a map snapshot the read still starts after a short bounded wait and keeps saved defender details.
 - **Invert shown** flips the visible species selection. Use it to exclude a short list.
 - **Auto-Raid** can stop after a confirmed 100% IV catch. Latest run shows catch outcomes.
 - **Berries** includes optional Silver Pinap with Pinap fallback for Scatterbug and supported guaranteed encounters.

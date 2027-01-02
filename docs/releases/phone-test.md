@@ -21,7 +21,7 @@ Fork features also include Smart Hunt, collection goals, Showcase filters, gym s
 4. Add three named stops. Move, reverse, clear and undo. Close the map, reopen it and verify the saved draft. Preview a recording separately and confirm the draft survives. Walk a named route and check its label. Verify a timed round trip rejects a stale start position.
 5. Record, save, export and reopen a short GPX. Switch profiles and check that drafts, recorded walks, storage reads and encounter history stay separate.
 6. Open Nearby independently of Smart Hunt. Check a matching and an excluded species, stop the hunt, then verify normal catch settings. Check item use on Scatterbug and raid catches before enabling unattended play.
-7. Check My Defenders against the game. A missing placement time should stay unknown. Coin values are estimates. Cross-user discovery requires the [Live operator integration](../../tools/community-gyms/README.md).
+7. Check My Defenders against the game. While the game is live, refresh should show gym names and coordinates from the map after a short wait. Interrupt a refresh with another automation, then confirm the retry waits for the map again instead of reusing an old snapshot. A missing placement time should stay unknown. Coin values are estimates. Cross-user discovery requires the [Live operator integration](../../tools/community-gyms/README.md).
 8. Preview settings restoration before applying a single section. Confirm that the other settings remain unchanged.
 
 ## Smart Hunt travel checks

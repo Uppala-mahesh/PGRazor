@@ -30,6 +30,7 @@ final class DefenderPanel {
     private Button refresh;
     private long nextRead;
     private final String profile=AccountProfiles.currentId();
+    private final DefenderRefresh mapWait=new DefenderRefresh();
     private DefenderStore store;
     private JSONObject shown;
     private String warning="";
@@ -59,21 +60,32 @@ final class DefenderPanel {
         dialog.setOnShowListener(d->{
             MapTheme.style(body);MapTheme.styleButtons(dialog);
             refresh=dialog.getButton(AlertDialog.BUTTON_NEUTRAL);
-            refresh.setOnClickListener(v->read());
+            refresh.setOnClickListener(v->{mapWait.cancel();read();});
             read();
         });
         dialog.show();
     }
     private void read(){
-        nextRead=android.os.SystemClock.elapsedRealtime()+CommunityGyms.SCAN_MS;
+        long now=android.os.SystemClock.elapsedRealtime();
         warning="";
         try{
             store=DefenderStore.open(ui);
             if(!OneShotAutomation.readingDefenders()){
                 if(SmartHunt.running()||MultiAccount.running())throw new IllegalStateException("Waiting for the active automation.");
+                if(!mapWait.ready(now)){
+                    nextRead=now+DefenderRefresh.CHECK_MS;
+                    warning="Waiting for the game map.";
+                    handler.removeCallbacks(tick);tick.run();return;
+                }
                 OneShotAutomation.readDefenders();
             }
-        }catch(IllegalStateException busy){nextRead=android.os.SystemClock.elapsedRealtime()+CommunityGyms.RETRY_MS;warning=store==null?busy.getMessage():"Showing saved defenders. "+busy.getMessage();}
+            mapWait.cancel();
+            nextRead=now+CommunityGyms.SCAN_MS;
+        }catch(IllegalStateException busy){
+            mapWait.cancel();
+            nextRead=now+CommunityGyms.RETRY_MS;
+            warning=store==null?busy.getMessage():"Showing saved defenders. "+busy.getMessage();
+        }
         handler.removeCallbacks(tick);tick.run();
     }
     private final Runnable tick=new Runnable(){public void run(){
