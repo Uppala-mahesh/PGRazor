@@ -5,7 +5,9 @@ import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
-import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.json.JSONArray;
@@ -46,34 +48,30 @@ final class PoGoNest {
                 throw new IOException("Invalid migration.");
             JSONArray items = board.getJSONArray("items");
             if (items.length() > NestCatalog.MAX_ROWS) throw new IOException("Too many reports.");
-            int count = 0;
-            long latest = migration;
-            StringBuilder points = new StringBuilder();
+            Map<String,NestCatalog.Report> reports = new LinkedHashMap<>();
+            long latest = migration*1000;
             for (int i=0; i<items.length(); i++) {
-                JSONObject row = items.getJSONObject(i);
-                if (row.getInt("old") != 0) continue;
-                long at = row.getLong("t");
-                Matcher image = IMAGE.matcher(row.getString("img"));
-                Matcher map = MAP.matcher(row.getString("map"));
+                JSONObject row = items.optJSONObject(i);
+                if (row == null || row.optInt("old",-1) != 0) continue;
+                long at = row.optLong("t",-1);
+                Matcher image = IMAGE.matcher(row.optString("img"));
+                Matcher map = MAP.matcher(row.optString("map"));
                 if (at < migration || at > now || !image.matches() || !map.matches()
-                        || !map.group(1).equals(row.getString("park"))) continue;
+                        || !map.group(1).equals(row.optString("park")) || !(row.opt("name") instanceof String)) continue;
                 int dex = Integer.parseInt(image.group(1));
                 if (dex < 1 || dex > 1025) continue;
-                String name = row.getString("name").trim();
-                if (name.isEmpty() || name.length()>120) continue;
-                points.append("<wpt lat=\"").append(map.group(2)).append("\" lon=\"").append(map.group(3))
-                    .append("\"><time>").append(Instant.ofEpochSecond(at)).append("</time><name>")
-                    .append(GpxCodec.escape(name)).append("</name><src>PoGO Nest · community report</src>")
-                    .append("<extensions><pg:nest dex=\"").append(dex).append("\" expires=\"")
-                    .append(Instant.ofEpochSecond(next)).append("\"/></extensions></wpt>\n");
-                count++;
-                latest = Math.max(latest,at);
+                NestCatalog.Report report;
+                try {
+                    report = NestCatalog.community(dex,map.group(2),map.group(3),row.optString("name").trim(),
+                        "PoGO Nest · community report",at*1000,next*1000);
+                } catch (IOException invalidRow) { continue; }
+                NestCatalog.Report prior = reports.get(report.key);
+                if (prior == null || prior.reported < report.reported) reports.put(report.key,report);
+                latest = Math.max(latest,report.reported);
             }
-            if (count == 0 && board.getInt("live") != 0) throw new IOException("Missing active reports.");
-            String xml = "<gpx version=\"1.1\" creator=\"PGRazor\" xmlns=\"http://www.topografix.com/GPX/1/1\" xmlns:pg=\""
-                + NestCatalog.NS + "\">\n<metadata><time>" + Instant.ofEpochSecond(latest)
-                + "</time><extensions><pg:catalog count=\"" + count + "\"/></extensions></metadata>\n" + points + "</gpx>\n";
-            return xml.getBytes(StandardCharsets.UTF_8);
+            if (reports.isEmpty() && (items.length() != 0 || board.getInt("live") != 0))
+                throw new IOException("Missing active reports.");
+            return NestCatalog.encode(new ArrayList<>(reports.values()),latest);
         } catch (JSONException | RuntimeException bad) { throw new IOException("Unreadable PoGO Nest page.",bad); }
     }
 }

@@ -253,12 +253,26 @@ final class NestCatalog {
     private static String time(long value) { return java.time.Instant.ofEpochMilli(value).toString(); }
     private static String decimal(double coordinate) { return java.math.BigDecimal.valueOf(coordinate).stripTrailingZeros().toPlainString(); }
 
+    static Report community(int dex,String lat,String lon,String name,String source,long at,long expires) throws IOException {
+        Point p = new Point();
+        p.dex = Integer.toString(dex); p.lat = lat; p.lon = lon; p.name = name; p.source = source;
+        p.time = time(at); p.expires = time(expires);
+        return new Report(p,true);
+    }
+
     static byte[] encode(List<Report> rows) throws IOException {
+        return encode(rows,0);
+    }
+
+    static byte[] encode(List<Report> rows,long published) throws IOException {
         if (rows.size() > MAX_ROWS) throw new IOException("The combined list exceeds " + MAX_ROWS + " reports.");
         StringBuilder xml = new StringBuilder("<gpx version=\"1.1\" creator=\"PGRazor\" xmlns=\"http://www.topografix.com/GPX/1/1\" xmlns:pg=\"")
             .append(NS).append("\">\n");
+        if (published > 0) xml.append("<metadata><time>").append(time(published))
+            .append("</time><extensions><pg:catalog count=\"").append(rows.size())
+            .append("\"/></extensions></metadata>\n");
         for (Report r : rows) {
-            if (r.bundled) throw new IOException("Cannot save published reports as imports.");
+            if (r.bundled != (published > 0)) throw new IOException("Keep published reports separate from imports.");
             xml.append("<wpt lat=\"").append(decimal(r.lat)).append("\" lon=\"").append(decimal(r.lon))
                 .append("\"><time>").append(time(r.reported)).append("</time><name>").append(GpxCodec.escape(r.place))
                 .append("</name><src>").append(GpxCodec.escape(r.source)).append("</src><extensions><pg:nest dex=\"")

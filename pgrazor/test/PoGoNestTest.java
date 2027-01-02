@@ -24,6 +24,11 @@ public final class PoGoNestTest {
         if (edition.reports.size()!=1 || r.dex!=10 || r.lat!=1.234 || r.lon!=-5.6
                 || !r.place.equals("Pond & <Park>") || r.reported!=250000 || !r.active(399999) || r.active(400000)
                 || new String(xml,StandardCharsets.UTF_8).contains("omit-me")) throw new AssertionError();
+        String mixed = page.replace("items:[","items:[null,{},"
+            + row.replace("1.234","99.0") + "," + row.replace("t:250","t:220") + ",")
+            .replace("]};","," + row.replace("1.234","1.2340").replace("t:250","t:210") + "]};");
+        NestCatalog.Edition clean = NestCatalog.Edition.update(PoGoNest.convert(mixed,300),edition,300000);
+        if (clean != edition) throw new AssertionError("Bad rows or older duplicates changed the snapshot");
         for (String bad : new String[]{page.replace("t:250","t:50"),page.replace("park=a123","park=b234"),
                 page.replace("next:400","next:300"),page.replace("next:400","next:9999999"),
                 page.replace("var FIRST","var SECOND"),page.replace("1.234","91.234")}) {

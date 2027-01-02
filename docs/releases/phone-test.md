@@ -34,4 +34,11 @@ Use a fresh build from main after v0.3.34-phone.1. The phone.1 APK predates trav
 4. In mixed mode, compare a short walk with a target farther than 300 m. Watch for cooldown and avoid spending items on mismatches.
 5. Open a compatible saved collection goal. Start with **Stop after one matching catch per target species** enabled. Check that a failed catch does not advance the count and a confirmed catch removes that species from this run. Verify automatic stop after the last target.
 
-The bundled nest catalog currently contains zero reports. See [nest publishing](../NESTS.md). Kecleon notifications are disabled. Cell tracking still requires confirmation. Phone checks are pending.
+## Collection and nest checks
+
+1. Open **Feeds → Nests** online and search for **PoGO Nest**. The bundled administrator list is empty. Community reports come from the [public directory](../NESTS.md) and may change between checks. Reopen offline after a successful refresh. Check that saved reports remain available until expiry and that personal GPX lists survive.
+2. Open **Automation → Collection hunts** and check the storage snapshot before starting. These hunts use worldwide feed travel and may spend items. Start with overlapping saved goals. Verify one confirmed catch advances each matching goal once, then stop the run and check the usual filters.
+3. Compare **Collection intelligence → Storage** against the game's Candy balance for a single-branch evolution. Check a traded Pokémon separately. A Candy match does not verify other evolution conditions.
+4. Check **Showcases** before and after changing an entry in game. Verify that a refreshed entry status never claims a reward.
+
+Kecleon still needs taps to detach from a stop. Zygarde Cell pickup, Party Play joining, challenge selection and Showcase actions remain in game. See the [automation limits](../PGMOD-ROADMAP.md#remaining-integration-work). Phone verification is pending.
