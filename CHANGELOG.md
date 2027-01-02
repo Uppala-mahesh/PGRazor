@@ -4,7 +4,7 @@
 
 ### Fork phone test
 
-- **Smart Hunt** can automatically walk or teleport to matches from Nearby feeds. Mixed mode walks up to 300 m and teleports farther. Travel stays within 2 km of the starting point and checks cooldown and expiry before moving. Each departure has a short countdown.
+- **Smart Hunt** can automatically walk or teleport to matches from Nearby feeds. Mixed mode walks up to 300 m and teleports farther. Travel stays within 2 km of the starting point and checks cooldown and expiry before moving. Each departure has a short countdown. When equal-priority targets are reachable, the target with more remaining time after travel and map load is preferred. Duplicate reports from multiple feeds keep the supplied encounter identity, complete details and later expiry.
 - **Collection goals** can stop a hunt after one matching catch per target species. Read storage before using collection rules. Applying changes starts a new species count.
 - **My gym defenders** shows reported placement times and estimated coins on return. Cross-user requests depend on Live service support.
 - **Invert shown** flips the visible species selection. Use it to exclude a short list.

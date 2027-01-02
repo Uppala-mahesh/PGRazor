@@ -10,7 +10,8 @@ import java.util.List;
  * whose record pairs with it under {@link NearbyMerger}'s rules. A feed record within the match radius of a
  * loaded Pokémon of the same species is never listed again on its own (it is that Pokémon, or too close to
  * tell). Other feed records become "reported" rows; the same species within the match radius across feeds
- * is listed once, preferring a record with a whole IV triplet.
+ * is listed once, preferring a record with a whole IV triplet while keeping the latest supplied expiry and
+ * filling any missing encounter ID, form, costume or gender.
  *
  * <p>Places: the game's gyms and stops come first. A feed's place pairs with the nearest place of the same
  * type within {@link #FORT_MATCH_METERS}; it can fill a missing name, team or defender count, but a place the
@@ -54,13 +55,24 @@ final class NearbyCombiner {
                 int j = sameSpawn(kept, r);
                 if (j < 0) { kept.add(r); List<String> s = new ArrayList<>(); s.add(feed.providerName); sources.add(s); continue; }
                 if (!sources.get(j).contains(feed.providerName)) sources.get(j).add(feed.providerName);
-                NearbyData.ProviderRecord have = kept.get(j);
-                if ((have.details == null || have.details.ivs == null) && r.details != null && r.details.ivs != null) kept.set(j, r);
+                kept.set(j, mergeRecord(kept.get(j), r));
             }
         }
         List<NearbyItem> out = new ArrayList<>(kept.size());
         for (int i = 0; i < kept.size(); i++) out.add(NearbyItem.reported(kept.get(i), sources.get(i)));
         return out;
+    }
+
+    private static NearbyData.ProviderRecord mergeRecord(NearbyData.ProviderRecord have, NearbyData.ProviderRecord from) {
+        boolean haveIvs = have.details != null && have.details.ivs != null;
+        boolean fromIvs = from.details != null && from.details.ivs != null;
+        NearbyData.ProviderRecord base = !haveIvs && fromIvs ? from : have;
+        NearbyData.ProviderRecord other = base == from ? have : from;
+        return new NearbyData.ProviderRecord(base.providerName, base.recordId,
+            base.encounterId != null ? base.encounterId : other.encounterId, base.speciesId,
+            base.form != null ? base.form : other.form, base.costume != null ? base.costume : other.costume,
+            base.gender != null ? base.gender : other.gender, base.lat, base.lon, base.accuracy,
+            Math.max(have.expiresAtUnixMs, from.expiresAtUnixMs), base.fetchedMs, base.details);
     }
 
     private static boolean nearLoaded(NearbyData.ProviderRecord r, List<NearbyData.NativeRow> loaded) {

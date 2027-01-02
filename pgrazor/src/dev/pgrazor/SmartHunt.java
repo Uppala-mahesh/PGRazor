@@ -364,7 +364,7 @@ final class SmartHunt {
         long wait=Long.MAX_VALUE,clock=SystemClock.elapsedRealtime();
         int fewest=Integer.MAX_VALUE;
         double priority=-1,density=-1;
-        long earliest=Long.MAX_VALUE;
+        long bestSlack=Long.MIN_VALUE,earliest=Long.MAX_VALUE;
         int area=1;
         boolean farming=!stops&&goal.needsStats()&&collectionSize==0;
         ArrayList<FarmPin> pins=farming?new ArrayList<>():null;
@@ -412,11 +412,15 @@ final class SmartHunt {
             }
             double rank=stop?0:goal.priority(item.dexId())/(double)(MAP_LOAD_MS+eta);
             double rate=farming?1.0/(MAP_LOAD_MS+eta):0;
+            long slack=budget-eta;
             if(attempts==fewest){
                 if(rank<priority)continue;
-                if(rank==priority&&(rate<density||rate==density&&(meters>best||meters==best&&expiry>=earliest)))continue;
+                if(rank==priority){
+                    if(rate<density)continue;
+                    if(rate==density&&(slack<bestSlack||slack==bestSlack&&(meters>best||meters==best&&expiry>=earliest)))continue;
+                }
             }
-            fewest=attempts;priority=rank;density=rate;best=meters;earliest=expiry;pick=item;
+            fewest=attempts;priority=rank;density=rate;bestSlack=slack;best=meters;earliest=expiry;pick=item;
         }
         if(farming&&pins.size()>1&&pins.size()<=FARM_LIMIT){
             for(FarmPin anchor:pins){
@@ -429,8 +433,9 @@ final class SmartHunt {
                 if(count==1)continue;
                 double rank=bonus/(double)(MAP_LOAD_MS+anchor.eta);
                 double rate=count/(double)(MAP_LOAD_MS+anchor.eta);
-                if(rank<priority||rank==priority&&(rate<density||rate==density&&anchor.meters>=best))continue;
-                pick=anchor.item;priority=rank;density=rate;area=count;best=anchor.meters;
+                long slack=Math.min(anchor.expiry-now,goal.remaining(clock))-MAP_LOAD_MS-anchor.eta;
+                if(rank<priority||rank==priority&&(rate<density||rate==density&&(slack<bestSlack||slack==bestSlack&&anchor.meters>=best)))continue;
+                pick=anchor.item;priority=rank;density=rate;bestSlack=slack;area=count;best=anchor.meters;
             }
         }
         if(pick==null){

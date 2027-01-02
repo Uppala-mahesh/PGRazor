@@ -48,6 +48,7 @@ public final class NearbyTest {
         fixtures();
         iflow();
         combined();
+        duplicates();
         kecleonStops();
         controller();
         results();
@@ -253,6 +254,40 @@ public final class NearbyTest {
         NearbyItem.Fort f = new NearbyItem.Fort(NearbyItem.Fort.Type.GYM, at[0], at[1], feed);
         f.raidTier = "5"; f.raidStart = start; f.raidEnd = end; f.raidBoss = boss; f.raidEggFlag = boss == 0; f.name = feed + " gym";
         return f;
+    }
+
+    static void duplicates() {
+        long now = NOW;
+        NearbyData.Ivs b = NearbyData.Ivs.of(1, 2, 3);
+        double[] slakA = at(300, 0), slakB = at(302, 0);
+        NearbyData.ProviderRecord statsOnly = new NearbyData.ProviderRecord("iFlowGo", "a", null, 287, null, null, null,
+            slakA[0], slakA[1], NearbyData.Accuracy.EXACT, now + 1000, 10,
+            new NearbyData.Details(NearbyData.Source.PROVIDER, 500, 20, b, null, null));
+        NearbyData.ProviderRecord identified = new NearbyData.ProviderRecord("LivePokeMap", "b", "88", 287, 1, 2, 1,
+            slakB[0], slakB[1], NearbyData.Accuracy.EXACT, now + 60000, 20, null);
+        List<NearbyItem> merged = NearbyCombiner.reported(new ArrayList<>(), Arrays.asList(
+            feedSnap("iFlowGo", Arrays.asList(statsOnly), null),
+            feedSnap("LivePokeMap", Arrays.asList(identified), null)), now);
+        check(merged.size() == 1, "Duplicate provider reports merge into one row");
+        NearbyItem item = merged.get(0);
+        check(item.feedSources.equals(Arrays.asList("iFlowGo", "LivePokeMap")), "Merged row keeps both sources");
+        check("88".equals(item.feed.encounterId) && item.feed.expiresAtUnixMs == now + 60000, "Duplicate fills encounter ID and keeps later expiry");
+        check(item.ivs() != null && item.ivs().same(b) && item.feed.form == 1 && item.feed.costume == 2 && item.feed.gender == 1,
+            "Duplicate keeps provided stats and fills missing form, costume and gender");
+        check(statsOnly.encounterId == null && statsOnly.expiresAtUnixMs == now + 1000 && identified.details == null, "Inputs are not modified");
+
+        NearbyData.ProviderRecord identifiedFirst = new NearbyData.ProviderRecord("iFlowGo", "a", "89", 287, null, null, 1,
+            slakA[0], slakA[1], NearbyData.Accuracy.EXACT, now + 90000, 10, null);
+        NearbyData.ProviderRecord statsSecond = new NearbyData.ProviderRecord("LivePokeMap", "b", null, 287, null, null, null,
+            slakB[0], slakB[1], NearbyData.Accuracy.EXACT, now + 5000, 20,
+            new NearbyData.Details(NearbyData.Source.PROVIDER, 400, 20, b, null, null));
+        merged = NearbyCombiner.reported(new ArrayList<>(), Arrays.asList(
+            feedSnap("iFlowGo", Arrays.asList(identifiedFirst), null),
+            feedSnap("LivePokeMap", Arrays.asList(statsSecond), null)), now);
+        item = merged.get(0);
+        check(merged.size() == 1 && item.ivs() != null && item.ivs().same(b), "Later stats still replace missing stats");
+        check("89".equals(item.feed.encounterId) && item.feed.expiresAtUnixMs == now + 90000, "Replacing stats keeps earlier supplied identity and longer expiry");
+        check(item.feed.form == null && item.feed.gender == 1, "Earlier supplied fields are kept when the later report lacks them");
     }
 
     static void kecleonStops() throws Exception {

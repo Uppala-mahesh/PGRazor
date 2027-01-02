@@ -379,6 +379,38 @@ public final class SmartHuntTest {
         depart();check(Control.currentLatitude()==1.004,"prefer a fresh reachable target over an empty pin");
         SmartHunt.stop();
     }
+    static void expirySlack(){
+        runTravel(SmartHunt.Travel.TELEPORT);
+        long now=System.currentTimeMillis();
+        NearbyData.ProviderRecord near=new NearbyData.ProviderRecord("Test","near","88",25,null,null,1.002,2,
+            NearbyData.Accuracy.EXACT,now+30000,SystemClock.now,null);
+        NearbyData.ProviderRecord far=new NearbyData.ProviderRecord("Test","far","89",25,null,null,1.004,2,
+            NearbyData.Accuracy.EXACT,now+300000,SystemClock.now,null);
+        check(Control.nearby.acceptProvider(new NearbyData.ProviderSnapshot("Test",Control.nearby.session(),
+            SystemClock.now,1,2,2,null,java.util.Arrays.asList(near,far))),"slack candidates accepted");
+        depart();check(Control.currentLatitude()==1.004,"prefer more remaining time after travel");
+        SmartHunt.stop();
+        runTravel(SmartHunt.Travel.TELEPORT);
+        now=System.currentTimeMillis();
+        near=new NearbyData.ProviderRecord("Test","near","88",25,null,null,1.002,2,
+            NearbyData.Accuracy.EXACT,now+300000,SystemClock.now,null);
+        far=new NearbyData.ProviderRecord("Test","far","89",25,null,null,1.004,2,
+            NearbyData.Accuracy.EXACT,now+300000,SystemClock.now,null);
+        check(Control.nearby.acceptProvider(new NearbyData.ProviderSnapshot("Test",Control.nearby.session(),
+            SystemClock.now,1,2,2,null,java.util.Arrays.asList(near,far))),"equal slack candidates accepted");
+        depart();check(Control.currentLatitude()==1.002,"shorter distance breaks equal slack");
+        SmartHunt.stop();
+        runTravel(SmartHunt.Travel.TELEPORT);
+        now=System.currentTimeMillis();
+        near=new NearbyData.ProviderRecord("Test","near","88",25,null,null,1.002,2,
+            NearbyData.Accuracy.EXACT,now+1000,SystemClock.now,null);
+        far=new NearbyData.ProviderRecord("Test","far","89",25,null,null,1.004,2,
+            NearbyData.Accuracy.EXACT,now+300000,SystemClock.now,null);
+        check(Control.nearby.acceptProvider(new NearbyData.ProviderSnapshot("Test",Control.nearby.session(),
+            SystemClock.now,1,2,2,null,java.util.Arrays.asList(near,far))),"expiring candidates accepted");
+        depart();check(Control.currentLatitude()==1.004,"nearer expiring report never wins");
+        SmartHunt.stop();
+    }
     static void farming(){
         runTravel(SmartHunt.Travel.WALK);
         SmartHunt.start(Control.nearbyHunt,true,SmartHunt.Travel.WALK,0,0,0,new HuntGoal(SystemClock.now,0,1,0,0,0));
@@ -664,7 +696,7 @@ public final class SmartHuntTest {
         SmartHunt.publish(event(req,"shiny"));Control.ready=false;tick();Control.ready=true;
         snapshot(local.replace("88","89"));tick();
         check(!SmartHunt.automatic()&&SmartHunt.config()==null,"readiness loss during throw must not authorize another catch");
-        travel();kecleon();limits(local);retries();priority();farming();cluster();presets();delayedStorage(local);goals(local);traits(local);queues(local);collectionFinish(local);directFeed(local);longRuns();medals();moonani();stockPause();objectives();
+        travel();kecleon();limits(local);retries();priority();expirySlack();farming();cluster();presets();delayedStorage(local);goals(local);traits(local);queues(local);collectionFinish(local);directFeed(local);longRuns();medals();moonani();stockPause();objectives();
         System.out.println("PASS Smart Hunt encounter selection, validation, confirmed catches, stop and recovery");
     }
 }

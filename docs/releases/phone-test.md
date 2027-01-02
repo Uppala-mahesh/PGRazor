@@ -33,6 +33,7 @@ Use a fresh build from main after v0.3.34-phone.1. The phone.1 APK predates trav
 3. With **Teleport to matches**, stop during the countdown and check that the player stays put. Start again and let the countdown finish. Check the destination, encounter identity and catch outcome. If no spawn appears, the hunt should move on after waiting for the map.
 4. In mixed mode, compare a short walk with a target farther than 300 m. Watch for cooldown and avoid spending items on mismatches.
 5. Open a compatible saved collection goal. Start with **Stop after one matching catch per target species** enabled. Check that a failed catch does not advance the count and a confirmed catch removes that species from this run. Verify automatic stop after the last target.
+6. When two equal-priority feed targets with different expiry times are reachable, check that the one with more remaining time after travel and map load is chosen. A nearer target expiring before arrival should not win.
 
 ## Collection and nest checks
 
